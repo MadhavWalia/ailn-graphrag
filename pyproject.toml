@@ -45,6 +45,12 @@ dev = [
     "ruff==0.17.3",  # pinned: rule defaults change between releases
 ]
 
+[tool.uv]
+# Artifactory blocks langchain-experimental (403 on the Mac, 2026-11-26). LightRAG imports it only for
+# its semantic-vector chunker ("V") and guards the import, so leave it out (LD-15, LDR-0028): an
+# override whose marker is never true removes the requirement (works in uv 0.9 and later).
+override-dependencies = ["langchain-experimental; python_version < '0'"]
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"

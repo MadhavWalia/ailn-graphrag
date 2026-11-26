@@ -22,6 +22,10 @@ uv pip install -e '.[enterprise]' --group dev
 
 ### Using your pip configuration (Artifactory)
 
+Install with uv, not pip: Artifactory blocks `langchain-experimental` (a dependency of
+`lightrag-hku[api]`), and `pyproject.toml` tells uv to leave it out, which pip can't. It only
+serves LightRAG's semantic-vector chunker, which AILN doesn't offer.
+
 uv does not read pip's configuration (`pip.conf`), so it won't see the Artifactory index pip uses
 unless you point it there. `pip config list` shows what pip has; copy it to uv once, for all
 projects, in `~/.config/uv/uv.toml`:
