@@ -108,3 +108,47 @@ def test_secrets_are_masked_in_display():
 def test_config_path_expands_user():
     s = load_settings(env={"CONFIG_PATH": "~/config_gpt.yml"}, toml_path=NO_TOML)
     assert s.config_path == Path("~/config_gpt.yml").expanduser()
+
+
+# --- gateway client settings (P2) resolve through P1 too ---------------------------------------
+
+
+def test_llm_and_embedding_settings_default_as_in_cfr():
+    s = load_settings(env={}, toml_path=NO_TOML)
+    assert (s.llm.model_key, s.llm.model_id, s.llm.temperature) == ("3", "gpt-5", 0.0)
+    assert (s.embedding.model_key, s.embedding.model_id, s.embedding.dimensions) == (
+        "4",
+        "text-embedding-3-large",
+        3072,
+    )
+    assert s.llm.requests_per_minute is None
+
+
+def test_llm_settings_from_environment_over_toml(tmp_path):
+    toml = tmp_path / "ailn.toml"
+    toml.write_text("AILN_LLM_MAX_CONCURRENCY = 8\nAILN_EMBEDDING_DIMENSIONS = 1536\nAILN_LLM_STRICT_SCHEMA = true\n")
+    s = load_settings(env={"AILN_LLM_MAX_CONCURRENCY": "16", "AILN_LLM_REQUESTS_PER_MINUTE": "300"}, toml_path=toml)
+    assert s.llm.max_concurrency == 16 and s.sources["AILN_LLM_MAX_CONCURRENCY"] == "environment"
+    assert s.llm.requests_per_minute == 300.0
+    assert s.llm.strict_schema is True and s.sources["AILN_LLM_STRICT_SCHEMA"] == "ailn.toml"
+    assert s.embedding.dimensions == 1536 and s.sources["AILN_EMBEDDING_DIMENSIONS"] == "ailn.toml"
+    rows = {name: (value, source) for name, value, source in s.display()}
+    assert rows["AILN_LLM_MAX_CONCURRENCY"] == ("16", "environment")
+    assert rows["AILN_EMBEDDING_MODEL_ID"] == ("text-embedding-3-large", "default")
+
+
+def test_bad_gateway_values_join_the_other_problems(tmp_path):
+    toml = tmp_path / "ailn.toml"
+    toml.write_text("AILN_EMBEDDING_BATCH_SIZE = 6.5\nAILN_LLM_MODEL_KEYY = 1\n")
+    with pytest.raises(SettingsError) as err:
+        load_settings(env={"AILN_LLM_TEMPERATURE": "warm", "AILN_PORT": "1"}, toml_path=toml)
+    problems = "\n".join(err.value.problems)
+    assert "AILN_LLM_TEMPERATURE (environment): expected a number" in problems
+    assert "AILN_EMBEDDING_BATCH_SIZE (ailn.toml): expected a whole number" in problems
+    assert "unknown setting 'AILN_LLM_MODEL_KEYY'" in problems
+    assert "AILN_PORT (environment)" in problems
+    assert len(err.value.problems) == 4
+
+
+def test_blank_optional_number_is_unset():
+    assert load_settings(env={"AILN_LLM_REQUESTS_PER_MINUTE": " "}, toml_path=NO_TOML).llm.requests_per_minute is None

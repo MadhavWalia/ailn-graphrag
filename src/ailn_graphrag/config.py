@@ -6,7 +6,9 @@ module reads ``os.environ`` for AILN settings.
 
 Precedence: process environment, then ``ailn.toml`` in the working directory, then defaults. The
 TOML file is a flat table of the same variable names (``AILN_PORT = 9621``); an unknown key there is
-an error, so a typo can't silently fall back to a default. LightRAG's own variables
+an error, so a typo can't silently fall back to a default. The gateway client's ``AILN_LLM_*`` and
+``AILN_EMBEDDING_*`` variables resolve the same way, into ``Settings.llm`` and
+``Settings.embedding`` (P2). LightRAG's own variables
 (``LIGHTRAG_PARSER``, ``CHUNK_*``, ...) are read by LightRAG from the environment, not from here.
 """
 
@@ -20,6 +22,9 @@ from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Any, Literal, get_args
 from urllib.parse import unquote, urlsplit, urlunsplit
+
+from ailn_graphrag.llm.embeddings import EMBEDDING_VARIABLES, EmbeddingSettings
+from ailn_graphrag.llm.settings import LLM_VARIABLES, GatewaySettings, VariableError
 
 HOST = "127.0.0.1"  # localhost only, never configurable (LDR-0010)
 TOML_FILE = "ailn.toml"
@@ -55,6 +60,9 @@ class Settings:
     )
     redact: RedactPolicy = field(metadata={"env": "AILN_REDACT", "help": "Redaction policy at ingest"})
     truststore: bool = field(metadata={"env": "AILN_TRUSTSTORE", "help": "Verify TLS against the OS trust store"})
+    llm: GatewaySettings = field(default_factory=GatewaySettings)
+    embedding: EmbeddingSettings = field(default_factory=EmbeddingSettings)
+    # Where each value came from, keyed by field name (P1 settings) or variable name (P2 settings).
     sources: Mapping[str, Source] = field(default_factory=dict, compare=False, repr=False)
 
     @property
@@ -70,6 +78,10 @@ class Settings:
             if f.metadata.get("secret") and shown:
                 shown = mask_url(shown)
             rows.append((f.metadata["env"], shown, self.sources.get(f.name, "default")))
+        for prefix_settings, variables in ((self.llm, LLM_VARIABLES), (self.embedding, EMBEDDING_VARIABLES)):
+            for variable, name in variables.items():
+                value = getattr(prefix_settings, name)
+                rows.append((variable, "" if value is None else str(value), self.sources.get(variable, "default")))
         return rows
 
 
@@ -103,7 +115,7 @@ def load_settings(env: Mapping[str, str] | None = None, toml_path: Path | None =
             from_toml = tomllib.loads(toml_path.read_text(encoding="utf-8"))
         except tomllib.TOMLDecodeError as exc:
             raise SettingsError([f"{toml_path}: not valid TOML ({exc})"]) from None
-        known = {f.metadata["env"] for f in _setting_fields()}
+        known = {f.metadata["env"] for f in _setting_fields()} | set(LLM_VARIABLES) | set(EMBEDDING_VARIABLES)
         problems += [f"{toml_path}: unknown setting {key!r}" for key in sorted(set(from_toml) - known)]
 
     raw: dict[str, Any] = {}
@@ -123,6 +135,20 @@ def load_settings(env: Mapping[str, str] | None = None, toml_path: Path | None =
             values[f.name] = _PARSERS[f.name](raw[f.name])
         except ValueError as exc:
             problems.append(f"{f.metadata['env']} ({sources[f.name]}): {exc}")
+    gateway_values: dict[str, Any] = {}
+    for variable in (*LLM_VARIABLES, *EMBEDDING_VARIABLES):
+        if env.get(variable, "").strip():
+            gateway_values[variable], sources[variable] = env[variable].strip(), "environment"
+        elif variable in from_toml:
+            gateway_values[variable], sources[variable] = from_toml[variable], "ailn.toml"
+    for key, build in (("llm", GatewaySettings.from_env), ("embedding", EmbeddingSettings.from_env)):
+        try:
+            values[key] = build(gateway_values)
+        except VariableError as exc:
+            for problem in exc.problems:  # "AILN_LLM_X: expected ..." → "AILN_LLM_X (source): expected ..."
+                variable, message = problem.split(": ", 1)
+                problems.append(f"{variable} ({sources[variable]}): {message}")
+
     if problems:
         raise SettingsError(problems)
     return Settings(**values, sources=sources)

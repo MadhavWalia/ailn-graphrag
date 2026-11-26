@@ -4,19 +4,50 @@ LightRAG knowledge graphs as a Python package and a localhost web console: inges
 watch them process, explore and edit the knowledge graph, resolve duplicate entities, and query it,
 through the enterprise model gateway. Built on `lightrag-hku` 1.5.x (tested on 1.5.8).
 
-Status: early development (milestone M0, the skeleton). Only configuration and the CLI shell exist
-so far.
+Status: early development (milestone M0, the skeleton). Configuration, the CLI shell, the model
+gateway client and telemetry exist so far; the database, `doctor` and `gateway-check` come next.
 
 ## Install
 
 Python 3.12 and [uv](https://docs.astral.sh/uv/).
 
-On the enterprise Mac (gateway, ee-config, ee-logging available from the internal index):
+On the enterprise Mac (gateway, ee-config, ee-logging available from the internal index), first
+point uv at Artifactory as described in [Using your pip configuration](#using-your-pip-configuration-artifactory),
+then:
 
 ```bash
 uv venv --python 3.12 .venv
 uv pip install -e '.[enterprise]' --group dev
 ```
+
+### Using your pip configuration (Artifactory)
+
+uv does not read pip's configuration (`pip.conf`), so it won't see the Artifactory index pip uses
+unless you point it there. `pip config list` shows what pip has; copy it to uv once, for all
+projects, in `~/.config/uv/uv.toml`:
+
+```toml
+# The index from pip.conf: `pip config get global.index-url`
+index-url = "https://<artifactory-host>/artifactory/api/pypi/<repo>/simple"
+# Only if pip.conf also has an extra-index-url:
+# extra-index-url = ["https://<artifactory-host>/artifactory/api/pypi/<other-repo>/simple"]
+
+# Trust the corporate CA from the macOS keychain, as pip does behind the proxy.
+system-certs = true
+```
+
+Or, for the current shell only, take the values straight from pip:
+
+```bash
+export UV_DEFAULT_INDEX="$(pip config get global.index-url)"
+export UV_SYSTEM_CERTS=true
+```
+
+If `pip.conf` sets `cert = <file>` instead of relying on the keychain, use
+`export SSL_CERT_FILE=<file>`; it replaces uv's default certificates entirely. If your index is
+under `[install]` rather than `[global]` in `pip.conf`,
+use `pip config get install.index-url`. The index URL may carry credentials, so keep `uv.toml`
+in your home directory, never in the repository.
 
 Anywhere else (development and unit tests; the enterprise packages are replaced by stubs and fake
 model clients in tests):
@@ -48,6 +79,11 @@ by the CLI only and never overrides variables already set.
 | `AILN_OTLP_ENDPOINT` | — | Dev-only OTLP collector when ee-logging is absent |
 | `AILN_REDACT` | `on-block` | Redaction at ingest: `never`, `always`, `on-block` |
 | `AILN_TRUSTSTORE` | `false` | Verify TLS against the OS trust store |
+
+The model gateway client reads `AILN_LLM_<FIELD>` and `AILN_EMBEDDING_<FIELD>` the same way
+(environment over `ailn.toml`), for example `AILN_LLM_MODEL_KEY` (`3`), `AILN_LLM_MODEL_ID` (`gpt-5`),
+`AILN_LLM_MAX_CONCURRENCY` (`32`), `AILN_EMBEDDING_MODEL_KEY` (`4`), `AILN_EMBEDDING_DIMENSIONS`
+(`3072`). `ailn-graphrag settings` lists them all with their values and sources.
 
 ## Test
 
