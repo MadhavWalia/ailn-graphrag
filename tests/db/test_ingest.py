@@ -73,7 +73,7 @@ async def test_files_and_texts_with_the_same_file_name(registry, ingestor, store
     }
     assert all(docs[s].chunks for s in ("docs/a/index.md", "docs/index.md", "article-42"))
     assert report.counts() == {"processed": 3, "skipped": 1}
-    assert report.options == {"redact": "never", "chunking": None}
+    assert report.options == {"redact": "never", "chunking": None, "prune": None}
 
     # The catalog (LDR-0020) has the real source ids, under LightRAG's doc ids (LDR-0032).
     rows = await registry.pool.fetch(

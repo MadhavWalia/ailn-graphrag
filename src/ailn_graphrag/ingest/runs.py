@@ -38,7 +38,9 @@ from .redaction import Masker, RedactionFailedError, redact
 logger = logging.getLogger(__name__)
 
 StartedBy = Literal["cli", "api", "console", "python"]
-Outcome = Literal["new", "replaced", "unchanged", "duplicate", "unsupported", "refused", "failed"]
+Outcome = Literal["new", "replaced", "unchanged", "resumed", "duplicate", "unsupported", "refused", "failed", "removed"]
+# LightRAG statuses of a document it has not finished: left by a run that stopped (LDR-0035).
+UNFINISHED = frozenset({"pending", "parsing", "analyzing", "processing", "preprocessed"})
 # Read as text (so they can be redacted first) under the policy "always"; other files are refused.
 PLAIN_TEXT_SUFFIXES = frozenset({".txt", ".md", ".mdx", ".markdown", ".text", ".log", ".csv"})
 
@@ -86,10 +88,39 @@ class _Item:
     text: str | None = None  # what LightRAG gets, for text items
     redacted: bool = False
     error_class: str | None = None
+    resume: bool = False  # LightRAG holds it unfinished: process it, don't enqueue it again
+    needs_delete: bool = False  # LightRAG holds an old or failed copy: delete it first
 
     @property
     def skipped(self) -> bool:
-        return self.outcome in ("unchanged", "unsupported", "refused", "failed")
+        return self.outcome in ("unchanged", "unsupported", "refused", "failed", "removed")
+
+
+@dataclass
+class PlannedDocument:
+    source_id: str
+    doc_id: str
+    name: str
+    outcome: Outcome
+
+
+@dataclass
+class IngestPlan:
+    """What an ingest would do, with nothing written and no model called (LDR-0035)."""
+
+    store: str
+    documents: list[PlannedDocument]
+
+    def counts(self) -> dict[str, int]:
+        out: dict[str, int] = {}
+        for d in self.documents:
+            out[d.outcome] = out.get(d.outcome, 0) + 1
+        return out
+
+    @property
+    def to_index(self) -> int:
+        """Documents LightRAG would extract: each chunk of each costs one extraction call or more."""
+        return sum(d.outcome in ("new", "replaced", "resumed") for d in self.documents)
 
 
 class Ingestor:
@@ -115,9 +146,11 @@ class Ingestor:
         started_by: StartedBy = "python",
         redact_policy: RedactPolicy | None = None,
         chunking: str | None = None,
+        prune: str | None = None,
     ) -> RunReport:
-        """Run an ingest to the end and return its report."""
-        run_id, options = await self._create_run(store, source, started_by, redact_policy, chunking)
+        """Run an ingest to the end and return its report. ``prune`` is a source-id prefix: documents
+        under it that this run doesn't hold are deleted (a folder's removed files, LDR-0035)."""
+        run_id, options = await self._create_run(store, source, started_by, redact_policy, chunking, prune)
         return await self._execute(store, run_id, documents, options)
 
     async def start(
@@ -129,13 +162,34 @@ class Ingestor:
         started_by: StartedBy = "python",
         redact_policy: RedactPolicy | None = None,
         chunking: str | None = None,
+        prune: str | None = None,
     ) -> str:
         """Start an ingest in the background; the run row exists when this returns."""
-        run_id, options = await self._create_run(store, source, started_by, redact_policy, chunking)
+        run_id, options = await self._create_run(store, source, started_by, redact_policy, chunking, prune)
         task = asyncio.create_task(self._execute(store, run_id, documents, options), name=f"ingest {run_id}")
         self._tasks[run_id] = task
         task.add_done_callback(lambda _: self._tasks.pop(run_id, None))
         return run_id
+
+    async def plan(
+        self,
+        store: str,
+        documents: Iterable[SourceDocument],
+        *,
+        redact_policy: RedactPolicy | None = None,
+        prune: str | None = None,
+    ) -> IngestPlan:
+        """What ``ingest`` would do with these documents: outcomes only, nothing written."""
+        _check_prune(prune)
+        opened = await self.registry.open(store)
+        policy = redact_policy or self.registry.settings.redact
+        supported = lightrag_api.supported_suffixes()
+        items = [await self._classify(opened, item, supported, policy) for item in _items(documents)]
+        removed = await self._gone(store, items, prune) if prune else []
+        return IngestPlan(
+            store,
+            [PlannedDocument(i.source.source_id, i.doc_id, i.name, i.outcome) for i in [*items, *removed]],
+        )
 
     async def wait(self, run_id: str) -> RunReport:
         task = self._tasks.get(run_id)
@@ -145,7 +199,7 @@ class Ingestor:
 
     async def retry_redacted(self, store: str, doc_ids: list[str], *, started_by: StartedBy = "python") -> RunReport:
         """Re-ingest documents with their text redacted, as a new run (C02 "Retry redacted")."""
-        run_id, _ = await self._create_run(store, f"retry redacted ({len(doc_ids)})", started_by, "always", None)
+        run_id, _ = await self._create_run(store, f"retry redacted ({len(doc_ids)})", started_by, "always", None, None)
         opened = await self.registry.open(store)
         try:
             async with opened.write_lock:
@@ -218,12 +272,19 @@ class Ingestor:
     # --- the run ----------------------------------------------------------------------------------
 
     async def _create_run(
-        self, store: str, source: str, started_by: str, redact_policy: RedactPolicy | None, chunking: str | None
+        self,
+        store: str,
+        source: str,
+        started_by: str,
+        redact_policy: RedactPolicy | None,
+        chunking: str | None,
+        prune: str | None,
     ) -> tuple[str, dict[str, Any]]:
         await self.registry.get(store)  # StoreNotFoundError before anything is written
         if chunking is not None and chunking not in lightrag_api.CHUNKING_STRATEGIES:
             raise ValueError(f"chunking is one of {', '.join(lightrag_api.CHUNKING_STRATEGIES)}; got {chunking!r}")
-        options = {"redact": redact_policy or self.registry.settings.redact, "chunking": chunking}
+        _check_prune(prune)
+        options = {"redact": redact_policy or self.registry.settings.redact, "chunking": chunking, "prune": prune}
         run_id = f"ingest_{uuid.uuid4().hex}"
         await self.pool.execute(
             "INSERT INTO ailn.ingest_run (run_id, store, source, options, started_by) VALUES ($1, $2, $3, $4, $5)",
@@ -264,42 +325,93 @@ class Ingestor:
     async def _prepare(
         self, opened: OpenStore, run_id: str, documents: Iterable[SourceDocument], options: dict[str, Any]
     ) -> list[_Item]:
+        """Classify every document, redact under 'always', delete what is gone (prune) and what will
+        be replaced, then write catalog rows. Deletes come before any insert, so stale descriptions
+        are gone before new ones merge into the same entities."""
         store = opened.record.name
         supported = lightrag_api.supported_suffixes()
-        items: list[_Item] = []
-        seen: set[str] = set()
-        for doc in documents:
-            name = unique_name(doc.source_id, doc.name_hint)
-            doc_id = lightrag_api.doc_id_for(name)
-            if doc_id in seen:  # the same source twice in one run: the first wins
-                continue
-            seen.add(doc_id)
-            item = _Item(doc, name, doc_id, doc.content_sha256(), text=doc.text)
-            items.append(item)
-            suffix = name[name.rfind(".") :]
-            if doc.path is not None and suffix not in supported:
-                item.outcome = "unsupported"
-                continue
-            previous = await self.pool.fetchval(
-                "SELECT content_sha256 FROM ailn.document WHERE store = $1 AND doc_id = $2", store, doc_id
-            )
-            if previous == item.sha:
-                item.outcome = "unchanged"
+        items = [await self._classify(opened, item, supported, options["redact"]) for item in _items(documents)]
+        if options.get("prune"):
+            if not items:
+                raise ValueError("refusing to prune with no documents: that would delete everything under the prefix")
+            removed = await self._gone(store, items, options["prune"])
+        else:
+            removed = []
+        for item in items:
+            if item.skipped:
                 continue
             if options["redact"] == "always":
-                await self._redact_up_front(item, suffix)
+                await self._redact_up_front(item, item.name[item.name.rfind(".") :])
                 if item.skipped:
                     continue
-            if previous is not None:
-                result = await opened.rag.adelete_by_doc_id(doc_id)
-                if getattr(result, "status", None) not in ("success", "not_found"):
-                    item.outcome, item.error_class = "failed", f"delete:{getattr(result, 'status', 'unknown')}"
-                    continue
-                item.outcome = "replaced"
+            if item.needs_delete and not await self._delete(opened, item):
+                continue
+        for item in removed:
+            if await self._delete(opened, item):
+                await self.pool.execute(
+                    "DELETE FROM ailn.document WHERE store = $1 AND doc_id = $2", store, item.doc_id
+                )
         for item in items:
             if not item.skipped:
                 await self._write_catalog(store, run_id, item)
-        return items
+        return [*items, *removed]
+
+    async def _classify(self, opened: OpenStore, item: _Item, supported: frozenset[str], policy: str) -> _Item:
+        """Set what will happen to one document, from the catalog's hash and LightRAG's status."""
+        suffix = item.name[item.name.rfind(".") :]
+        if item.source.path is not None and suffix not in supported:
+            item.outcome = "unsupported"
+            return item
+        if policy == "always" and item.text is None and suffix not in PLAIN_TEXT_SUFFIXES:
+            item.outcome, item.error_class = "refused", "redaction:needs-text"
+            return item
+        previous = await self.pool.fetchval(
+            "SELECT content_sha256 FROM ailn.document WHERE store = $1 AND doc_id = $2",
+            opened.record.name,
+            item.doc_id,
+        )
+        held = await opened.rag.doc_status.get_by_id(item.doc_id)
+        state = _status(held.get("status")) if held else None
+        if previous == item.sha:
+            if state == "processed":
+                item.outcome = "unchanged"
+            elif state in UNFINISHED and policy != "always":
+                item.outcome, item.resume = "resumed", True  # LightRAG picks it up where it stopped
+            else:  # failed, being deleted, never enqueued, or must be redacted afresh
+                item.outcome, item.needs_delete = "resumed", held is not None
+            return item
+        item.needs_delete = held is not None
+        item.outcome = "replaced" if held is not None else "new"
+        return item
+
+    async def _gone(self, store: str, items: list[_Item], prefix: str) -> list[_Item]:
+        """Catalog documents under ``prefix`` that this run doesn't hold."""
+        here = {i.doc_id for i in items}
+        rows = await self.pool.fetch(
+            "SELECT doc_id, source_id FROM ailn.document WHERE store = $1 AND starts_with(source_id, $2)"
+            " ORDER BY source_id",
+            store,
+            prefix,
+        )
+        return [
+            _Item(
+                SourceDocument(r["source_id"], text=" "),
+                unique_name(r["source_id"]),
+                r["doc_id"],
+                "",
+                outcome="removed",
+            )
+            for r in rows
+            if r["doc_id"] not in here
+        ]
+
+    async def _delete(self, opened: OpenStore, item: _Item) -> bool:
+        result = await opened.rag.adelete_by_doc_id(item.doc_id)
+        status = getattr(result, "status", None)
+        if status in ("success", "not_found"):
+            return True
+        item.outcome, item.error_class = "failed", f"delete:{status or 'unknown'}"
+        return False
 
     async def _redact_up_front(self, item: _Item, suffix: str) -> None:
         if item.text is None:
@@ -314,8 +426,8 @@ class Ingestor:
             item.outcome, item.error_class, item.text = "failed", str(exc), None
 
     async def _hand_to_lightrag(self, opened: OpenStore, run_id: str, items: list[_Item], chunking: str | None) -> None:
-        texts = [i for i in items if not i.skipped and i.text is not None]
-        files = [i for i in items if not i.skipped and i.text is None]
+        texts = [i for i in items if not i.skipped and not i.resume and i.text is not None]
+        files = [i for i in items if not i.skipped and not i.resume and i.text is None]
         for item in files:
             staged = opened.input_dir / item.name
             await asyncio.to_thread(shutil.copyfile, item.source.path, staged)  # type: ignore[arg-type]
@@ -324,7 +436,7 @@ class Ingestor:
             await lightrag_api.index_texts(
                 opened.rag, [i.text for i in texts], [i.name for i in texts], run_id, chunking
             )  # type: ignore[misc]
-        elif files:
+        elif files or any(i.resume and not i.skipped for i in items):
             await opened.rag.apipeline_process_enqueue_documents()
 
     async def _name_embedding_blocks(self, opened: OpenStore, blocks: list[Block], doc_ids: list[str]) -> list[Block]:
@@ -360,8 +472,13 @@ class Ingestor:
         async with self.pool.acquire() as conn, conn.transaction():
             for item in items:
                 outcome, status_value, chunks, error_class = item.outcome, "skipped", None, item.error_class
-                if not item.skipped:
+                if outcome == "removed":
+                    status_value = "deleted"
+                elif not item.skipped:
                     found = by_name.get(item.name)
+                    if found is None and item.resume:  # resumed from an earlier run's track id
+                        held = await opened.rag.doc_status.get_by_ids([item.doc_id])
+                        found = (None, _as_status(held[0]), None) if held and held[0] else None
                     if found is None:
                         outcome, error_class = "failed", error_class or "not-enqueued"
                     else:
@@ -478,6 +595,33 @@ async def _upsert_run_document(
         item.redacted,
         outcome,
     )
+
+
+def _items(documents: Iterable[SourceDocument]) -> list[_Item]:
+    items, seen = [], set()
+    for doc in documents:
+        name = unique_name(doc.source_id, doc.name_hint)
+        doc_id = lightrag_api.doc_id_for(name)
+        if doc_id in seen:  # the same source twice in one run: the first wins
+            continue
+        seen.add(doc_id)
+        items.append(_Item(doc, name, doc_id, doc.content_sha256(), text=doc.text))
+    return items
+
+
+def _check_prune(prune: str | None) -> None:
+    if prune is not None and not prune.strip():
+        raise ValueError("prune is a source-id prefix such as 'docs/'; an empty one would cover the whole store")
+
+
+@dataclass
+class _HeldStatus:
+    status: Any
+    chunks_count: int | None
+
+
+def _as_status(row: dict[str, Any]) -> _HeldStatus:
+    return _HeldStatus(row.get("status"), row.get("chunks_count"))
 
 
 def _status(value: Any) -> str:

@@ -154,3 +154,29 @@ def test_the_real_clients_build_their_gates_from_these_settings():
     assert (chat.gate.name, chat.gate.limit, chat.gate.max_concurrency) == ("chat", 4, 32)
     embed = GatewayEmbeddingClient(EmbeddingSettings(), model_factory=factory)
     assert (embed.gate.name, embed.gate.limit, embed.gate.max_concurrency) == ("embedding", 2, 5)
+
+
+async def test_lightrag_calls_through_the_bridge_wait_in_the_gate():
+    """LightRAG gets llm_model_max_async = the cap, so its workers fire up to 32 calls at once; the
+    client's gate must still admit only the slow-start allowance (cfr LDR-0032, P2)."""
+    from ailn_graphrag.bridge import GatewayLlm
+    from tests.unit.llm.test_gateway import FAST, Script, _client
+
+    script = Script(0.05)
+    llm = GatewayLlm(_client(script, FAST), "lightrag.extract")
+    answers = await asyncio.gather(*(llm(f"prompt {i}") for i in range(12)))
+    assert answers == ["hi"] * 12 and script.calls == 12
+    assert script.peak == FAST.start_concurrency == 4  # not 12
+
+
+def test_env_example_lists_the_real_defaults():
+    from pathlib import Path
+
+    text = (Path(__file__).parents[3] / ".env.example").read_text()
+    for line in (
+        f"# AILN_LLM_MAX_CONCURRENCY={GatewaySettings().max_concurrency}",
+        f"# AILN_LLM_START_CONCURRENCY={GatewaySettings().start_concurrency}",
+        f"# AILN_EMBEDDING_MAX_CONCURRENCY={EmbeddingSettings().max_concurrency}",
+        f"# AILN_EMBEDDING_START_CONCURRENCY={EmbeddingSettings().start_concurrency}",
+    ):
+        assert line in text

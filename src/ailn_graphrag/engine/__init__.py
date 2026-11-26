@@ -5,6 +5,7 @@ from __future__ import annotations
 from .registry import (
     STORAGES,
     OpenStore,
+    StoreBusyError,
     StoreExistsError,
     StoreMismatchError,
     StoreNotFoundError,
@@ -17,6 +18,7 @@ from .sources import unique_name
 __all__ = [
     "STORAGES",
     "OpenStore",
+    "StoreBusyError",
     "StoreExistsError",
     "StoreMismatchError",
     "StoreNotFoundError",

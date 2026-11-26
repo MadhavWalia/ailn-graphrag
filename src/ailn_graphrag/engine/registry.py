@@ -16,6 +16,7 @@ from __future__ import annotations
 import asyncio
 import importlib.metadata
 import os
+import shutil
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -44,6 +45,10 @@ class StoreNotFoundError(LookupError):
 
 class StoreExistsError(ValueError):
     pass
+
+
+class StoreBusyError(RuntimeError):
+    """An ingest or another write holds the store."""
 
 
 class StoreMismatchError(RuntimeError):
@@ -163,6 +168,61 @@ class StoreRegistry:
             await rag.initialize_storages()
             self._open[name] = OpenStore(record, rag, input_dir)
             return self._open[name]
+
+    async def delete(self, name: str) -> None:
+        """Delete a store for good: its LightRAG data (every storage of its workspace, the model-call
+        cache last, as LightRAG's own clear does), its catalog, runs and blocks, and its folders.
+        Refused while a run of it is running or its write lock is held (LDR-0035)."""
+        await self.get(name)
+        running = await self.pool.fetchval(
+            "SELECT count(*) FROM ailn.ingest_run WHERE store = $1 AND status = 'running'", name
+        )
+        if running:
+            raise StoreBusyError(f"store {name!r} has {running} ingest run(s) running; wait for them or cancel them")
+        store = await self.open(name)
+        if store.write_lock.locked():
+            raise StoreBusyError(f"store {name!r} is being written to")
+        async with store.write_lock:
+            from lightrag.base import BaseVectorStorage
+
+            rag = store.rag
+            storages = [
+                rag.text_chunks,
+                rag.full_docs,
+                rag.full_entities,
+                rag.full_relations,
+                rag.entity_chunks,
+                rag.relation_chunks,
+                rag.entities_vdb,
+                rag.relationships_vdb,
+                rag.chunks_vdb,
+                rag.chunk_entity_relation_graph,
+                rag.doc_status,
+            ]
+            results = await asyncio.gather(
+                *(
+                    s.drop_all_models() if isinstance(s, BaseVectorStorage) else s.drop()
+                    for s in storages
+                    if s is not None
+                ),
+                return_exceptions=True,
+            )
+            failed = [
+                r
+                for r in results
+                if isinstance(r, BaseException) or (isinstance(r, dict) and r.get("status") == "error")
+            ]
+            if failed:
+                raise RuntimeError(
+                    f"store {name!r}: {len(failed)} LightRAG storage(s) failed to drop; nothing else was removed"
+                )
+            await rag.llm_response_cache.drop()
+            self._open.pop(name, None)
+            await rag.finalize_storages()
+        await self.pool.execute("DELETE FROM ailn.store WHERE name = $1", name)
+        home = self.settings.home
+        for folder in (home / "stores" / name, home / "inputs" / name):
+            await asyncio.to_thread(shutil.rmtree, folder, True)
 
     async def close(self) -> None:
         """Close every open store (``finalize_storages``), even if one fails; then re-raise the first."""
