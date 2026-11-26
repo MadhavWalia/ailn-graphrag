@@ -3,7 +3,7 @@
 Sends traces, metrics and logs to a local OpenTelemetry Collector (the
 ``observability`` compose profile: Tempo, Prometheus, Loki, Grafana). Enterprise
 hosts never reach this: ``ee_logging`` configures its own exporters there.
-Opt in with ``AILN_OTLP_ENDPOINT`` (e.g. ``http://localhost:4318``).
+Opt in with ``AILN_OTLP_ENDPOINT`` (``http://localhost:14318`` for the compose observability profile).
 """
 
 from __future__ import annotations

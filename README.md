@@ -71,6 +71,11 @@ docker compose up -d                 # Postgres; add `--profile observability` f
 .venv/bin/ailn-graphrag db status    # each migration and when it was applied
 ```
 
+Host ports are chosen so this stack runs beside cfr_complaints' (no shared ports): Postgres 5433;
+with the observability profile, Grafana http://localhost:13000, OTLP 14317 (gRPC) / 14318 (HTTP,
+set `AILN_OTLP_ENDPOINT=http://localhost:14318`), Tempo 13200, Loki 13100, Prometheus 19090. Each
+can be moved with its `AILN_*_PORT` variable (see `docker-compose.yml`).
+
 AILN's tables change only through numbered SQL files in `src/ailn_graphrag/db/migrations/`, applied
 in one transaction (no Alembic). LightRAG creates and upgrades its own tables itself.
 `docker compose down -v` deletes the data.

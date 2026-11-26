@@ -55,6 +55,6 @@ elf:
     namespace: ailn-graphrag
     deploy_env: <deploy-env>
     debug: false
-    collector: http://localhost:4318/v1  # OTLP HTTP base; ee-logging appends /traces etc.
+    collector: http://localhost:14318/v1  # OTLP HTTP base (this repo's observability profile); ee-logging appends /traces etc.
     protocol: http
     log_level: INFO

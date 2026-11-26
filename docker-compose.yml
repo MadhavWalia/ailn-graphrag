@@ -3,9 +3,10 @@
 #   docker compose --profile observability up -d    also start the telemetry stack
 #   docker compose down -v                          stop and delete their data
 #
-# Ports default so this can run beside the cfr_complaints stack: Postgres on 5433 (cfr uses 5432).
-# The observability ports are cfr's; run one of the two observability stacks at a time, or move these
-# with the AILN_*_PORT variables.
+# Host ports never clash with the cfr_complaints stack, so both run at once: Postgres on 5433 (cfr:
+# 5432) and the observability profile on cfr's ports plus 10000 (cfr: 3000, 3100, 3200, 4317, 4318,
+# 9090; its RustFS: 9000, 9001). Container ports are unchanged and private to each stack. Every host
+# port can be moved with its AILN_*_PORT variable.
 services:
   postgres:
     # pgvector >= 0.7.0 for HNSW_HALFVEC: 3072-dimension embeddings exceed plain HNSW's 2000 (LD-09).
@@ -27,13 +28,14 @@ services:
 
   # -- Telemetry (profile "observability"), ported from cfr_complaints -----------------
   # app -> OTel Collector -> Tempo (traces) + Loki (logs) + Prometheus (metrics) -> Grafana.
-  # The app exports here when ee-logging is absent and AILN_OTLP_ENDPOINT=http://localhost:4318.
+  # The app exports here when ee-logging is absent and AILN_OTLP_ENDPOINT=http://localhost:14318.
+  # Grafana: http://localhost:13000
   tempo:
     image: grafana/tempo:2.6.1
     profiles: ["observability"]
     command: ["-config.file=/etc/tempo/tempo.yaml"]
     ports:
-      - "${AILN_TEMPO_PORT:-3200}:3200"
+      - "${AILN_TEMPO_PORT:-13200}:3200"
     volumes:
       - ./docker/observability/tempo/tempo.yaml:/etc/tempo/tempo.yaml:ro
       - tempo-data:/var/tempo
@@ -43,7 +45,7 @@ services:
     profiles: ["observability"]
     command: ["-config.file=/etc/loki/loki.yaml"]
     ports:
-      - "${AILN_LOKI_PORT:-3100}:3100"
+      - "${AILN_LOKI_PORT:-13100}:3100"
     volumes:
       - ./docker/observability/loki/loki.yaml:/etc/loki/loki.yaml:ro
       - loki-data:/loki
@@ -56,7 +58,7 @@ services:
       - "--web.enable-remote-write-receiver"
       - "--enable-feature=exemplar-storage"
     ports:
-      - "${AILN_PROMETHEUS_PORT:-9090}:9090"
+      - "${AILN_PROMETHEUS_PORT:-19090}:9090"
     volumes:
       - ./docker/observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus-data:/prometheus
@@ -66,8 +68,8 @@ services:
     profiles: ["observability"]
     command: ["--config=/etc/otelcol/collector.yaml"]
     ports:
-      - "${AILN_OTLP_GRPC_PORT:-4317}:4317"
-      - "${AILN_OTLP_HTTP_PORT:-4318}:4318"
+      - "${AILN_OTLP_GRPC_PORT:-14317}:4317"
+      - "${AILN_OTLP_HTTP_PORT:-14318}:4318"
     volumes:
       - ./docker/observability/otel/collector.yaml:/etc/otelcol/collector.yaml:ro
     depends_on:
@@ -79,7 +81,7 @@ services:
     image: grafana/grafana:11.3.0
     profiles: ["observability"]
     ports:
-      - "${AILN_GRAFANA_PORT:-3000}:3000"
+      - "${AILN_GRAFANA_PORT:-13000}:3000"
     environment:
       # Dev-only: no login, everyone is an admin.
       - GF_AUTH_ANONYMOUS_ENABLED=true
