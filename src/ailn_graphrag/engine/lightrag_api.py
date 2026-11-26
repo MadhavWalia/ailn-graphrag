@@ -69,6 +69,21 @@ async def index_texts(rag: Any, texts: list[str], names: list[str], track_id: st
     await pipeline_index_texts(rag, texts, file_sources=names, track_id=track_id, chunking=config)
 
 
+def supported_suffixes() -> frozenset[str]:
+    """Dotted, lower-case suffixes LightRAG parses without a filename hint, derived as its own
+    ``DocumentManager.supported_extensions`` does (``document_routes.py:1461``): the suffixes of the
+    usable parser engines, each kept only if the engine it routes to can parse it."""
+    _ready()
+    from lightrag.parser.registry import available_engine_suffixes
+    from lightrag.parser.routing import parser_engine_supports_suffix, resolve_file_parser_engine
+
+    return frozenset(
+        f".{s}"
+        for s in available_engine_suffixes()
+        if parser_engine_supports_suffix(resolve_file_parser_engine(f"x.{s}"), s)
+    )
+
+
 # AILN's letters (the console's and the CLI's) to LightRAG's strategy names; "V" is left out (LDR-0028).
 _STRATEGIES = {"F": "fixed_token", "R": "recursive_character", "P": "paragraph_semantic"}
 CHUNKING_STRATEGIES = tuple(_STRATEGIES)

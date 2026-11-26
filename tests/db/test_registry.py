@@ -7,41 +7,18 @@ import uuid
 
 import pytest
 
-from ailn_graphrag.config import load_settings
 from ailn_graphrag.db.pool import create_pool
 from ailn_graphrag.engine import (
     StoreExistsError,
     StoreMismatchError,
     StoreNotFoundError,
-    StoreRegistry,
     lightrag_api,
     unique_name,
 )
-from ailn_graphrag.llm import FakeEmbeddingClient, FakeModelClient
-from tests.lightrag_fakes import lightrag_responder
 
 
 def _name() -> str:
     return f"s-{uuid.uuid4().hex[:10]}"
-
-
-@pytest.fixture
-async def registry(lightrag_db, tmp_path):
-    from pathlib import Path
-
-    settings = load_settings(
-        env={"AILN_DATABASE_URL": lightrag_db, "AILN_HOME": str(tmp_path)}, toml_path=Path("/nonexistent")
-    )
-    pool = await create_pool(lightrag_db)
-    reg = StoreRegistry(
-        settings,
-        pool,
-        FakeModelClient(responder=lightrag_responder()),
-        FakeEmbeddingClient(dimensions=settings.embedding.dimensions),
-    )
-    yield reg
-    await reg.close()
-    await pool.close()
 
 
 async def test_create_list_get(registry):

@@ -120,3 +120,30 @@ def lightrag_db(admin_available):
         else:
             os.environ[k] = v
     admin_execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
+
+
+@pytest.fixture
+async def registry(lightrag_db, tmp_path):
+    """A store registry on the shared LightRAG database, with fake models (``BLOCKME`` in a chat
+    prompt and ``embedblock`` in an embedded text are blocked)."""
+    from pathlib import Path
+
+    from ailn_graphrag.config import load_settings
+    from ailn_graphrag.db.pool import create_pool
+    from ailn_graphrag.engine import StoreRegistry
+    from ailn_graphrag.llm import FakeEmbeddingClient, FakeModelClient
+    from tests.lightrag_fakes import lightrag_responder
+
+    settings = load_settings(
+        env={"AILN_DATABASE_URL": lightrag_db, "AILN_HOME": str(tmp_path / "home")}, toml_path=Path("/nonexistent")
+    )
+    pool = await create_pool(lightrag_db)
+    reg = StoreRegistry(
+        settings,
+        pool,
+        FakeModelClient(responder=lightrag_responder()),
+        FakeEmbeddingClient(dimensions=settings.embedding.dimensions, blocked={"embedblock"}),
+    )
+    yield reg
+    await reg.close()
+    await pool.close()
