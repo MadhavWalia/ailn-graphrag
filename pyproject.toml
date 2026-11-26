@@ -11,8 +11,10 @@ dependencies = [
     # LightRAG's Postgres storages pip-install these at import time when missing (LD-07): declare them.
     "asyncpg>=0.31,<1",
     "pgvector>=0.4.2,<1",
+    "packaging>=24",
     "pydantic>=2.13,<3",
     "python-dotenv>=1.2",
+    "pyyaml>=6.0",
     # OS trust store for TLS behind the corporate proxy; opt-in with AILN_TRUSTSTORE=1.
     "truststore>=0.10",
     # Pinned to the line ee-logging is compatible with (LDR-0008).

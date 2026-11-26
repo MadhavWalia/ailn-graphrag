@@ -170,6 +170,13 @@ def lightrag_environment(settings: Settings) -> dict[str, str]:
     }
 
 
+def library_environment(settings: Settings) -> dict[str, str]:
+    """Variables that libraries read from the environment themselves: safechain and ee-config find
+    the ee-config file through ``CONFIG_PATH``. Exported by the CLI before calling them, so a
+    ``CONFIG_PATH`` set in ``ailn.toml`` works too."""
+    return {"CONFIG_PATH": str(settings.config_path)} if settings.config_path else {}
+
+
 def mask_url(url: str) -> str:
     parts = urlsplit(url)
     if parts.password is None:

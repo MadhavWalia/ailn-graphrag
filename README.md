@@ -5,7 +5,7 @@ watch them process, explore and edit the knowledge graph, resolve duplicate enti
 through the enterprise model gateway. Built on `lightrag-hku` 1.5.x (tested on 1.5.8).
 
 Status: early development (milestone M0, the skeleton). Configuration, the CLI shell, the model
-gateway client, telemetry and the database schema exist so far; `doctor` and `gateway-check` come next.
+gateway client, telemetry, the database schema, `doctor` and `gateway-check` exist; next is the engine (M1).
 
 ## Install
 
@@ -78,9 +78,14 @@ in one transaction (no Alembic). LightRAG creates and upgrades its own tables it
 ## Configure
 
 ```bash
-cp .env.example .env        # then fill in CONFIG_PATH on the Mac
+cp .env.example .env        # then set CONFIG_PATH on the Mac
 .venv/bin/ailn-graphrag settings
 ```
+
+`CONFIG_PATH` points at your ee-config file (gateway, redaction, telemetry). Use an existing one,
+or copy `config/config_gpt.example.yml` to `config/config_gpt.yml` (gitignored) and fill in the
+`<...>` values. AILN needs both a chat model (key `3`) and an embedding model (key `4`), each with
+safechain's own redaction disabled.
 
 `ailn-graphrag settings` prints every resolved setting, with secrets masked, and where each came
 from: the process environment, `ailn.toml` in the working directory, or the default. `.env` is read
@@ -102,6 +107,18 @@ The model gateway client reads `AILN_LLM_<FIELD>` and `AILN_EMBEDDING_<FIELD>` t
 (environment over `ailn.toml`), for example `AILN_LLM_MODEL_KEY` (`3`), `AILN_LLM_MODEL_ID` (`gpt-5`),
 `AILN_LLM_MAX_CONCURRENCY` (`32`), `AILN_EMBEDDING_MODEL_KEY` (`4`), `AILN_EMBEDDING_DIMENSIONS`
 (`3072`). `ailn-graphrag settings` lists them all with their values and sources.
+
+## Check the setup
+
+```bash
+.venv/bin/ailn-graphrag doctor          # packages, ee-config file, libraries, database; no model calls
+.venv/bin/ailn-graphrag gateway-check   # a few real chat and embedding calls with synthetic text
+```
+
+`doctor` lists every setting, then one line per check (`[PASS]`, `[FAIL]` with what to do, `[INFO]`)
+and exits non-zero if anything required fails. `gateway-check` needs the enterprise packages and
+`CONFIG_PATH`; `gateway-check --embeddings-load` instead measures the embedding model at an
+ingest's load (about two minutes) and suggests an attempt timeout.
 
 ## Test
 

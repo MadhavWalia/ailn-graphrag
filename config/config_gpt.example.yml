@@ -1,0 +1,60 @@
+# ee-config file read by ee_config.load_config(), found through CONFIG_PATH (set it in .env or
+# ailn.toml; the CLI exports it for safechain). Copy to config/config_gpt.yml (gitignored), or
+# point CONFIG_PATH at an existing one, and fill in the <...> values for your environment.
+# `ailn-graphrag doctor` checks what AILN needs from it; `ailn-graphrag gateway-check` makes real calls.
+#
+# Readers: the safechain model gateway (`idaas:`, `models:`), ee-utils redaction (`redaction:`,
+# used at ingest unless AILN_REDACT=never) and ee-logging telemetry (`elf:`, when AILN_TELEMETRY=true).
+# Secrets are never written here: `id_key` / `secret_key` name the environment variables that hold them.
+
+idaas:
+    url: https://<idaas-host>/security/digital/v1/application/token
+    scope: [
+        "<model-scope>::post"
+    ]
+    originator_source: <originator-source>
+    id_key: <ENV_VAR_HOLDING_THE_CLIENT_ID>
+    secret_key: <ENV_VAR_HOLDING_THE_CLIENT_SECRET>
+    expiry_buffer: 10
+models:
+    # Chat model: AILN_LLM_MODEL_KEY (default "3"). LightRAG's extraction and answers use it.
+    "3":
+        idaas:
+            scope: ["<model-scope>::post"]
+        provider: azure
+        type: chat
+        deployment_name: <deployment-name>
+        model_name: <model-name>
+        api_version: "<api-version>"
+        api_base: https://<gateway-host>/<model-path>
+        redaction:
+            mode: disabled    # required: AILN applies its own redaction policy (AILN_REDACT)
+    # Embedding model: AILN_EMBEDDING_MODEL_KEY (default "4"), text-embedding-3-large, 3072 dims.
+    "4":
+        idaas:
+            scope: ["<model-scope>::post"]
+        provider: azure
+        type: embedding
+        deployment_name: <embedding-deployment-name>
+        model_name: text-embedding-3-large
+        api_version: "<api-version>"
+        api_base: https://<gateway-host>/<model-path>
+        redaction:
+            mode: disabled    # required, as above
+
+redaction:
+    mode: masking
+    masking:
+        replacement_text: "***"
+
+# ELF observability (ee-logging), used when AILN_TELEMETRY=true. `debug: true` prints spans, logs
+# and metrics to the console instead of exporting.
+elf:
+    service_name: ailn-graphrag
+    car_id: "<car-id>"
+    namespace: ailn-graphrag
+    deploy_env: <deploy-env>
+    debug: false
+    collector: http://localhost:4318/v1  # OTLP HTTP base; ee-logging appends /traces etc.
+    protocol: http
+    log_level: INFO

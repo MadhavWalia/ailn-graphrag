@@ -13,7 +13,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from ailn_graphrag import __version__
-from ailn_graphrag.config import Settings, SettingsError, load_settings, mask_url
+from ailn_graphrag.config import Settings, SettingsError, library_environment, load_settings, mask_url
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -33,6 +33,19 @@ def build_parser() -> argparse.ArgumentParser:
     db_commands.add_parser("status", help="List migrations and whether each is applied").set_defaults(
         handler=_db_status
     )
+
+    doctor = commands.add_parser(
+        "doctor", help="Check packages, the ee-config file, libraries and the database (no model calls)"
+    )
+    doctor.set_defaults(handler=_doctor)
+
+    check = commands.add_parser("gateway-check", help="Make a few real model calls with synthetic text")
+    check.add_argument(
+        "--embeddings-load",
+        action="store_true",
+        help="measure the embedding model at an ingest's load instead (about two minutes)",
+    )
+    check.set_defaults(handler=_gateway_check)
     return parser
 
 
@@ -99,6 +112,44 @@ def _with_database(settings: Settings, work):
     except asyncpg.PostgresError as exc:
         print(f"ailn-graphrag: database error at {url}: {type(exc).__name__}: {exc}", file=sys.stderr)
     return None
+
+
+def _doctor(_args: argparse.Namespace, settings: Settings) -> int:
+    from ailn_graphrag.checks import report
+    from ailn_graphrag.doctor import run_doctor
+
+    _settings(_args, settings)
+    print()
+    return report(asyncio.run(run_doctor(settings)), "doctor")
+
+
+def _gateway_check(args: argparse.Namespace, settings: Settings) -> int:
+    import os
+
+    from ailn_graphrag.checks import report
+    from ailn_graphrag.llm import smoke
+    from ailn_graphrag.telemetry import init_telemetry, shutdown_telemetry
+
+    if missing := smoke.prerequisites(settings.config_path):
+        return report(missing, "gateway-check")
+    os.environ.update(library_environment(settings))  # safechain finds the ee-config file here
+    if settings.telemetry or settings.otlp_endpoint:
+        init_telemetry(
+            str(settings.config_path) if settings.config_path else None,
+            service_name="ailn-graphrag-gateway-check",
+            otlp_endpoint=settings.otlp_endpoint,
+        )
+
+    async def run():
+        if args.embeddings_load:
+            return await smoke.run_embedding_load(settings.embedding)
+        return [*await smoke.run_checks(settings.llm), await smoke.run_embedding_check(settings.embedding)]
+
+    try:
+        checks = asyncio.run(run())
+    finally:
+        shutdown_telemetry()
+    return report(checks, "gateway-check")
 
 
 def main(argv: Sequence[str] | None = None) -> None:
