@@ -1,52 +1,22 @@
 """The bridge driving real LightRAG 1.5.8 on Postgres, with fake models (the M1 spike, as tests).
 
 LightRAG's Postgres client is a process-wide singleton configured from ``POSTGRES_*`` once, so all
-tests here share one database and isolate themselves with a workspace each.
+tests that run LightRAG share one database (``lightrag_db``) and isolate themselves with a workspace each.
 """
 
 from __future__ import annotations
 
 import asyncio
-import os
 import sys
 import uuid
-from urllib.parse import urlsplit
 
 import asyncpg
-import pytest
 
 from ailn_graphrag.bridge import lightrag_model_kwargs, run_scope, sha256_hex
 from ailn_graphrag.llm import EmbeddingSettings, FakeEmbeddingClient, FakeModelClient, GatewaySettings
-from tests.db.conftest import admin_execute, url_for
 from tests.lightrag_fakes import lightrag_responder
 
 DIMS = 3072
-
-
-@pytest.fixture(scope="session")
-def lightrag_db(admin_available):
-    """One database for every LightRAG test, exported the way LightRAG reads it."""
-    name = f"ailn_test_lightrag_{uuid.uuid4().hex[:8]}"
-    admin_execute(f'CREATE DATABASE "{name}"')
-    url = url_for(name)
-    parts = urlsplit(url)
-    env = {
-        "POSTGRES_HOST": parts.hostname,
-        "POSTGRES_PORT": str(parts.port),
-        "POSTGRES_USER": parts.username,
-        "POSTGRES_PASSWORD": parts.password,
-        "POSTGRES_DATABASE": name,
-        "POSTGRES_VECTOR_INDEX_TYPE": "HNSW_HALFVEC",
-    }
-    saved = {k: os.environ.get(k) for k in env}
-    os.environ.update(env)
-    yield url
-    for k, v in saved.items():
-        if v is None:
-            os.environ.pop(k, None)
-        else:
-            os.environ[k] = v
-    admin_execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
 
 
 def _lightrag(tmp_path, chat, embedder, aliases=dict):

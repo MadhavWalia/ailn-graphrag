@@ -1,0 +1,74 @@
+"""The only module that imports LightRAG's server-side helpers (P5, LDR-0017, LD-01).
+
+``lightrag.api`` is LightRAG's server package, with no stable-API promise: its ingest helpers
+(``pipeline_enqueue_file``, ``pipeline_index_texts``, ``TextChunkingConfig``) read ``global_args``,
+which ``initialize_config`` parses from ``sys.argv`` (so argv is hidden while it runs). Contract
+tests pin what AILN relies on here. Importing ``lightrag.api`` logs a TOKEN_SECRET warning through
+the ``lightrag`` logger (LD-14); the logger is quietened first.
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+from typing import Any
+
+from ailn_graphrag.bridge import quiet_lightrag_logs
+
+_config_ready = False
+
+
+def _ready() -> None:
+    global _config_ready
+    if _config_ready:
+        return
+    import lightrag.utils  # noqa: F401 - importing it resets the lightrag logger to INFO, so first
+
+    quiet_lightrag_logs()
+    from lightrag.api import config as api_config
+
+    argv, sys.argv = sys.argv, sys.argv[:1]
+    try:
+        api_config.initialize_config()
+    finally:
+        sys.argv = argv
+    _config_ready = True
+
+
+def source_name(name: str) -> str:
+    """The name LightRAG keeps for a source: its file name (LD-17)."""
+    _ready()
+    from lightrag.api.routers.document_routes import normalize_file_path
+
+    return normalize_file_path(name)
+
+
+def doc_id_for(name: str) -> str:
+    """The doc id LightRAG gives a source called ``name`` (LDR-0032): MD5 of its kept name."""
+    from lightrag.utils import compute_mdhash_id
+
+    return compute_mdhash_id(source_name(name), prefix="doc-")
+
+
+async def enqueue_file(rag: Any, path: Path, track_id: str) -> bool:
+    """Queue a staged file for LightRAG's parsers (the WebUI upload path)."""
+    _ready()
+    from lightrag.api.routers.document_routes import pipeline_enqueue_file
+
+    ok, _ = await pipeline_enqueue_file(rag, path, track_id)
+    return bool(ok)
+
+
+async def index_texts(rag: Any, texts: list[str], names: list[str], track_id: str, chunking: str | None = None) -> None:
+    """Queue raw texts under their unique names, with a chunking strategy (``F``, ``R``, ``P``; not
+    ``V``, LDR-0028)."""
+    _ready()
+    from lightrag.api.routers.document_routes import TextChunkingConfig, pipeline_index_texts
+
+    config = TextChunkingConfig(strategy=_STRATEGIES[chunking], params={}) if chunking else None
+    await pipeline_index_texts(rag, texts, file_sources=names, track_id=track_id, chunking=config)
+
+
+# AILN's letters (the console's and the CLI's) to LightRAG's strategy names; "V" is left out (LDR-0028).
+_STRATEGIES = {"F": "fixed_token", "R": "recursive_character", "P": "paragraph_semantic"}
+CHUNKING_STRATEGIES = tuple(_STRATEGIES)

@@ -96,3 +96,27 @@ def migrated_url(admin_available, template_db):
     admin_execute(f'CREATE DATABASE "{name}" TEMPLATE "{template_db}"')
     yield url_for(name)
     admin_execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
+
+
+@pytest.fixture(scope="session")
+def lightrag_db(admin_available):
+    """The one database for every test that runs LightRAG, migrated, and exported the way LightRAG
+    reads it: its Postgres client is a process-wide singleton configured from ``POSTGRES_*`` once."""
+    from pathlib import Path
+
+    from ailn_graphrag.config import lightrag_environment, load_settings
+
+    name = f"ailn_test_lightrag_{uuid.uuid4().hex[:8]}"
+    admin_execute(f'CREATE DATABASE "{name}"')
+    url = url_for(name)
+    asyncio.run(run_migrations(url))
+    env = lightrag_environment(load_settings(env={"AILN_DATABASE_URL": url}, toml_path=Path("/nonexistent")))
+    saved = {k: os.environ.get(k) for k in env}
+    os.environ.update(env)
+    yield url
+    for k, v in saved.items():
+        if v is None:
+            os.environ.pop(k, None)
+        else:
+            os.environ[k] = v
+    admin_execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')

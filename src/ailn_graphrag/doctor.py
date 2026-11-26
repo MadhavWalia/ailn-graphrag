@@ -141,6 +141,7 @@ async def check_database(settings: Settings) -> list[Check]:
     try:
         checks = [Check("database", "PASS", f"{url}, PostgreSQL {conn.get_server_version().major}")]
         checks.append(await _extension(conn, "vector", PGVECTOR_MIN, "pgvector"))
+        checks.append(await _vector_schema(conn))
         checks.append(await _extension(conn, "pg_trgm", None, "pg_trgm"))
         rows = await migration_status(conn)
         pending = [m.version for m, applied_at in rows if applied_at is None]
@@ -169,6 +170,21 @@ async def _extension(conn: Any, name: str, minimum: Version | None, label: str) 
     if too_old:
         return Check(label, "FAIL", f"{version}; needs >= {minimum} for 3072-dimension embeddings (LD-09)")
     return Check(label, "PASS", f"{version} ({state})")
+
+
+async def _vector_schema(conn: Any) -> Check:
+    """LightRAG looks for pgvector's type in ``public`` (LD-21)."""
+    schema = await conn.fetchval(
+        "SELECT n.nspname FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace WHERE e.extname = 'vector'"
+    )
+    if schema is None or schema == "public":
+        return Check("pgvector schema", "PASS", schema or "not created yet; migration 0002 creates it in public")
+    return Check(
+        "pgvector schema",
+        "FAIL",
+        f"installed in {schema!r}; LightRAG needs it in public: DROP EXTENSION vector (if nothing uses it yet), "
+        "then `ailn-graphrag db migrate` (LD-21)",
+    )
 
 
 def _version(dist: str) -> Version | None:

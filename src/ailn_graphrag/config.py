@@ -158,6 +158,8 @@ def lightrag_environment(settings: Settings) -> dict[str, str]:
     """The variables LightRAG's Postgres storages read, derived from ``AILN_DATABASE_URL`` (P4).
 
     3072-dimension embeddings need ``HNSW_HALFVEC``: plain HNSW and IVFFLAT stop at 2000 (LD-09).
+    ``search_path=public`` keeps LightRAG's tables in ``public``: Postgres's default path starts
+    with ``"$user"``, so a role named like AILN's schema (``ailn``) would put them there (LD-21).
     """
     parts = urlsplit(settings.database_url)
     return {
@@ -167,6 +169,7 @@ def lightrag_environment(settings: Settings) -> dict[str, str]:
         "POSTGRES_PASSWORD": unquote(parts.password or ""),
         "POSTGRES_DATABASE": parts.path.lstrip("/"),
         "POSTGRES_VECTOR_INDEX_TYPE": "HNSW_HALFVEC",
+        "POSTGRES_SERVER_SETTINGS": "search_path=public",
     }
 
 

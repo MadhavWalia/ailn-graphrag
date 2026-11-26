@@ -94,6 +94,7 @@ def test_lightrag_environment():
         "POSTGRES_PASSWORD": "p/w",
         "POSTGRES_DATABASE": "kb",
         "POSTGRES_VECTOR_INDEX_TYPE": "HNSW_HALFVEC",
+        "POSTGRES_SERVER_SETTINGS": "search_path=public",
     }
 
 

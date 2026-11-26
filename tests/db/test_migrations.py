@@ -50,6 +50,20 @@ async def test_expected_tables_all_in_the_ailn_schema(migrated_url):
     assert public == set()  # the public schema is LightRAG's; migrations add nothing there
 
 
+async def test_vector_is_in_public_even_when_the_role_has_a_schema(migrated_url):
+    """The test role is called ``ailn``, like AILN's schema, so search_path's "$user" resolves to it:
+    migration 0002 still puts pgvector in public (LD-21)."""
+    conn = await _connect(migrated_url)
+    try:
+        role = await conn.fetchval("SELECT current_user")
+        schema = await conn.fetchval(
+            "SELECT n.nspname FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace WHERE extname = 'vector'"
+        )
+    finally:
+        await conn.close()
+    assert schema == "public", (role, schema)
+
+
 async def test_rerun_is_a_no_op(migrated_url):
     assert await run_migrations(migrated_url) == []
 
@@ -192,7 +206,7 @@ def test_cli_migrate_then_status(empty_database_url, monkeypatch, capsys, tmp_pa
     code, out = cli("db", "status")
     assert code == 0 and "0001  core" in out and "pending" in out
     code, out = cli("db", "migrate")
-    assert code == 0 and out.strip() == "applied: 0001"
+    assert code == 0 and out.strip() == "applied: 0001, 0002"
     code, out = cli("db", "migrate")
     assert code == 0 and out.strip() == "up to date: nothing to apply"
     code, out = cli("db", "status")

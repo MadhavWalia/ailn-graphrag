@@ -16,7 +16,10 @@ def _settings(url: str):
 
 async def test_a_migrated_database_passes(migrated_url):
     checks = {c.name: c for c in await doctor.check_database(_settings(migrated_url))}
-    assert [checks[n].status for n in ("database", "pgvector", "pg_trgm", "migrations")] == ["PASS"] * 4
+    assert [checks[n].status for n in ("database", "pgvector", "pgvector schema", "pg_trgm", "migrations")] == [
+        "PASS"
+    ] * 5
+    assert checks["pgvector schema"].detail == "public"
     assert "PostgreSQL" in checks["database"].detail
     assert "up to date" in checks["migrations"].detail
 
