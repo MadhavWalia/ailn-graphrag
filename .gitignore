@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+build/
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+ailn.toml
+
+# Local runtime data
+data/
+
+# OS / IDE
+.DS_Store
+.vscode/
+.idea/
+
+# Design and reference material kept locally, not in the repo (LDR-0025)
+reference/
+lld/
+CLAUDE.md
+
+# Impeccable design context: local only
+PRODUCT.md
+DESIGN.md
+.impeccable/
