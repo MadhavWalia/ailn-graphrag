@@ -66,3 +66,52 @@ def test_importing_the_package_reads_no_dotenv(tmp_path):
         env={"PATH": "", "HOME": str(tmp_path)},
     ).stdout.split()
     assert out == ["default"]
+
+
+# --- db commands without a database ------------------------------------------------------
+
+
+def test_db_commands_explain_a_refused_connection(capsys, monkeypatch, tmp_path):
+    import asyncpg
+
+    async def refuse(*_a, **_k):
+        raise ConnectionRefusedError(111, "Connect call failed")
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("AILN_DATABASE_URL", "postgresql://me:s3cret@localhost:5433/kb")
+    monkeypatch.setattr(asyncpg, "connect", refuse)
+    for command in ("migrate", "status"):
+        code, _, err = run(["db", command], capsys)
+        assert code == 1
+        assert "cannot connect to Postgres at postgresql://me:***@localhost:5433/kb" in err
+        assert "docker compose up -d" in err and "s3cret" not in err
+
+
+def test_a_failing_migration_is_not_reported_as_a_connection_problem(capsys, monkeypatch, tmp_path):
+    import asyncpg
+
+    import ailn_graphrag.db
+
+    class Conn:
+        async def close(self):
+            pass
+
+    async def connect(*_a, **_k):
+        return Conn()
+
+    async def broken(_conn):
+        raise asyncpg.exceptions.SyntaxOrAccessError("syntax error at or near FOO")
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(asyncpg, "connect", connect)
+    monkeypatch.setattr(ailn_graphrag.db, "run_migrations", broken)
+    code, _, err = run(["db", "migrate"], capsys)
+    assert code == 1
+    assert "database error at postgresql://ailn:***@localhost:5433/ailn_graphrag" in err
+    assert "SyntaxOrAccessError: syntax error at or near FOO" in err
+    assert "docker compose" not in err
+
+
+def test_db_needs_a_subcommand(capsys):
+    code, _, err = run(["db"], capsys)
+    assert code == 2 and "db-command" in err

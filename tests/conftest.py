@@ -23,6 +23,16 @@ _LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
 
 @pytest.fixture(autouse=True)
+def restore_environ():
+    """Undo environment changes monkeypatch can't see: the CLI's load_dotenv writes .env values
+    straight into os.environ, which would otherwise leak into later tests."""
+    saved = dict(os.environ)
+    yield
+    os.environ.clear()
+    os.environ.update(saved)
+
+
+@pytest.fixture(autouse=True)
 def isolate_env(monkeypatch):
     """Scrub OTEL_* env so header-capture defaults are deterministic per test."""
     for key in list(os.environ):

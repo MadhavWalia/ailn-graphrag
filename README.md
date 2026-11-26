@@ -5,7 +5,7 @@ watch them process, explore and edit the knowledge graph, resolve duplicate enti
 through the enterprise model gateway. Built on `lightrag-hku` 1.5.x (tested on 1.5.8).
 
 Status: early development (milestone M0, the skeleton). Configuration, the CLI shell, the model
-gateway client and telemetry exist so far; the database, `doctor` and `gateway-check` come next.
+gateway client, telemetry and the database schema exist so far; `doctor` and `gateway-check` come next.
 
 ## Install
 
@@ -61,6 +61,20 @@ uv venv --python 3.12 .venv
 uv pip install -e . --group dev
 ```
 
+## Database
+
+Postgres with pgvector, from `docker-compose.yml` (port 5433, so it can run beside other stacks):
+
+```bash
+docker compose up -d                 # Postgres; add `--profile observability` for Tempo, Loki, Prometheus, Grafana
+.venv/bin/ailn-graphrag db migrate   # create or update AILN's tables (schema `ailn`)
+.venv/bin/ailn-graphrag db status    # each migration and when it was applied
+```
+
+AILN's tables change only through numbered SQL files in `src/ailn_graphrag/db/migrations/`, applied
+in one transaction (no Alembic). LightRAG creates and upgrades its own tables itself.
+`docker compose down -v` deletes the data.
+
 ## Configure
 
 ```bash
@@ -95,3 +109,7 @@ The model gateway client reads `AILN_LLM_<FIELD>` and `AILN_EMBEDDING_<FIELD>` t
 .venv/bin/pytest
 .venv/bin/ruff check . && .venv/bin/ruff format --check .
 ```
+
+The tests in `tests/db/` need the Postgres above (they create and drop their own databases) and are
+skipped when it isn't running. Point them elsewhere with
+`AILN_TEST_ADMIN_DATABASE_URL=postgresql://user:password@host:port/postgres`.
