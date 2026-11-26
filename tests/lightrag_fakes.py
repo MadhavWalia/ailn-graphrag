@@ -1,0 +1,51 @@
+"""A fake chat responder that speaks LightRAG 1.5.8's prompt formats, for tests that run LightRAG.
+
+Extraction prompts get entity and relation rows (LightRAG's ``<|#|>`` line format) for the known
+names found in the fenced input text; keyword prompts get keywords JSON; anything else gets a short
+answer. A chunk holding ``BLOCKME`` is refused like a gateway content-filter block.
+"""
+
+from __future__ import annotations
+
+import itertools
+import json
+import re
+from collections.abc import Sequence
+
+from ailn_graphrag.llm import ModelBlockedError, ModelRequest
+
+FENCE = re.compile(r"---Input Text---\n```\n(.*?)\n```", re.DOTALL)
+NAMES = ("CHC", "Customer Help Center", "Chargeback", "Card Dispute", "Merchant")
+BLOCK_MARK = "BLOCKME"
+
+
+def _text(request: ModelRequest) -> str:
+    return "\n".join([request.instructions, *(t.content for t in request.messages)])
+
+
+def lightrag_responder(names: Sequence[str] = NAMES):
+    pattern = re.compile(r"\b(" + "|".join(re.escape(n) for n in names) + r")\b")
+
+    def respond(request: ModelRequest) -> dict:
+        prompt = request.messages[-1].content if request.messages else ""
+        whole = _text(request)
+        if "keyword extractor" in whole:
+            return {
+                "text": json.dumps({"high_level_keywords": ["card disputes"], "low_level_keywords": ["chargeback"]})
+            }
+        fenced = FENCE.search(prompt)
+        if fenced and "Extract entities and relationships" in prompt:
+            chunk = fenced.group(1)
+            if BLOCK_MARK in chunk:
+                raise ModelBlockedError("fake content filter")
+            found = sorted(set(pattern.findall(chunk)))
+            rows = [f"entity<|#|>{n}<|#|>Concept<|#|>{n} as described in the text." for n in found]
+            rows += [
+                f"relation<|#|>{a}<|#|>{b}<|#|>related<|#|>{a} relates to {b}." for a, b in itertools.pairwise(found)
+            ]
+            return {"text": "\n".join([*rows, "<|COMPLETE|>"])}
+        if "Extract entities" in prompt or "missed" in prompt:
+            return {"text": "<|COMPLETE|>"}
+        return {"text": "An answer from the fake model."}
+
+    return respond
