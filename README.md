@@ -156,7 +156,8 @@ LightRAG Folder**, **Ingest** (upload files or a folder, or paste a text; you se
 happen to each document before anything is written) **Runs** (every run with its documents,
 followed live with LightRAG's log; cancel, retry failed, retry blocked documents redacted) and
 **Documents** (filter, search, sort, delete; each document with why it failed, its chunks,
-entities, relations, gateway blocks and text). It needs JavaScript for anything that changes
+entities, relations, gateway blocks and text) and **Query** (the answer streamed with Stop, or
+the retrieval, context or prompt; with how the answer was found). It needs JavaScript for anything that changes
 data.
 
 It listens on 127.0.0.1 only, with no login (anything that changes data needs the

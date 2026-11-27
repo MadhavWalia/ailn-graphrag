@@ -1,0 +1,10 @@
+{% if kind == "retrieval" %}
+{% include "_evidence.html" %}
+{% else %}
+<section class="answer" aria-labelledby="q-text-title">
+  <div class="answer-head"><h2 id="q-text-title">{{ "The context LightRAG assembled" if kind == "context" else "The prompt LightRAG would send" }}</h2>
+    <button class="btn-text" type="button" data-copy-text><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg>Copy</button></div>
+  <p class="help">No model was asked; this is what an answer would be built from.</p>
+  <pre class="prompt-text" tabindex="0" data-text>{{ text }}</pre>
+</section>
+{% endif %}

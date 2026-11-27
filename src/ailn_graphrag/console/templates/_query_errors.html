@@ -1,0 +1,4 @@
+<div class="notice critical" role="alert" tabindex="-1" data-focus data-field-errors='{{ errors|tojson }}'>
+  <strong>{% if errors|length == 1 %}Fix 1 problem{% else %}Fix {{ errors|length }} problems{% endif %} to ask.</strong>
+  <ul class="error-list">{% for key, message in errors.items() %}<li><a href="#q-{{ key }}">{{ message }}</a></li>{% endfor %}</ul>
+</div>

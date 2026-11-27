@@ -1,0 +1,3 @@
+{% if references %}
+<ol class="refs">{% for r in references %}<li><span class="ref-id">[{{ r.id }}]</span> {% if r.doc_id %}<a href="/stores/{{ store }}/documents/{{ r.doc_id }}">{{ r.title }}</a>{% else %}{{ r.title }}{% endif %}{% if r.url %} · <a href="{{ r.url }}" target="_blank" rel="noopener noreferrer">{{ r.url }} <svg class="icon" aria-hidden="true"><use href="#i-external"/></svg><span class="visually-hidden">(opens a new tab)</span></a>{% endif %}</li>{% endfor %}</ol>
+{% else %}<p class="muted">None.</p>{% endif %}
