@@ -211,6 +211,46 @@ class Ingestor:
             raise
         return await self.get_run(run_id)
 
+    async def retry_failed(self, store: str, *, started_by: StartedBy = "python") -> RunReport:
+        """Process every failed document of the store again, as a new run (C02 "Retry"). LightRAG
+        retries all of a workspace's failed documents at once (LD-28); its duplicate records are
+        not reported (there is nothing behind them to process)."""
+        from lightrag.base import DocStatus
+
+        run_id, _ = await self._create_run(store, "retry failed", started_by, None, None, None)
+        opened = await self.registry.open(store)
+        try:
+            async with opened.write_lock:
+                failed = await opened.rag.doc_status.get_docs_by_statuses([DocStatus.FAILED])
+                chosen = {
+                    doc_id: status
+                    for doc_id, status in failed.items()
+                    if not (status.metadata or {}).get("is_duplicate")
+                }
+                items = [
+                    _Item(
+                        SourceDocument(doc_id, text=" "), status.file_path, doc_id, "", outcome="resumed", resume=True
+                    )
+                    for doc_id, status in chosen.items()
+                ]
+                if items:
+                    with run_scope(run_id) as run:
+                        await lightrag_api.retry_failed(opened.rag)
+                        blocks = run.finish()
+                    blocks = await self._name_embedding_blocks(opened, blocks, list(chosen))
+                    await self._record(opened, run_id, items, blocks)
+                    await self.pool.execute(
+                        "UPDATE ailn.document SET run_id = $3, updated_at = now() WHERE store = $1 AND doc_id = ANY($2::text[])",
+                        store,
+                        list(chosen),
+                        run_id,
+                    )
+            await self._finish_run(run_id, "succeeded")
+        except BaseException:
+            await asyncio.shield(self._finish_run(run_id, "failed"))
+            raise
+        return await self.get_run(run_id)
+
     async def aclose(self) -> None:
         """Cancel background runs and wait for them (their runs end 'cancelled')."""
         tasks = list(self._tasks.values())

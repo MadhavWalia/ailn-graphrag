@@ -116,3 +116,16 @@ def test_lightrag_environment_is_exported_once_per_database(monkeypatch, tmp_pat
     first._export_environment()  # the same database again is fine
     with pytest.raises(RuntimeError, match="one per process"):
         _registry(AILN_DATABASE_URL="postgresql://a:b@h:5433/two")._export_environment()
+
+
+def test_the_retry_protocol_takes_what_the_adapter_passes():
+    """retry_failed publishes LightRAG's manual-retry request (LD-28): pin its parts."""
+    from lightrag.kg import shared_storage as ss
+
+    params = list(inspect.signature(ss.commit_manual_retry_request).parameters)
+    assert params == ["pipeline_status", "pipeline_status_lock", "ingress", "request_id", "state"]
+    for name in ("get_namespace_data", "get_namespace_lock", "get_pipeline_ingress"):
+        assert callable(getattr(ss, name))
+    from lightrag.base import DocStatusStorage
+
+    assert "statuses" in inspect.signature(DocStatusStorage.get_docs_by_statuses).parameters

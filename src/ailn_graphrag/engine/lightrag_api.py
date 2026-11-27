@@ -69,6 +69,30 @@ async def index_texts(rag: Any, texts: list[str], names: list[str], track_id: st
     await pipeline_index_texts(rag, texts, file_sources=names, track_id=track_id, chunking=config)
 
 
+async def retry_failed(rag: Any) -> None:
+    """Reset every FAILED document to PENDING and process them, as LightRAG's
+    ``/documents/reprocess_failed`` does (``document_routes.py:7196``, LD-28): a manual-retry request
+    is published to the workspace's pipeline ingress, and the next processing pass resets FAILED
+    documents (all of them; there is no per-document retry) and processes them. Refused while the
+    workspace needs recovery or a clear is dropping its storages."""
+    import uuid
+
+    from lightrag.kg.shared_storage import (
+        commit_manual_retry_request,
+        get_namespace_data,
+        get_namespace_lock,
+        get_pipeline_ingress,
+    )
+
+    status = await get_namespace_data("pipeline_status", workspace=rag.workspace)
+    lock = get_namespace_lock("pipeline_status", workspace=rag.workspace)
+    ingress = await get_pipeline_ingress(rag.workspace)
+    refusal = await commit_manual_retry_request(status, lock, ingress, uuid.uuid4().hex, {})
+    if refusal is not None:
+        raise RuntimeError(f"LightRAG refused the retry: {refusal}")
+    await rag.apipeline_process_enqueue_documents()
+
+
 def supported_suffixes() -> frozenset[str]:
     """Dotted, lower-case suffixes LightRAG parses without a filename hint, derived as its own
     ``DocumentManager.supported_extensions`` does (``document_routes.py:1461``): the suffixes of the

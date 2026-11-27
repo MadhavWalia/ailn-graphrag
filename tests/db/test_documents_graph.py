@@ -1,0 +1,219 @@
+"""Documents (C02) and the knowledge graph (C03) against Postgres, with real LightRAG and fake models."""
+
+from __future__ import annotations
+
+import asyncio
+import uuid
+
+import pytest
+
+from ailn_graphrag.documents import WITH_BLOCKS, DocumentNotFoundError, Documents
+from ailn_graphrag.graph import EntityNotFoundError, Graph, GraphEditError, RelationNotFoundError
+from ailn_graphrag.ingest import Ingestor, SourceDocument
+
+
+class _NoMask:
+    def mask(self, text):
+        return text
+
+
+@pytest.fixture
+async def loaded(registry, tmp_path):
+    """A store with a file, two texts (one blocked) and the catalog behind them."""
+    store = f"d-{uuid.uuid4().hex[:10]}"
+    await registry.create(store)
+    f = tmp_path / "disputes.md"
+    f.write_text("# Disputes\n\nThe CHC handles every Chargeback for the Merchant.\n")
+    ingestor = Ingestor(registry, masker_factory=_NoMask)
+    report = await ingestor.ingest(
+        store,
+        [
+            SourceDocument("help/disputes.md", path=f, title="Disputes", url="https://help/disputes"),
+            SourceDocument("article-7", text="A Card Dispute starts with the Merchant.", title="Card disputes"),
+            SourceDocument("blocked", text="BLOCKME the CHC and a Chargeback.", title="Blocked one"),
+        ],
+        source="t",
+        redact_policy="never",
+    )
+    ids = {d.name.split("-")[0]: d.doc_id for d in report.documents}
+    return store, ids, ingestor
+
+
+async def test_list_counts_and_filters(registry, loaded):
+    store, ids, _ = loaded
+    docs = Documents(registry)
+    page = await docs.list(store)
+    assert page.total == 3 and {d.doc_id for d in page.documents} == set(ids.values())
+    disputes = next(d for d in page.documents if d.doc_id == ids["disputes"])
+    assert (disputes.title, disputes.url, disputes.source_id, disputes.loader) == (
+        "Disputes",
+        "https://help/disputes",
+        "help/disputes.md",
+        "files",
+    )
+    assert disputes.status == "processed" and disputes.chunks and not disputes.with_blocks
+
+    assert {d.doc_id for d in (await docs.list(store, text="disput")).documents} == {ids["disputes"], ids["article"]}
+    assert [d.doc_id for d in (await docs.list(store, text="ARTICLE-7")).documents] == [ids["article"]]
+    assert [d.doc_id for d in (await docs.list(store, statuses=[WITH_BLOCKS])).documents] == [ids["blocked"]]
+    assert (await docs.list(store, statuses=["processed"])).total == 3
+    assert (await docs.list(store, statuses=["failed"])).total == 0
+    assert (await docs.list(store, text="%")).total == 0  # LIKE wildcards are literal
+    paged = await docs.list(store, page=2, page_size=10)
+    assert paged.documents == [] and paged.total == 3
+
+    counts = await docs.counts(store)
+    assert counts["processed"] == 3 and counts[WITH_BLOCKS] == 1
+    with pytest.raises(ValueError, match="page_size"):
+        await docs.list(store, page_size=5)
+    with pytest.raises(ValueError, match="sort"):
+        await docs.list(store, sort="title")
+
+
+async def test_detail_chunks_and_content(registry, loaded):
+    store, ids, _ = loaded
+    docs = Documents(registry)
+    detail = await docs.get(store, ids["disputes"])
+    assert {"CHC", "Chargeback", "Merchant"} <= set(detail.entities)
+    assert ("CHC", "Chargeback") in {tuple(sorted(p)) for p in detail.relations} or detail.relations
+    assert detail.error is None and detail.blocks == []
+
+    blocked = await docs.get(store, ids["blocked"])
+    assert [b.kind for b in blocked.blocks] == ["chat"] and blocked.info.with_blocks
+    assert blocked.blocks[0].chunk_id.startswith(ids["blocked"])
+
+    chunks = await docs.chunks(store, ids["disputes"])
+    assert chunks and chunks[0].order == 0 and "Chargeback" in chunks[0].content
+    assert "every Chargeback" in await docs.content(store, ids["disputes"])
+    for call in (docs.get, docs.chunks, docs.content):
+        with pytest.raises(DocumentNotFoundError):
+            await call(store, "doc-missing")
+
+
+async def test_delete_removes_lightrag_data_catalog_and_files(registry, loaded):
+    store, ids, _ = loaded
+    docs, graph = Documents(registry), Graph(registry)
+    opened = await registry.open(store)
+    name = (await docs.get(store, ids["disputes"])).info.name
+    staged = [p for p in opened.input_dir.rglob(f"{name}*")]
+    assert staged  # the staged file (or its parsed copy) is there before
+
+    results = await docs.delete(store, [ids["disputes"], "doc-missing"])
+    assert [(r.doc_id, r.status) for r in results] == [(ids["disputes"], "success"), ("doc-missing", "not_found")]
+    assert await opened.rag.doc_status.get_by_id(ids["disputes"]) is None
+    assert (await docs.list(store)).total == 2
+    assert [p for p in opened.input_dir.rglob(f"{name}*")] == []
+    # "Merchant" is still supported by article-7; nothing only the deleted file held survives as its own.
+    labels = await graph.all_labels(store)
+    assert "Merchant" in labels
+
+
+async def test_retry_failed_processes_them_again_as_a_new_run(registry, loaded):
+    store, ids, ingestor = loaded
+    await registry.pool.execute(
+        "UPDATE public.lightrag_doc_status SET status = 'failed' WHERE workspace = $1 AND id = $2",
+        store,
+        ids["article"],
+    )
+    docs = Documents(registry)
+    assert (await docs.counts(store)).get("failed") == 1
+    report = await ingestor.retry_failed(store)
+    assert report.source == "retry failed" and report.status == "succeeded"
+    assert [(d.doc_id, d.outcome, d.status) for d in report.documents] == [(ids["article"], "resumed", "processed")]
+    assert (await docs.get(store, ids["article"])).info.run_id == report.run_id
+    nothing = await ingestor.retry_failed(store)
+    assert nothing.documents == [] and nothing.status == "succeeded"
+
+
+async def test_pipeline_status_is_a_safe_subset(registry, loaded):
+    store, _, _ = loaded
+    status = await Documents(registry).pipeline_status(store)
+    assert status["busy"] is False and status["write_locked"] is False
+    assert set(status) == {
+        "busy",
+        "job_name",
+        "job_start",
+        "docs",
+        "batchs",
+        "cur_batch",
+        "latest_message",
+        "history",
+        "write_locked",
+    }
+
+
+async def test_graph_reads(registry, loaded):
+    store, ids, _ = loaded
+    graph = Graph(registry)
+    assert "Chargeback" in await graph.search_labels(store, "charge")
+    assert set(await graph.popular_labels(store, 10)) <= set(await graph.all_labels(store))
+
+    whole = await graph.subgraph(store, "*", depth=2)
+    assert {"CHC", "Chargeback", "Merchant"} <= {n.id for n in whole.nodes} and whole.edges
+    capped = await graph.subgraph(store, "*", max_nodes=1)
+    assert len(capped.nodes) == 1 and capped.truncated
+
+    chc = await graph.entity(store, "CHC")
+    assert chc.entity_type and chc.description and chc.degree == len(chc.neighbours) >= 1
+    by_doc = {d.doc_id: d for d in chc.documents}
+    assert by_doc[ids["disputes"]].title == "Disputes" and by_doc[ids["disputes"]].url == "https://help/disputes"
+    assert chc.chunk_ids
+
+    other = chc.neighbours[0]
+    source, target = ("CHC", other)
+    try:
+        rel = await graph.relation(store, source, target)
+    except RelationNotFoundError:
+        rel = await graph.relation(store, target, source)
+    assert rel.description and rel.documents
+    assert await graph.entity_exists(store, "CHC") and not await graph.entity_exists(store, "Nobody")
+    with pytest.raises(EntityNotFoundError):
+        await graph.entity(store, "Nobody")
+    with pytest.raises(ValueError):
+        await graph.subgraph(store, "*", depth=0)
+
+
+async def test_graph_edits(registry, loaded):
+    store, _, _ = loaded
+    graph = Graph(registry)
+    await graph.create_entity(store, "Fee Review", {"entity_type": "Process", "description": "Reviewing a fee."})
+    with pytest.raises(GraphEditError, match="already exists"):
+        await graph.create_entity(store, "Fee Review", {"entity_type": "Process", "description": "again"})
+    await graph.edit_entity(store, "Fee Review", {"description": "Reviewing a disputed fee."})
+    assert (await graph.entity(store, "Fee Review")).description == "Reviewing a disputed fee."
+
+    await graph.create_relation(store, "Fee Review", "Chargeback", {"description": "can end in", "keywords": "outcome"})
+    assert (await graph.relation(store, "Fee Review", "Chargeback")).keywords == "outcome"
+    await graph.edit_relation(store, "Fee Review", "Chargeback", {"weight": 2.0})
+    assert (await graph.relation(store, "Fee Review", "Chargeback")).weight == 2.0
+
+    await graph.edit_entity(store, "Fee Review", {"entity_name": "Fee Dispute Review"})
+    assert await graph.entity_exists(store, "Fee Dispute Review") and not await graph.entity_exists(store, "Fee Review")
+    assert "Chargeback" in (await graph.entity(store, "Fee Dispute Review")).neighbours  # the relation moved
+
+    await graph.merge_entities(store, ["CHC"], "Customer Help Center")
+    assert not await graph.entity_exists(store, "CHC")
+    assert "Chargeback" in (await graph.entity(store, "Customer Help Center")).neighbours
+
+    await graph.delete_relation(store, "Fee Dispute Review", "Chargeback")
+    with pytest.raises(RelationNotFoundError):
+        await graph.relation(store, "Fee Dispute Review", "Chargeback")
+    await graph.delete_entity(store, "Fee Dispute Review")
+    assert not await graph.entity_exists(store, "Fee Dispute Review")
+    with pytest.raises(EntityNotFoundError):
+        await graph.delete_entity(store, "Fee Dispute Review")
+    with pytest.raises(ValueError):
+        await graph.merge_entities(store, [], "X")
+
+
+async def test_graph_edits_wait_for_the_stores_write_lock(registry, loaded):
+    """LightRAG's admin-write gate is a no-op on Postgres (LD-27): AILN's lock keeps edits off ingests."""
+    store, _, _ = loaded
+    graph = Graph(registry)
+    opened = await registry.open(store)
+    async with opened.write_lock:
+        task = asyncio.create_task(graph.create_entity(store, "Late Fee", {"entity_type": "Fee", "description": "x"}))
+        await asyncio.sleep(0.2)
+        assert not task.done() and not await graph.entity_exists(store, "Late Fee")
+    await task
+    assert await graph.entity_exists(store, "Late Fee")
