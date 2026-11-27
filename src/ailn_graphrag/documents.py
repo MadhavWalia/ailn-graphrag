@@ -139,7 +139,9 @@ class Documents:
             return DocumentPage(infos, total, page, page_size)
 
         # Catalog-driven: search by text and/or the blocks filter, then LightRAG's statuses.
-        ids = await self._catalog_ids(store, text, WITH_BLOCKS in wanted)
+        # Narrow to documents with blocks only when that is the sole filter: combined with other
+        # statuses it is an "or", so documents without blocks must stay candidates (a bug until M2).
+        ids = await self._catalog_ids(store, text, wanted == {WITH_BLOCKS})
         held = await opened.rag.doc_status.get_by_ids(ids) if ids else []
         infos = [_info(doc_id, row) for doc_id, row in zip(ids, held, strict=True) if row]
         await self._attach_catalog(store, infos)
