@@ -178,56 +178,37 @@ class StoreRegistry:
             self._open[name] = OpenStore(record, rag, input_dir, embedding_stats=stats)
             return self._open[name]
 
+    async def update_label(self, name: str, label: str) -> StoreRecord:
+        row = await self.pool.fetchrow(
+            "UPDATE ailn.store SET label = $2, updated_at = now() WHERE name = $1 RETURNING *", name, label
+        )
+        if row is None:
+            raise StoreNotFoundError(f"no store named {name!r}")
+        record = StoreRecord.from_row(row)
+        if name in self._open:
+            self._open[name].record = record
+        return record
+
+    async def clear(self, name: str, *, delete_llm_cache: bool = False) -> None:
+        """Empty a store and keep it: every LightRAG storage of its workspace (the model-call cache
+        too only with ``delete_llm_cache``, as LightRAG's own clear), its catalog and staged files.
+        Runs and blocks stay as history. Refused while it is busy (M2 step 2)."""
+        store = await self._exclusive(name)
+        async with store.write_lock:
+            await _drop_storages(name, store.rag, drop_cache=delete_llm_cache)
+        await self.pool.execute("DELETE FROM ailn.document WHERE store = $1", name)
+        await asyncio.to_thread(shutil.rmtree, store.input_dir, True)
+        store.input_dir.mkdir(parents=True, exist_ok=True)
+
     async def delete(self, name: str) -> None:
         """Delete a store for good: its LightRAG data (every storage of its workspace, the model-call
         cache last, as LightRAG's own clear does), its catalog, runs and blocks, and its folders.
         Refused while a run of it is running or its write lock is held (LDR-0035)."""
-        await self.get(name)
-        running = await self.pool.fetchval(
-            "SELECT count(*) FROM ailn.ingest_run WHERE store = $1 AND status = 'running'", name
-        )
-        if running:
-            raise StoreBusyError(f"store {name!r} has {running} ingest run(s) running; wait for them or cancel them")
-        store = await self.open(name)
-        if store.write_lock.locked():
-            raise StoreBusyError(f"store {name!r} is being written to")
+        store = await self._exclusive(name)
         async with store.write_lock:
-            from lightrag.base import BaseVectorStorage
-
-            rag = store.rag
-            storages = [
-                rag.text_chunks,
-                rag.full_docs,
-                rag.full_entities,
-                rag.full_relations,
-                rag.entity_chunks,
-                rag.relation_chunks,
-                rag.entities_vdb,
-                rag.relationships_vdb,
-                rag.chunks_vdb,
-                rag.chunk_entity_relation_graph,
-                rag.doc_status,
-            ]
-            results = await asyncio.gather(
-                *(
-                    s.drop_all_models() if isinstance(s, BaseVectorStorage) else s.drop()
-                    for s in storages
-                    if s is not None
-                ),
-                return_exceptions=True,
-            )
-            failed = [
-                r
-                for r in results
-                if isinstance(r, BaseException) or (isinstance(r, dict) and r.get("status") == "error")
-            ]
-            if failed:
-                raise RuntimeError(
-                    f"store {name!r}: {len(failed)} LightRAG storage(s) failed to drop; nothing else was removed"
-                )
-            await rag.llm_response_cache.drop()
+            await _drop_storages(name, store.rag, drop_cache=True)
             self._open.pop(name, None)
-            await rag.finalize_storages()
+            await store.rag.finalize_storages()
         await self.pool.execute("DELETE FROM ailn.store WHERE name = $1", name)
         home = self.settings.home
         for folder in (home / "stores" / name, home / "inputs" / name):
@@ -244,6 +225,19 @@ class StoreRegistry:
                 errors.append(exc)
         if errors:
             raise errors[0]
+
+    async def _exclusive(self, name: str) -> OpenStore:
+        """The open store, refusing while a run of it is running or its write lock is held."""
+        await self.get(name)
+        running = await self.pool.fetchval(
+            "SELECT count(*) FROM ailn.ingest_run WHERE store = $1 AND status = 'running'", name
+        )
+        if running:
+            raise StoreBusyError(f"store {name!r} has {running} ingest run(s) running; wait for them or cancel them")
+        store = await self.open(name)
+        if store.write_lock.locked():
+            raise StoreBusyError(f"store {name!r} is being written to")
+        return store
 
     @property
     def open_names(self) -> list[str]:
@@ -271,3 +265,37 @@ class StoreRegistry:
         os.environ.update(lightrag_environment(self.settings))
         os.environ["INPUT_DIR"] = str(self.settings.home / "inputs")
         _exported_database = self.settings.database_url
+
+
+async def _drop_storages(name: str, rag: Any, *, drop_cache: bool) -> None:
+    """Drop every LightRAG storage of the workspace: the list LightRAG's own ``/documents/clear``
+    uses (vector stores through ``drop_all_models``), then the model-call cache when asked. A failed
+    drop stops before anything else is removed."""
+    from lightrag.base import BaseVectorStorage
+
+    storages = [
+        rag.text_chunks,
+        rag.full_docs,
+        rag.full_entities,
+        rag.full_relations,
+        rag.entity_chunks,
+        rag.relation_chunks,
+        rag.entities_vdb,
+        rag.relationships_vdb,
+        rag.chunks_vdb,
+        rag.chunk_entity_relation_graph,
+        rag.doc_status,
+    ]
+    results = await asyncio.gather(
+        *(s.drop_all_models() if isinstance(s, BaseVectorStorage) else s.drop() for s in storages if s is not None),
+        return_exceptions=True,
+    )
+    failed = [
+        r for r in results if isinstance(r, BaseException) or (isinstance(r, dict) and r.get("status") == "error")
+    ]
+    if failed:
+        raise RuntimeError(
+            f"store {name!r}: {len(failed)} LightRAG storage(s) failed to drop; nothing else was removed"
+        )
+    if drop_cache:
+        await rag.llm_response_cache.drop()

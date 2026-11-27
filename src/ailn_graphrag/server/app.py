@@ -75,9 +75,10 @@ def create_app(
         record_stage("http", time.monotonic() - started, f"{response.status_code // 100}xx")
         return response
 
-    from .routes import health
+    from .routes import health, stores
 
     app.include_router(health.router, prefix=API)
+    app.include_router(stores.router, prefix=API)
     # The guard wraps everything, the error handlers included.
     app.add_middleware(LocalOnly, port=settings.port, extra_hosts=extra_hosts)
     return app

@@ -108,3 +108,118 @@ def test_requests_are_traced_by_route_template_only(server, spans):
     request = next(s for s in spans.get_finished_spans() if s.name == "http.request")
     assert request.attributes["ailn.route"] == "/api/v1/health"
     assert request.attributes["ailn.method"] == "GET" and request.attributes["ailn.http_status"] == 200
+
+
+# --- stores (M2 step 2) ------------------------------------------------------------------------------
+
+
+def _new(server, label=""):
+    import uuid
+
+    name = f"h-{uuid.uuid4().hex[:10]}"
+    response = server.post("/api/v1/stores", json={"name": name, "label": label})
+    assert response.status_code == 201, response.text
+    return name, response.json()
+
+
+def test_create_list_get_relabel(server):
+    name, created = _new(server, "Help center")
+    assert created["name"] == name and created["label"] == "Help center" and created["documents"] == 0
+    assert created["embedding_dimensions"] == 3072
+    listed = {s["name"]: s for s in server.get("/api/v1/stores").json()}
+    assert listed[name]["documents"] == 0 and listed[name]["last_run_at"] is None
+
+    detail = server.get(f"/api/v1/stores/{name}").json()
+    assert detail["statuses"] == {} or sum(detail["statuses"].values()) == 0
+    assert detail["entities"] == 0 and detail["recent_runs"] == []
+
+    relabelled = server.patch(f"/api/v1/stores/{name}", json={"label": "CHC"}).json()
+    assert relabelled["label"] == "CHC"
+    assert server.get(f"/api/v1/stores/{name}").json()["label"] == "CHC"
+
+
+def test_store_errors(server):
+    name, _ = _new(server)
+    again = server.post("/api/v1/stores", json={"name": name})
+    assert again.status_code == 409 and again.json()["error"]["code"] == "store_exists"
+    bad = server.post("/api/v1/stores", json={"name": "Bad_Name"})
+    assert bad.status_code == 422 and bad.json()["error"]["code"] == "invalid"
+    missing = server.get("/api/v1/stores/no-such-store")
+    assert missing.status_code == 404 and missing.json()["error"]["code"] == "store_not_found"
+    assert server.patch("/api/v1/stores/no-such-store", json={"label": "x"}).status_code == 404
+    assert server.post("/api/v1/stores", json={"label": "no name"}).status_code == 422
+
+
+def test_clear_and_delete_need_the_name_to_confirm(server, lightrag_db):
+    import asyncio
+
+    import asyncpg
+
+    from ailn_graphrag.ingest import SourceDocument
+
+    name, _ = _new(server)
+
+    # Fill it through the app's own GraphRAG, on the app's event loop.
+    async def fill():
+        store = await server.app.state.rag.store(name)
+        return await store.ingest(
+            [SourceDocument("a", text="The CHC handles a Chargeback.", title="A")], redact="never"
+        )
+
+    run = server.portal.call(fill)
+    assert run.status == "succeeded"
+    detail = server.get(f"/api/v1/stores/{name}").json()
+    assert detail["documents"] == 1 and detail["entities"] >= 2 and detail["recent_runs"][0]["kind"] == "ingest"
+
+    refused = server.post(f"/api/v1/stores/{name}/clear")
+    assert refused.status_code == 400 and refused.json()["error"]["code"] == "confirmation_required"
+    assert f"confirm={name}" in refused.json()["error"]["hint"]
+    assert server.post(f"/api/v1/stores/{name}/clear?confirm={name}").status_code == 204
+    cleared = server.get(f"/api/v1/stores/{name}").json()
+    assert cleared["documents"] == 0 and cleared["entities"] == 0
+    assert len(cleared["recent_runs"]) == 1  # run history stays
+
+    async def cache_rows():
+        conn = await asyncpg.connect(lightrag_db)
+        try:
+            return await conn.fetchval("SELECT count(*) FROM public.lightrag_llm_cache WHERE workspace = $1", name)
+        finally:
+            await conn.close()
+
+    assert asyncio.run(cache_rows()) > 0  # kept unless asked
+    assert server.post(f"/api/v1/stores/{name}/clear?confirm={name}&delete_llm_cache=true").status_code == 204
+    assert asyncio.run(cache_rows()) == 0
+
+    assert server.delete(f"/api/v1/stores/{name}").status_code == 400
+    assert server.delete(f"/api/v1/stores/{name}?confirm=other").status_code == 400
+    assert server.delete(f"/api/v1/stores/{name}?confirm={name}").status_code == 204
+    assert server.get(f"/api/v1/stores/{name}").status_code == 404
+
+
+def test_a_busy_store_is_not_cleared(server):
+    name, _ = _new(server)
+
+    async def hold_and_clear():
+        opened = await server.app.state.rag.registry.open(name)
+        async with opened.write_lock:
+            try:
+                await server.app.state.rag.clear_store(name)
+            except Exception as exc:  # noqa: BLE001 - the test inspects it
+                return type(exc).__name__
+        return "cleared"
+
+    assert server.portal.call(hold_and_clear) == "StoreBusyError"
+
+
+def test_store_settings(server):
+    name, _ = _new(server)
+    settings = server.get(f"/api/v1/stores/{name}/settings").json()
+    assert settings["workspace"] == name and settings["storages"]["graph"] == "PGTableGraphStorage"
+    assert settings["query"]["llm_cache"] is False and settings["extraction"]["llm_cache_for_extraction"] is True
+    assert settings["models"]["embedding_dimensions"] == 3072 and settings["redaction"] == "never"
+    assert settings["chunking"]["chunk_token_size"] > 0
+
+
+def test_writes_without_the_header_are_refused(server):
+    response = server.post("/api/v1/stores", json={"name": "x-y"}, headers={"X-AILN-Client": ""})
+    assert response.status_code == 403 and response.json()["error"]["code"] == "csrf_required"

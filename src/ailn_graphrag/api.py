@@ -125,6 +125,26 @@ class GraphRAG:
     async def delete_store(self, name: str) -> None:
         await self._registry().delete(name)
 
+    async def clear_store(self, name: str, *, delete_llm_cache: bool = False) -> None:
+        """Empty a store and keep it (its name, embedding model and run history)."""
+        await self._registry().clear(name, delete_llm_cache=delete_llm_cache)
+
+    async def relabel_store(self, name: str, label: str) -> StoreRecord:
+        return await self._registry().update_label(name, label)
+
+    async def store_summaries(self) -> list[dict[str, Any]]:
+        """Every store with its document count (the catalog) and last run, without opening any."""
+        rows = await self._registry().pool.fetch(
+            "SELECT s.name, (SELECT count(*) FROM ailn.document d WHERE d.store = s.name) AS documents,"
+            " (SELECT max(started_at) FROM ailn.ingest_run r WHERE r.store = s.name) AS last_run_at"
+            " FROM ailn.store s"
+        )
+        extra = {r["name"]: (r["documents"], r["last_run_at"]) for r in rows}
+        return [
+            {"record": record, "documents": extra[record.name][0], "last_run_at": extra[record.name][1]}
+            for record in await self.stores()
+        ]
+
     async def plan_import(self, folder: str | Path, store: str, *, re_embed: bool = False) -> Any:
         """What importing a LightRAG file store into ``store`` would do (LDR-0040); writes nothing."""
         from .lightrag_import import Importer

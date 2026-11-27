@@ -80,8 +80,7 @@ def install(app: FastAPI) -> None:
         code = {404: "not_found", 405: "method_not_allowed", 413: "too_large"}.get(exc.status_code, "http_error")
         return JSONResponse(body(code, str(exc.detail)), exc.status_code, headers=getattr(exc, "headers", None))
 
-    @app.exception_handler(Exception)
-    async def anything(_: Request, exc: Exception) -> JSONResponse:
+    async def mapped(_: Request, exc: Exception) -> JSONResponse:
         for kind, status, code, hint in mapping:
             if isinstance(exc, kind):
                 headers = None
@@ -89,5 +88,15 @@ def install(app: FastAPI) -> None:
                 if status == 503 and retry:
                     headers = {"Retry-After": str(max(1, int(retry)))}
                 return JSONResponse(body(code, str(exc), hint), status, headers=headers)
+        return await unexpected(_, exc)
+
+    # One handler per mapped class: Starlette handles these like any HTTP error. A handler on
+    # ``Exception`` itself is Starlette's last resort, which sends the response and then re-raises
+    # (a logged traceback, whose message may carry content), so it is kept for the unexpected only.
+    for kind, *_ in mapping:
+        app.add_exception_handler(kind, mapped)
+
+    @app.exception_handler(Exception)
+    async def unexpected(_: Request, exc: Exception) -> JSONResponse:
         logger.error("server: unexpected %s", type(exc).__name__)
         return JSONResponse(body("internal_error", f"unexpected {type(exc).__name__}"), 500)

@@ -144,3 +144,13 @@ def test_serve_runs_one_worker_on_127_0_0_1_without_an_access_log(monkeypatch, t
     assert exit_.value.code == 0
     assert (seen["host"], seen["port"], seen["workers"], seen["access_log"]) == ("127.0.0.1", 9700, 1, False)
     assert "http://127.0.0.1:9700" in capsys.readouterr().err
+
+
+def test_mapped_errors_are_answered_not_re_raised():
+    """A handler on Exception is Starlette's last resort: it answers, then re-raises (a logged
+    traceback). AILN's known errors have handlers of their own, so nothing escapes."""
+    strict = TestClient(_app(), base_url=BASE)  # raise_server_exceptions=True: anything escaping fails here
+    for kind, status in (("store", 404), ("busy", 409), ("query", 422), ("rate", 503)):
+        assert strict.get(f"/raise/{kind}").status_code == status
+    with pytest.raises(RuntimeError):
+        strict.get("/raise/other")  # only the unexpected one is re-raised, after its 500 is sent
