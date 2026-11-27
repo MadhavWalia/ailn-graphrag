@@ -28,6 +28,10 @@ def make_graphrag(settings: Settings) -> Any:
 
 
 def add_commands(commands: Any) -> None:
+    serve = commands.add_parser("serve", help="Run the localhost server (API now, console in M3) on 127.0.0.1")
+    serve.add_argument("--port", type=int, help="default: AILN_PORT")
+    serve.set_defaults(handler=_serve)
+
     stores = commands.add_parser("stores", help="List, create or delete stores")
     sub = stores.add_subparsers(dest="stores_command", metavar="stores-command", required=True)
     sub.add_parser("list", help="Every store with its embedding model").set_defaults(handler=_stores_list)
@@ -108,6 +112,44 @@ def add_commands(commands: Any) -> None:
 
 
 # --- handlers ---------------------------------------------------------------------------------------
+
+
+def _serve(args: argparse.Namespace, settings: Settings) -> int:
+    """One process owns the stores (LD-05): one uvicorn worker. Its access log is off: request paths
+    can carry entity names and document ids; the request spans record the route's template only."""
+    import dataclasses as dc
+    import os
+
+    import uvicorn
+
+    from ailn_graphrag.config import library_environment
+    from ailn_graphrag.server import create_app
+    from ailn_graphrag.server.security import check_bind
+    from ailn_graphrag.telemetry import init_telemetry, shutdown_telemetry
+
+    if args.port is not None:
+        settings = dc.replace(settings, port=args.port)
+    check_bind(settings.host)
+    os.environ.update(library_environment(settings))
+    if settings.telemetry or settings.otlp_endpoint:
+        init_telemetry(
+            str(settings.config_path) if settings.config_path else None,
+            service_name="ailn-graphrag",
+            otlp_endpoint=settings.otlp_endpoint,
+        )
+    print(f"AILN GraphRAG on http://{settings.host}:{settings.port}  (API docs: /api/docs)", file=sys.stderr)
+    try:
+        uvicorn.run(
+            create_app(settings),
+            host=settings.host,
+            port=settings.port,
+            workers=1,
+            access_log=False,
+            log_level="warning",
+        )
+    finally:
+        shutdown_telemetry()
+    return DONE
 
 
 def _stores_list(args: argparse.Namespace, settings: Settings) -> int:

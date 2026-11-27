@@ -17,6 +17,11 @@ dependencies = [
     "pyyaml>=6.0",
     # OS trust store for TLS behind the corporate proxy; opt-in with AILN_TRUSTSTORE=1.
     "truststore>=0.10",
+    # The localhost server (M2, P6): AILN imports these itself; LightRAG's api extra brings them too.
+    # FastAPI stays below 0.142 (LDR-0029, the OTel pin).
+    "fastapi>=0.115,<0.142",
+    "uvicorn>=0.30",
+    "python-multipart>=0.0.20",
     # Pinned to the line ee-logging is compatible with (LDR-0008).
     "opentelemetry-api==1.39.1",
     "opentelemetry-sdk==1.39.1",
@@ -41,6 +46,7 @@ dev = [
     "pytest>=8,<9",
     "pytest-asyncio>=0.24",
     "pytest-cov>=5",
+    "httpx>=0.27",  # FastAPI's TestClient (server tests)
     # Dev-only OTLP export to a local collector when ee-logging is absent (AILN_OTLP_ENDPOINT);
     # pinned to the OTel line ee-logging requires (LDR-0008).
     "opentelemetry-exporter-otlp-proto-http==1.39.1",

@@ -37,6 +37,9 @@ SPAN_ATTRIBUTES: frozenset[str] = frozenset(
         "phase",
         "items",
         "documents",
+        # HTTP requests (M2): the route's template and the method, never the path's values
+        "route",
+        "method",
     }
 )
 
