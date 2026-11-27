@@ -70,6 +70,10 @@ PHASES = (
 )
 
 
+def new_run_id() -> str:
+    return f"import_{uuid.uuid4().hex}"
+
+
 class ImportRefusedError(RuntimeError):
     pass
 
@@ -112,6 +116,7 @@ class ImportPlan:
     vector_dimensions: int | None
     embedding_calls: int  # estimated gateway embedding calls (0 when vectors are reused)
     resumes: str | None  # the earlier import run this continues, if any
+    fingerprint: str = ""  # the folder's, which tells a rerun of the same import
     statuses: dict[str, int] = field(default_factory=dict)  # documents per LightRAG status
     duplicates_dropped: int = 0  # LightRAG's dup-* records: duplicate attempts, no content
     chunks_without_vectors: int = 0  # chunks the folder holds no vector for (copied as they are)
@@ -148,12 +153,15 @@ class Importer:
         re_embed: bool = False,
         progress: ProgressCallback | None = None,
         started_by: str = "python",
+        run_id: str | None = None,
     ) -> ImportReport:
+        """``run_id``: the id to give a new import (the API returns it before the import runs);
+        an unfinished import of the same folder keeps its own."""
         started = time.monotonic()
         source = await asyncio.to_thread(read_folder, Path(folder))
         plan = await self._plan(source, store, re_embed)
         opened = await self.registry.open(store)
-        run_id = plan.resumes or f"import_{uuid.uuid4().hex}"
+        run_id = plan.resumes or run_id or new_run_id()
         options = {"folder": str(source.path), "fingerprint": source.fingerprint, "vectors": plan.vectors}
         if plan.resumes:
             await self.pool.execute(
@@ -203,6 +211,21 @@ class Importer:
         )
         return ImportReport(
             run_id, store, status, plan, written, reused, embedded, problems, round(time.monotonic() - started, 1)
+        )
+
+    async def reserve(self, plan: ImportPlan, run_id: str, started_by: str) -> None:
+        """Write the run's row now, before the import reads the folder again, so its id can be
+        handed out (the API returns it) and followed at once. ``run`` then continues this row."""
+        options = {"folder": plan.folder, "fingerprint": plan.fingerprint, "vectors": plan.vectors}
+        await self.pool.execute(
+            "INSERT INTO ailn.ingest_run (run_id, store, source, options, started_by, kind)"
+            " VALUES ($1, $2, $3, $4, $5, 'import') ON CONFLICT (run_id) DO UPDATE SET status = 'running',"
+            " finished_at = NULL, started_by = EXCLUDED.started_by",
+            run_id,
+            plan.store,
+            f"import {Path(plan.folder).name}",
+            json.dumps(options),
+            started_by,
         )
 
     # --- plan -------------------------------------------------------------------------------------
@@ -256,6 +279,7 @@ class Importer:
             vector_dimensions=dims,
             embedding_calls=-(-to_embed // batch),
             resumes=resumes,
+            fingerprint=source.fingerprint,
             statuses=statuses,
             duplicates_dropped=duplicates,
             chunks_without_vectors=without,

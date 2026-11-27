@@ -136,7 +136,9 @@ class Ingestor:
         self.pool: asyncpg.Pool = registry.pool
         self._masker_factory = masker_factory or _default_masker
         self._masker: Masker | None = None
-        self._tasks: dict[str, asyncio.Task[RunReport]] = {}
+        self._tasks: dict[str, asyncio.Task[Any]] = {}
+        self._cancel_requested: set[str] = set()
+        self._holders: dict[str, str] = {}  # store → the run holding its write lock
 
     # --- starting runs ----------------------------------------------------------------------------
 
@@ -169,9 +171,7 @@ class Ingestor:
     ) -> str:
         """Start an ingest in the background; the run row exists when this returns."""
         run_id, options = await self._create_run(store, source, started_by, redact_policy, chunking, prune)
-        task = asyncio.create_task(self._execute(store, run_id, documents, options), name=f"ingest {run_id}")
-        self._tasks[run_id] = task
-        task.add_done_callback(lambda _: self._tasks.pop(run_id, None))
+        self._launch(run_id, self._execute(store, run_id, documents, options))
         return run_id
 
     async def plan(
@@ -200,62 +200,160 @@ class Ingestor:
             await asyncio.shield(task)
         return await self.get_run(run_id)
 
-    async def retry_redacted(self, store: str, doc_ids: list[str], *, started_by: StartedBy = "python") -> RunReport:
-        """Re-ingest documents with their text redacted, as a new run (C02 "Retry redacted")."""
-        run_id, _ = await self._create_run(store, f"retry redacted ({len(doc_ids)})", started_by, "always", None, None)
+    async def retry_redacted(
+        self, store: str, doc_ids: list[str], *, started_by: StartedBy = "python", background: bool = False
+    ) -> Any:
+        """Re-ingest documents with their text redacted, as a new run (C02 "Retry redacted"); the run
+        report, or with ``background`` its id. Unknown documents are refused before the run starts."""
         opened = await self.registry.open(store)
-        try:
-            async with opened.write_lock:
-                names = await self._names_of(store, opened, doc_ids)
+        names = await self._names_of(store, opened, doc_ids)
+        run_id, _ = await self._create_run(store, f"retry redacted ({len(doc_ids)})", started_by, "always", None, None)
+
+        async def work() -> None:
+            async with self._locked(opened, run_id):
                 await self._redacted_retry(opened, run_id, names)
-            await self._finish_run(run_id, "succeeded")
-        except BaseException:
-            await self._finish_run(run_id, "failed")
-            raise
-        return await self.get_run(run_id)
 
-    async def retry_failed(self, store: str, *, started_by: StartedBy = "python") -> RunReport:
-        """Process every failed document of the store again, as a new run (C02 "Retry"). LightRAG
-        retries all of a workspace's failed documents at once (LD-28), and in the same pass resumes
-        any unfinished (pending … processing) ones, so those are reported too (seen on the Mac after
-        an import: 51 failed and 24 unfinished). Duplicate records are not reported."""
-        from lightrag.base import DocStatus
+        return await self._run_or_launch(run_id, work(), background)
 
+    async def retry_failed(self, store: str, *, started_by: StartedBy = "python", background: bool = False) -> Any:
+        """Process every failed document of the store again, as a new run (C02 "Retry"); the run
+        report, or with ``background`` its id. LightRAG retries all of a workspace's failed documents
+        at once (LD-28), and in the same pass resumes any unfinished (pending … processing) ones, so
+        those are reported too (seen on the Mac after an import: 51 failed and 24 unfinished).
+        Duplicate records are not reported."""
         run_id, _ = await self._create_run(store, "retry failed", started_by, None, None, None)
         opened = await self.registry.open(store)
-        try:
-            async with opened.write_lock:
-                failed = await opened.rag.doc_status.get_docs_by_statuses(
-                    [DocStatus.FAILED, DocStatus.PENDING, DocStatus.PARSING, DocStatus.ANALYZING, DocStatus.PROCESSING]
-                )
-                chosen = {
-                    doc_id: status
-                    for doc_id, status in failed.items()
-                    if not (status.metadata or {}).get("is_duplicate")
-                }
-                items = [
-                    _Item(
-                        SourceDocument(doc_id, text=" "), status.file_path, doc_id, "", outcome="resumed", resume=True
-                    )
-                    for doc_id, status in chosen.items()
-                ]
-                if items:
-                    with run_scope(run_id) as run:
-                        await lightrag_api.retry_failed(opened.rag)
-                        blocks = run.finish()
-                    blocks = await self._name_embedding_blocks(opened, blocks, list(chosen))
-                    await self._record(opened, run_id, items, blocks)
-                    await self.pool.execute(
-                        "UPDATE ailn.document SET run_id = $3, updated_at = now() WHERE store = $1 AND doc_id = ANY($2::text[])",
-                        store,
-                        list(chosen),
-                        run_id,
-                    )
-            await self._finish_run(run_id, "succeeded")
-        except BaseException:
-            await asyncio.shield(self._finish_run(run_id, "failed"))
-            raise
+        return await self._run_or_launch(run_id, self._retry_failed(store, opened, run_id), background)
+
+    async def _retry_failed(self, store: str, opened: OpenStore, run_id: str) -> None:
+        from lightrag.base import DocStatus
+
+        async with self._locked(opened, run_id):
+            failed = await opened.rag.doc_status.get_docs_by_statuses(
+                [DocStatus.FAILED, DocStatus.PENDING, DocStatus.PARSING, DocStatus.ANALYZING, DocStatus.PROCESSING]
+            )
+            chosen = {
+                doc_id: status for doc_id, status in failed.items() if not (status.metadata or {}).get("is_duplicate")
+            }
+            items = [
+                _Item(SourceDocument(doc_id, text=" "), status.file_path, doc_id, "", outcome="resumed", resume=True)
+                for doc_id, status in chosen.items()
+            ]
+            if not items:
+                return
+            with run_scope(run_id) as run:
+                await lightrag_api.retry_failed(opened.rag)
+                blocks = run.finish()
+            blocks = await self._name_embedding_blocks(opened, blocks, list(chosen))
+            await self._record(opened, run_id, items, blocks)
+            await self.pool.execute(
+                "UPDATE ailn.document SET run_id = $3, updated_at = now() WHERE store = $1 AND doc_id = ANY($2::text[])",
+                store,
+                list(chosen),
+                run_id,
+            )
+
+    async def cancel(self, run_id: str) -> str:
+        """Stop a running run. One still waiting for its store is cancelled at once; one inside
+        LightRAG's pipeline gets LightRAG's graceful cancellation (its unfinished documents end
+        failed). Either way the run ends ``cancelled``. Returns ``cancelled``,
+        ``cancellation_requested`` or ``not_running``."""
+        row = await self.pool.fetchrow("SELECT store, status FROM ailn.ingest_run WHERE run_id = $1", run_id)
+        if row is None:
+            raise LookupError(f"no run {run_id!r}")
+        if row["status"] != "running":
+            return "not_running"
+        self._cancel_requested.add(run_id)
+        if self._holders.get(row["store"]) == run_id:
+            opened = await self.registry.open(row["store"])
+            await lightrag_api.request_cancel(opened.rag)
+            return "cancellation_requested"
+        task = self._tasks.get(run_id)
+        if task is not None:
+            task.cancel()
+            return "cancelled"
+        return "cancellation_requested"
+
+    async def run_status(self, run_id: str) -> dict[str, Any]:
+        """A run's state without its documents (for live events): status, progress, counts by
+        status and outcome, blocks, and the store's pipeline when this run holds it."""
+        row = await self.pool.fetchrow("SELECT * FROM ailn.ingest_run WHERE run_id = $1", run_id)
+        if row is None:
+            raise LookupError(f"no run {run_id!r}")
+        counts = await self.pool.fetch(
+            "SELECT status, outcome, count(*) AS n FROM ailn.run_document WHERE run_id = $1 GROUP BY status, outcome",
+            run_id,
+        )
+        out: dict[str, Any] = {
+            "run_id": run_id,
+            "store": row["store"],
+            "kind": row["kind"],
+            "source": row["source"],
+            "status": row["status"],
+            "started_at": row["started_at"],
+            "finished_at": row["finished_at"],
+            "progress": _json(row["progress"]),
+            "statuses": {},
+            "outcomes": {},
+            "blocks": await self.pool.fetchval("SELECT count(*) FROM ailn.block WHERE run_id = $1", run_id),
+            "cancel_requested": run_id in self._cancel_requested,
+        }
+        for c in counts:
+            out["statuses"][c["status"]] = out["statuses"].get(c["status"], 0) + c["n"]
+            out["outcomes"][c["outcome"]] = out["outcomes"].get(c["outcome"], 0) + c["n"]
+        if row["status"] == "running" and self._holders.get(row["store"]) == run_id:
+            from lightrag.kg.shared_storage import get_namespace_data
+
+            opened = await self.registry.open(row["store"])
+            state = await get_namespace_data("pipeline_status", workspace=opened.rag.workspace)
+            out["pipeline"] = {
+                k: state.get(k) for k in ("busy", "job_name", "docs", "batchs", "cur_batch", "latest_message")
+            }
+        return out
+
+    # --- running ----------------------------------------------------------------------------------
+
+    def _launch(self, run_id: str, work: Any) -> None:
+        task = asyncio.create_task(work, name=f"run {run_id}")
+        self._tasks[run_id] = task
+        task.add_done_callback(lambda _: self._tasks.pop(run_id, None))
+
+    async def _run_or_launch(self, run_id: str, work: Any, background: bool) -> Any:
+        guarded = self._finishing(run_id, work)
+        if background:
+            self._launch(run_id, guarded)
+            return run_id
+        await guarded
         return await self.get_run(run_id)
+
+    async def _finishing(self, run_id: str, work: Any) -> None:
+        """Run ``work`` and record how the run ended: succeeded, failed, or cancelled (asked for)."""
+        try:
+            await work
+        except asyncio.CancelledError:
+            await asyncio.shield(self._finish_run(run_id, "cancelled"))
+            raise
+        except BaseException:
+            await asyncio.shield(
+                self._finish_run(run_id, "cancelled" if run_id in self._cancel_requested else "failed")
+            )
+            raise
+        await self._finish_run(run_id, "cancelled" if run_id in self._cancel_requested else "succeeded")
+
+    def _locked(self, opened: OpenStore, run_id: str) -> Any:
+        """The store's write lock, recording which run holds it (``cancel`` needs to know)."""
+        ingestor = self
+
+        class _Held:
+            async def __aenter__(self) -> None:
+                await opened.write_lock.acquire()
+                ingestor._holders[opened.record.name] = run_id
+
+            async def __aexit__(self, *exc: object) -> None:
+                ingestor._holders.pop(opened.record.name, None)
+                opened.write_lock.release()
+
+        return _Held()
 
     async def aclose(self) -> None:
         """Cancel background runs and wait for them (their runs end 'cancelled')."""
@@ -347,27 +445,22 @@ class Ingestor:
     async def _execute(
         self, store: str, run_id: str, documents: Iterable[SourceDocument], options: dict[str, Any]
     ) -> RunReport:
-        try:
+        async def work() -> None:
             opened = await self.registry.open(store)
-            async with opened.write_lock:
+            async with self._locked(opened, run_id):
                 items = await self._prepare(opened, run_id, documents, options)
                 with run_scope(run_id) as run:
                     await self._hand_to_lightrag(opened, run_id, items, options["chunking"])
                     blocks = run.finish()
                 blocks = await self._name_embedding_blocks(opened, blocks, [i.doc_id for i in items if not i.skipped])
                 await self._record(opened, run_id, items, blocks)
-                if options["redact"] == "on-block":
+                if options["redact"] == "on-block" and run_id not in self._cancel_requested:
                     blocked = {b.doc_id for b in blocks if b.doc_id} & {i.doc_id for i in items if not i.redacted}
                     if blocked:
                         names = {i.doc_id: (i.name, i.outcome) for i in items if i.doc_id in blocked}
                         await self._redacted_retry(opened, run_id, names)
-        except asyncio.CancelledError:
-            await asyncio.shield(self._finish_run(run_id, "cancelled"))
-            raise
-        except BaseException:
-            await asyncio.shield(self._finish_run(run_id, "failed"))
-            raise
-        await self._finish_run(run_id, "succeeded")
+
+        await self._finishing(run_id, work())
         return await self.get_run(run_id)
 
     async def _prepare(

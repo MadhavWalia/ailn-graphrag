@@ -47,10 +47,14 @@ def create_app(
                 logger.warning("server: %d runs left running by a stopped process are now failed", recovered)
         app.state.rag = rag
         app.state.started = time.time()
+        app.state.cleanups = set()
         try:
             yield
         finally:
             await rag.close()
+            import asyncio
+
+            await asyncio.gather(*app.state.cleanups, return_exceptions=True)
 
     app = FastAPI(
         title="AILN GraphRAG",
@@ -75,10 +79,11 @@ def create_app(
         record_stage("http", time.monotonic() - started, f"{response.status_code // 100}xx")
         return response
 
-    from .routes import health, stores
+    from .routes import health, ingest, stores
 
     app.include_router(health.router, prefix=API)
     app.include_router(stores.router, prefix=API)
+    app.include_router(ingest.router, prefix=API)
     # The guard wraps everything, the error handlers included.
     app.add_middleware(LocalOnly, port=settings.port, extra_hosts=extra_hosts)
     return app

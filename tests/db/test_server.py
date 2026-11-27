@@ -6,44 +6,7 @@ TestClient, on the server's own host and port, with the scripts' header set.
 
 from __future__ import annotations
 
-from pathlib import Path
-
-import pytest
-from fastapi.testclient import TestClient
-
-from ailn_graphrag.api import GraphRAG
-from ailn_graphrag.config import load_settings
-from ailn_graphrag.llm import FakeEmbeddingClient, FakeModelClient
-from ailn_graphrag.server import create_app
-from tests.lightrag_fakes import lightrag_responder
-
-
-class NoMask:
-    def mask(self, text):
-        return text.replace("BLOCKME", "[masked]")
-
-
-def make_server(lightrag_db: str, home: Path, **kwargs):
-    settings = load_settings(
-        env={"AILN_DATABASE_URL": lightrag_db, "AILN_HOME": str(home), "AILN_REDACT": "never"},
-        toml_path=Path("/nonexistent"),
-    )
-    rag = GraphRAG(
-        settings,
-        chat=FakeModelClient(responder=lightrag_responder()),
-        embedder=FakeEmbeddingClient(dimensions=settings.embedding.dimensions),
-        masker_factory=NoMask,
-    )
-    app = create_app(settings, graphrag=rag, **kwargs)
-    return TestClient(app, base_url=f"http://127.0.0.1:{settings.port}", headers={"X-AILN-Client": "tests"}), rag
-
-
-@pytest.fixture
-def server(lightrag_db, tmp_path):
-    client, rag = make_server(lightrag_db, tmp_path / "home")
-    with client:  # runs the lifespan
-        client.rag = rag
-        yield client
+from tests.db.conftest import make_server
 
 
 def test_health(server):

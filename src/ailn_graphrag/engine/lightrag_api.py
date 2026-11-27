@@ -93,6 +93,20 @@ async def retry_failed(rag: Any) -> None:
     await rag.apipeline_process_enqueue_documents()
 
 
+async def request_cancel(rag: Any) -> bool:
+    """Ask LightRAG's running pipeline to stop, as its ``/documents/cancel_pipeline`` does
+    (``document_routes.py:7655-7700``): the pipeline stops at its next checkpoint and marks the
+    documents it hadn't finished failed. False when the pipeline isn't busy."""
+    from lightrag.kg.shared_storage import get_namespace_data, get_namespace_lock
+
+    status = await get_namespace_data("pipeline_status", workspace=rag.workspace)
+    async with get_namespace_lock("pipeline_status", workspace=rag.workspace):
+        if not status.get("busy", False):
+            return False
+        status.update({"cancellation_requested": True, "latest_message": "Pipeline cancellation requested by user"})
+    return True
+
+
 def supported_suffixes() -> frozenset[str]:
     """Dotted, lower-case suffixes LightRAG parses without a filename hint, derived as its own
     ``DocumentManager.supported_extensions`` does (``document_routes.py:1461``): the suffixes of the

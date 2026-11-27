@@ -48,6 +48,7 @@ class GraphRAG:
         self._chat, self._embedder = chat, embedder
         self._masker_factory = masker_factory
         self._pool: Any = None
+        self._imports: dict[str, Any] = {}  # background imports by run id
         self.registry: StoreRegistry | None = None
         self.ingestor: Ingestor | None = None
         self.documents: Documents | None = None
@@ -89,6 +90,11 @@ class GraphRAG:
         if self.registry is None:
             return
         try:
+            import asyncio
+
+            for task in list(self._imports.values()):
+                task.cancel()
+            await asyncio.gather(*self._imports.values(), return_exceptions=True)
             await self.ingestor.aclose()  # type: ignore[union-attr]
             await self.registry.close()
         finally:
@@ -172,6 +178,45 @@ class GraphRAG:
         return await Importer(self._registry()).run(
             folder, store, re_embed=re_embed, progress=progress, started_by=started_by
         )
+
+    async def start_import(
+        self,
+        folder: str | Path,
+        store: str,
+        *,
+        create: bool = False,
+        label: str = "",
+        re_embed: bool = False,
+        started_by: str = "python",
+    ) -> str:
+        """``import_lightrag`` in the background; returns the run id (the run's progress is in its
+        report). The plan runs first, so a refusal is raised here, before anything starts."""
+        import asyncio
+
+        from .lightrag_import import Importer
+        from .lightrag_import.runner import new_run_id
+
+        await self.store(store, create=create, label=label)
+        importer = Importer(self._registry())
+        plan = await importer.plan(folder, store, re_embed=re_embed)
+        run_id = plan.resumes or new_run_id()
+        await importer.reserve(plan, run_id, started_by)  # followable at once; run() continues this row
+        task = asyncio.create_task(
+            importer.run(folder, store, re_embed=re_embed, started_by=started_by, run_id=run_id),
+            name=f"import {run_id}",
+        )
+        self._imports[run_id] = task
+        task.add_done_callback(lambda t: (self._imports.pop(run_id, None), t.cancelled() or t.exception()))
+        return run_id
+
+    async def cancel_run(self, run_id: str) -> str:
+        """Stop a running ingest, retry or import (``Ingestor.cancel``; an import stops between
+        writes and continues when run again)."""
+        task = self._imports.get(run_id)
+        if task is not None:
+            task.cancel()
+            return "cancelled"
+        return await self._ingestor().cancel(run_id)
 
     async def recover_interrupted(self) -> int:
         """Mark runs a stopped process left ``running`` as failed. Only for the process that owns the
@@ -294,11 +339,18 @@ class Store:
     async def runs(self, limit: int = 50) -> list[RunReport]:
         return await self.rag._ingestor().list_runs(self.name, limit)
 
-    async def retry_failed(self, *, started_by: str = "python") -> RunReport:
-        return await self.rag._ingestor().retry_failed(self.name, started_by=started_by)  # type: ignore[arg-type]
+    async def retry_failed(self, *, started_by: str = "python", background: bool = False) -> RunReport | str:
+        return await self.rag._ingestor().retry_failed(self.name, started_by=started_by, background=background)  # type: ignore[arg-type]
 
-    async def retry_redacted(self, doc_ids: list[str], *, started_by: str = "python") -> RunReport:
-        return await self.rag._ingestor().retry_redacted(self.name, doc_ids, started_by=started_by)  # type: ignore[arg-type]
+    async def retry_redacted(
+        self, doc_ids: list[str], *, started_by: str = "python", background: bool = False
+    ) -> RunReport | str:
+        return await self.rag._ingestor().retry_redacted(
+            self.name,
+            doc_ids,
+            started_by=started_by,  # type: ignore[arg-type]
+            background=background,
+        )
 
     # --- query ------------------------------------------------------------------------------------
 
