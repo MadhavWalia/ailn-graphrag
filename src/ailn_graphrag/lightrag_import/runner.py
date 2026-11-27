@@ -141,9 +141,13 @@ class Importer:
         self.registry = registry
         self.pool = registry.pool
 
-    async def plan(self, folder: Path | str, store: str, *, re_embed: bool = False) -> ImportPlan:
+    async def plan(
+        self, folder: Path | str, store: str, *, re_embed: bool = False, new_store: bool = False
+    ) -> ImportPlan:
+        """``new_store``: plan for a store that doesn't exist yet (the console checks the folder
+        before creating anything); an existing store is checked as usual."""
         source = await asyncio.to_thread(read_folder, Path(folder))
-        return await self._plan(source, store, re_embed)
+        return await self._plan(source, store, re_embed, new_store=new_store)
 
     async def run(
         self,
@@ -237,9 +241,17 @@ class Importer:
 
     # --- plan -------------------------------------------------------------------------------------
 
-    async def _plan(self, source: LightRagFolder, store: str, re_embed: bool) -> ImportPlan:
-        await self.registry.get(store)  # StoreNotFoundError
-        resumes = await self._check_target(store, source.fingerprint)
+    async def _plan(self, source: LightRagFolder, store: str, re_embed: bool, *, new_store: bool = False) -> ImportPlan:
+        from ailn_graphrag.engine import StoreNotFoundError
+
+        try:
+            await self.registry.get(store)
+        except StoreNotFoundError:
+            if not new_store:
+                raise
+            resumes = None
+        else:
+            resumes = await self._check_target(store, source.fingerprint)
         renames = plan_renames(source.kv["doc_status"], source.kv["text_chunks"])
         dims = source.dimensions
         want = self.registry.settings.embedding.dimensions

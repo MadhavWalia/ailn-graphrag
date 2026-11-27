@@ -1,0 +1,13 @@
+{% import "_forms.html" as f %}
+<dialog class="confirm" id="dialog-delete-{{ store }}" aria-labelledby="dialog-delete-{{ store }}-title" aria-describedby="dialog-delete-{{ store }}-scope" data-auto-open>
+  <form hx-post="/stores/{{ store }}/delete" novalidate>
+    <h2 id="dialog-delete-{{ store }}-title">Delete {{ store }}?</h2>
+    <p id="dialog-delete-{{ store }}-scope">This deletes the store with its {{ documents|number }} document{{ "" if documents == 1 else "s" }}, {{ entities|number }} entit{{ "y" if entities == 1 else "ies" }}, chunks, vectors and run history. This can't be undone.</p>
+    {% if running %}<div class="notice caution slim"><p>{{ store }} has a run going. Wait for it to finish, or cancel it, first.</p></div>{% endif %}
+    {{ f.text("delete-" ~ store, "confirm", "Type " ~ store ~ " to confirm", typed or "", None, errors.confirm, extra='spellcheck="false" autocapitalize="off" data-focus') }}
+    <div class="actions paired">
+      <button class="btn danger" type="submit">Delete Store</button>
+      <button class="btn secondary" type="button" data-close-dialog>Cancel</button>
+    </div>
+  </form>
+</dialog>

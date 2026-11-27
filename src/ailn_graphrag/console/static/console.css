@@ -663,3 +663,80 @@ fieldset.field > .help { margin-bottom: var(--s1); }
 /* Disabled buttons don't react to hover or press (after every variant's hover rule). */
 .btn[aria-disabled="true"], .btn[aria-disabled="true"]:hover, .btn[aria-disabled="true"]:active,
 .btn[disabled], .btn[disabled]:hover, .btn[disabled]:active { background: var(--disabled-bg); color: var(--disabled-text); border-color: transparent; }
+
+/* ---- Step 2: menus, dialogs, plans, run progress ------------------------------------------- */
+
+/* DLS Icon Button (Small 32 in table rows; 44 target via padding of the row). */
+.icon-btn { display: inline-grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 50%; color: var(--text-link); cursor: pointer; list-style: none; }
+.icon-btn::-webkit-details-marker { display: none; }
+.icon-btn:hover { background: var(--tertiary-bg-hover); }
+.icon-btn:active { background: var(--tertiary-bg-pressed); }
+.icon-btn .icon { width: 1.25rem; height: 1.25rem; }
+/* DLS Overflow Menu: 224 px fixed, left-aligned labels that wrap, on Foreground with elevation. */
+details.menu-pop { position: relative; display: inline-block; }
+details.menu-pop[open] > summary { background: var(--tertiary-bg-pressed); }
+.menu-pop .menu { position: absolute; z-index: 25; right: 0; top: calc(100% + 0.25rem); width: 14rem; padding: var(--s2) 0; border: 1px solid var(--border-subtle); border-radius: var(--radius); background: var(--surface-foreground); box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / .16); display: grid; }
+.menu-pop .menu button, .menu-pop .menu a { min-height: 2.75rem; padding: var(--s2) var(--s4); border: 0; background: none; text-align: left; font: 1rem/1.5 var(--sans); color: var(--text-regular); white-space: normal; cursor: pointer; }
+.menu-pop .menu button:hover, .menu-pop .menu a:hover { background: var(--gray-tertiary-bg-hover); text-decoration: none; }
+.menu-pop .menu button:active { background: var(--gray-tertiary-bg-pressed); }
+.menu-pop .menu button:focus-visible { outline-offset: -2px; }
+.menu-pop .menu .danger-item { color: var(--status-critical-text); }
+th.menu-col, td.menu-col { width: 3.5rem; text-align: right; padding-top: var(--s1); padding-bottom: var(--s1); vertical-align: middle; }
+
+.error-list { margin: var(--s1) 0 0; padding-left: var(--s5); display: grid; gap: var(--s1); }
+.notice .error-list a { color: var(--text-link); text-decoration: underline; }
+.check-field { gap: 0; }
+.check-field > .help { margin: 0 0 0 calc(1.5rem + var(--s3)); }
+dialog.confirm .form, dialog.confirm form { display: grid; gap: var(--s4); }
+dialog.confirm .field { max-width: none; }
+dialog.confirm .actions { margin-top: var(--s2); }
+.notice:focus { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* The import plan. */
+.plan { display: grid; gap: var(--s4); width: 100%; max-width: 48rem; }
+.plan h2 { font-size: 1.25rem; line-height: 1.75rem; font-weight: 500; }
+.plan h3 { font-size: 1rem; font-weight: 600; }
+.plan-lead { max-width: var(--measure); }
+.plan .notice { margin: 0; }
+.status-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s2) var(--s5); }
+.status-list li { display: inline-flex; align-items: center; gap: var(--s2); }
+.form > .actions { margin-top: var(--s2); }
+
+/* A run's page. */
+.run-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
+.run-id { color: var(--text-subtle); overflow-wrap: anywhere; }
+.run-panel { display: grid; gap: var(--s4); }
+.run-state { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); }
+/* DLS Progress Tracker, segmented linear: a label above (what, then how far), the segments, the
+   phase names under them. The current segment fills as its phase advances. */
+.tracker-seg { display: grid; gap: var(--s2); }
+.progress-label { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--s1) var(--s4); font-size: 0.875rem; color: var(--text-subtle); }
+.progress-label strong { color: var(--text-emphasis); font-size: 1rem; font-weight: 600; }
+.segments { list-style: none; margin: 0; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; height: 0.5rem; }
+.segments li { position: relative; border-radius: 2px; background: var(--graphic-track); overflow: hidden; }
+.segments li > span { position: absolute; inset: 0 auto 0 0; background: var(--graphic-brand); border-radius: 2px; }
+.segments li.done > span { width: 100% !important; }
+.phase-names { list-style: none; margin: 0; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; font-size: 0.75rem; line-height: 1.125rem; color: var(--text-subtle); }
+.phase-names li { overflow-wrap: anywhere; hyphens: auto; }
+.phase-names li.current { color: var(--text-emphasis); font-weight: 600; }
+@media (prefers-reduced-motion: no-preference) { .segments li > span { transition: width 400ms ease-out; } }
+@media (max-width: 799px) {
+  .phase-names { display: none; }  /* the label names the current phase */
+  /* The row's actions button sits at the row's right edge (its name says what it is), so the
+     menu opens leftwards on screen. */
+  table.stack td.menu-col { display: flex; justify-content: flex-end; width: auto; margin-top: calc(-1 * var(--s5)); }
+  table.stack td.menu-col::before { display: none; }
+}
+.segments.complete li > span { background: var(--status-success); }
+
+/* DLS button order (button2, "Layout and Order"): the primary is first in the markup, so focus
+   and screen readers meet it first; on wide screens it shows after the secondary; at x-small
+   (< 568 px) the buttons stack full width with the primary on top. */
+.actions.paired { flex-direction: row-reverse; justify-content: flex-end; }
+.page-head .actions.paired, dialog.confirm .actions.paired { justify-content: flex-start; }
+@media (max-width: 567px) {
+  .actions.paired { flex-direction: column; align-items: stretch; width: 100%; }
+  .page-head > .actions.paired { flex-basis: 100%; }
+}
+/* Labelled blocks (phones): a cell's detail line stays in the value column. */
+@media (max-width: 799px) { table.stack td > .detail { grid-column: 2; margin-top: 0; } }

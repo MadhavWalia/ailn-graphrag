@@ -1,5 +1,5 @@
-"""The console's pages (M3 step 1: the shell, Stores read-only, error pages; the component
-gallery for tests)."""
+"""The console's shell pages: home, a store's first page, and the component gallery for tests.
+Stores are in ``stores.py``, runs in ``runs.py``."""
 
 from __future__ import annotations
 
@@ -18,15 +18,6 @@ async def home(request: Request) -> Response:
     if store:
         return RedirectResponse(f"/stores/{store}", status_code=303)
     return RedirectResponse("/stores", status_code=303)
-
-
-@router.get("/stores")
-async def stores(request: Request) -> Response:
-    context = await shell(request, None)
-    rows = []
-    if not context["shell_problem"]:
-        rows = await request.app.state.rag.store_summaries()
-    return render(request, "stores.html", {"rows": rows, "current_area": "stores"}, shell_context=context)
 
 
 @router.get("/stores/{store}")

@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% set title = "Create a Store" %}
+{% set hide_store_in_title = true %}
+{% block lede %}<p>An empty store. You add documents to it on its Ingest page.</p>{% endblock %}
+{% block main %}
+{% include "_store_form.html" %}
+{% endblock %}

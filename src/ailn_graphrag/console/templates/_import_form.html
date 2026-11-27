@@ -1,0 +1,51 @@
+{% import "_forms.html" as f %}
+<form id="import-form" class="form" hx-post="/stores/import/plan" novalidate>
+  {{ f.summary(errors, {"folder": "Folder", "store": "Store name", "label": "Label"}, "import") }}
+  {{ f.text("import-folder", "folder", "Folder", form.folder, "The full path of a folder on this machine holding kv_store_*.json, vdb_*.json and graph_chunk_entity_relation.graphml.", errors.folder, extra='required spellcheck="false" autocapitalize="off"') }}
+  {{ f.text("import-store", "store", "Store name", form.store, name_hint, errors.store, extra='required maxlength="63" spellcheck="false" autocapitalize="off"') }}
+  {{ f.text("import-label", "label", "Label", form.label, None, errors.label, optional=True, extra='maxlength="200"') }}
+  {{ f.check("import-re-embed", "re_embed", "Compute new vectors", form.re_embed, "Embeds every chunk, entity and relation again through the gateway. Off: the folder's vectors are reused when their size matches.") }}
+
+  {% if plan %}
+  <section class="panel plan" aria-labelledby="plan-title" tabindex="-1" data-focus>
+    <h2 id="plan-title">What the import will do</h2>
+    <p class="plan-lead">
+      {{ plan.documents|number }} document{{ "" if plan.documents == 1 else "s" }} into {% if store_exists %}the empty store{% else %}a new store{% endif %} <strong>{{ form.store }}</strong>.
+      {% if plan.vectors == "reuse" %}Vectors reused: no model calls.{% else %}Vectors computed again: about {{ plan.embedding_calls|number }} embedding call{{ "" if plan.embedding_calls == 1 else "s" }}, no chat calls.{% endif %}
+      {% if plan.resumes %}It continues the earlier import that stopped.{% endif %}
+    </p>
+    <div class="table-wrap">
+      <table class="stack compact-rows">
+        <caption class="visually-hidden">Records per storage</caption>
+        <thead><tr><th scope="col">Storage</th><th scope="col" class="num">Records</th></tr></thead>
+        <tbody>
+          {% for name, n in plan.counts.items() %}
+          <tr><td data-label="Storage">{{ storage_names.get(name, name) }}</td><td data-label="Records" class="num">{{ n|number }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if plan.statuses %}
+    <h3>Documents by status</h3>
+    <ul class="status-list">
+      {% for status, n in plan.statuses.items()|sort %}
+      <li><span class="pill {{ 'done' if status == 'processed' else ('failed' if status == 'failed' else '') }}">{{ status }}</span> {{ n|number }}</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    {% if plan.duplicates_dropped %}<p class="help">{{ plan.duplicates_dropped|number }} duplicate records LightRAG kept for repeated ingests are left out; they hold no content.</p>{% endif %}
+    {% if plan.warnings %}
+    <div class="notice caution">
+      <strong>Check before you start.</strong>
+      <ul class="error-list">{% for w in plan.warnings %}<li>{{ w }}</li>{% endfor %}</ul>
+    </div>
+    {% endif %}
+  </section>
+  <input type="hidden" name="token" value="{{ token }}">
+  {% endif %}
+
+  <div class="actions paired">
+    {% if plan %}<button class="btn primary" type="button" hx-post="/stores/import/start" hx-include="closest form">Start Import</button>{% endif %}
+    <button class="btn {{ 'secondary' if plan else 'primary' }}" type="submit">{% if plan %}Check the Folder Again{% else %}Check the Folder{% endif %}</button>
+  </div>
+</form>

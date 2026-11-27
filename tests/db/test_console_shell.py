@@ -193,9 +193,7 @@ def test_empty_state_without_stores(lightrag_db, tmp_path, monkeypatch):
         monkeypatch.setattr(rag, "store_summaries", none)
         monkeypatch.setattr(rag, "stores", none)
         page = client.get("/stores").text
-    assert (
-        "No stores yet" in page and "<h2>No stores yet</h2>" in page and "No stores yet." in page
-    )  # page and switcher
+    assert '<h2 id="empty-title">No stores yet</h2>' in page and "No stores yet." in page  # page and switcher
 
 
 def test_database_down_is_said_not_crashed(lightrag_db, tmp_path, monkeypatch):

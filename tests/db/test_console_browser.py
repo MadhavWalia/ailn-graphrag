@@ -7,10 +7,6 @@ to ``test-artifacts/console/`` (gitignored).
 
 from __future__ import annotations
 
-import socket
-import threading
-import time
-import uuid
 from pathlib import Path
 
 import pytest
@@ -20,55 +16,6 @@ pytestmark = pytest.mark.browser
 ARTIFACTS = Path(__file__).resolve().parents[2] / "test-artifacts" / "console"
 WIDTHS = {"phone": 390, "desktop": 1440}
 AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]
-LONG = "a-very-long-store-name-that-must-wrap-rather-than-be-cut-off-anywhere-x"[:63]
-
-
-def _free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
-
-
-@pytest.fixture(scope="module")
-def chromium():
-    sync_api = pytest.importorskip("playwright.sync_api")
-    try:
-        manager = sync_api.sync_playwright().start()
-        browser = manager.chromium.launch()
-    except Exception as exc:  # noqa: BLE001 - no browser installed: skip, as without Postgres
-        pytest.skip(f"Chromium unavailable ({type(exc).__name__}); run `playwright install chromium`")
-    yield browser
-    browser.close()
-    manager.stop()
-
-
-@pytest.fixture(scope="module")
-def site(lightrag_db, tmp_path_factory):
-    """A live server with the component gallery and two stores; yields its base URL."""
-    import uvicorn
-
-    from tests.db.conftest import make_server
-
-    port = _free_port()
-    client, _ = make_server(
-        lightrag_db, tmp_path_factory.mktemp("console") / "home", env={"AILN_PORT": str(port)}, console_gallery=True
-    )
-    server = uvicorn.Server(uvicorn.Config(client.app, host="127.0.0.1", port=port, log_level="error"))
-    thread = threading.Thread(target=server.run, daemon=True)
-    thread.start()
-    for _ in range(200):
-        if server.started:
-            break
-        time.sleep(0.05)
-    base = f"http://127.0.0.1:{port}"
-    import httpx
-
-    short = f"b-{uuid.uuid4().hex[:8]}"
-    for name in (short, LONG[: 63 - 9] + uuid.uuid4().hex[:8]):
-        httpx.post(f"{base}/api/v1/stores", json={"name": name}, headers={"X-AILN-Client": "tests"}).raise_for_status()
-    yield base
-    server.should_exit = True
-    thread.join(timeout=10)
 
 
 class Watch:

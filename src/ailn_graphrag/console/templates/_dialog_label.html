@@ -1,0 +1,12 @@
+{% import "_forms.html" as f %}
+<dialog class="confirm" id="dialog-label-{{ store }}" aria-labelledby="dialog-label-{{ store }}-title" data-auto-open>
+  <form hx-post="/stores/{{ store }}/label" novalidate>
+    <h2 id="dialog-label-{{ store }}-title">Rename the label of {{ store }}</h2>
+    <p>The label is the store's human name. The store's name stays {{ store }}.</p>
+    {{ f.text("label-" ~ store, "label", "Label", form.label, None, errors.label, optional=True, extra='maxlength="200" data-focus') }}
+    <div class="actions paired">
+      <button class="btn primary" type="submit">Save Label</button>
+      <button class="btn secondary" type="button" data-close-dialog>Cancel</button>
+    </div>
+  </form>
+</dialog>

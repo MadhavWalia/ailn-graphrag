@@ -2,31 +2,55 @@
 {% set title = "Stores" %}
 {% set hide_store_in_title = true %}
 {% block lede %}<p>Each store is one knowledge base: its documents, graph and vectors.</p>{% endblock %}
+{% block actions %}
+{% if rows %}
+<div class="actions paired">
+  <a class="btn primary" href="/stores/new">Create Store</a>
+  <a class="btn secondary" href="/stores/import">Import a LightRAG Folder</a>
+</div>
+{% endif %}
+{% endblock %}
 {% block main %}
 {% if rows %}
 <div class="table-wrap">
   <table class="stack">
     <caption class="visually-hidden">Stores</caption>
     <thead>
-      <tr><th scope="col">Name</th><th scope="col">Label</th><th scope="col" class="num">Documents</th><th scope="col">Embedding Model</th><th scope="col">Last Run</th></tr>
+      <tr><th scope="col">Name</th><th scope="col">Label</th><th scope="col" class="num">Documents</th><th scope="col">Embedding Model</th><th scope="col">Last Run</th><th scope="col" class="menu-col"><span class="visually-hidden">Actions</span></th></tr>
     </thead>
     <tbody>
       {% for row in rows %}
+      {% set name = row.record.name %}
       <tr>
-        <td data-label="Name"><a href="/stores/{{ row.record.name }}">{{ row.record.name }}</a></td>
+        <td data-label="Name"><a href="/stores/{{ name }}">{{ name }}</a></td>
         <td data-label="Label">{{ row.record.label or "—" }}</td>
         <td data-label="Documents" class="num">{{ row.documents|number }}</td>
         <td data-label="Embedding Model">{{ row.record.embedding_model }} <span class="detail">{{ row.record.embedding_dimensions|number }} dimensions</span></td>
         <td data-label="Last Run">{% if row.last_run_at %}<time datetime="{{ row.last_run_at.isoformat() }}">{{ row.last_run_at|ago }}</time><span class="detail">{{ row.last_run_at|when }}</span>{% else %}Never{% endif %}</td>
+        <td data-label="Actions" class="menu-col">
+          <details class="menu-pop">
+            <summary class="icon-btn" aria-label="Actions for {{ name }}"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></summary>
+            <div class="menu">
+              <button type="button" hx-get="/stores/{{ name }}/dialog/label" hx-target="#dialog-slot">Rename Label</button>
+              <button type="button" hx-get="/stores/{{ name }}/dialog/clear" hx-target="#dialog-slot">Clear Store</button>
+              <button type="button" class="danger-item" hx-get="/stores/{{ name }}/dialog/delete" hx-target="#dialog-slot">Delete Store</button>
+            </div>
+          </details>
+        </td>
       </tr>
       {% endfor %}
     </tbody>
   </table>
 </div>
+<div id="dialog-slot"></div>
 {% elif not shell_problem %}
-<section class="empty">
-  <h2>No stores yet</h2>
-  <p>A store holds one knowledge base. Create one with <code class="mono">ailn-graphrag stores create NAME</code>.</p>
+<section class="empty" aria-labelledby="empty-title">
+  <h2 id="empty-title">No stores yet</h2>
+  <p>A store holds one knowledge base. Create an empty one and ingest documents into it, or bring in a store LightRAG built in a folder.</p>
+  <div class="actions paired actions-line">
+    <a class="btn primary" href="/stores/new">Create Store</a>
+    <a class="btn secondary" href="/stores/import">Import a LightRAG Folder</a>
+  </div>
 </section>
 {% endif %}
 {% endblock %}

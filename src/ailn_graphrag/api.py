@@ -163,11 +163,14 @@ class GraphRAG:
         )
         return {r["store"]: r["n"] for r in rows}
 
-    async def plan_import(self, folder: str | Path, store: str, *, re_embed: bool = False) -> Any:
-        """What importing a LightRAG file store into ``store`` would do; writes nothing."""
+    async def plan_import(
+        self, folder: str | Path, store: str, *, re_embed: bool = False, new_store: bool = False
+    ) -> Any:
+        """What importing a LightRAG file store into ``store`` would do; writes nothing. With
+        ``new_store``, a store that doesn't exist yet is planned as a new one."""
         from .lightrag_import import Importer
 
-        return await Importer(self._registry()).plan(folder, store, re_embed=re_embed)
+        return await Importer(self._registry()).plan(folder, store, re_embed=re_embed, new_store=new_store)
 
     async def import_lightrag(
         self,

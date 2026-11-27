@@ -114,6 +114,58 @@ document.addEventListener("htmx:configRequest", (event) => {
   });
 })();
 
+// Dialogs fetched by htmx (data-auto-open) open as modals; Cancel closes them; on close they are
+// removed and focus goes back to what opened them (the row's menu button).
+(() => {
+  let trigger = null;
+  document.addEventListener("htmx:beforeRequest", (event) => {
+    if (event.detail.target?.id === "dialog-slot") trigger = event.detail.elt.closest("details")?.querySelector("summary") || event.detail.elt;
+    const menu = event.detail.elt.closest?.("details.menu-pop");
+    if (menu) menu.open = false;
+  });
+  const open = (dialog) => {
+    if (dialog.open) return;
+    dialog.showModal();
+    (dialog.querySelector("[data-focus]") || dialog.querySelector("input, button"))?.focus();
+    dialog.addEventListener("close", () => {
+      dialog.remove();
+      if (trigger?.isConnected) trigger.focus();
+    }, { once: true });
+  };
+  document.addEventListener("htmx:afterSettle", () => document.querySelectorAll("dialog[data-auto-open]").forEach(open));
+  document.addEventListener("click", (event) => {
+    if (event.target.closest("[data-close-dialog]")) event.target.closest("dialog")?.close();
+  });
+})();
+
+// After htmx puts new content in (a form sent back with errors, a plan), focus what it marks.
+document.addEventListener("htmx:afterSettle", (event) => {
+  let root = event.detail.target;
+  if (root?.closest?.("dialog")) return;
+  if (!root?.isConnected) root = document.querySelector("main");
+  const target = root?.matches?.("[data-focus]") ? root : root?.querySelector?.("[data-focus]:not(dialog [data-focus])");
+  if (target) { target.focus({ preventScroll: false }); }
+});
+
+// A live run's connection: say so when it drops; htmx's SSE extension reconnects by itself.
+(() => {
+  let shown = false;
+  const region = () => document.getElementById("notices");
+  document.addEventListener("htmx:sseError", () => {
+    if (shown || !region()) return;
+    shown = true;
+    const div = document.createElement("div");
+    div.className = "notice";
+    div.dataset.reconnecting = "";
+    div.innerHTML = "<strong>Lost the connection to the server.</strong><p>Reconnecting… The run keeps going.</p>";
+    region().append(div);
+  });
+  document.addEventListener("htmx:sseOpen", () => {
+    shown = false;
+    document.querySelectorAll("[data-reconnecting]").forEach((n) => n.remove());
+  });
+})();
+
 // Confirmation dialogs: a button with data-open-dialog opens its <dialog>; focus returns on close.
 (() => {
   document.addEventListener("click", (event) => {

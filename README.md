@@ -151,8 +151,9 @@ itself, so run one ingest per store at a time.
 .venv/bin/ailn-graphrag serve           # the console at http://127.0.0.1:8621, API docs at /api/docs
 ```
 
-The console is being built (M3): the shell and the Stores list so far. It needs JavaScript for
-anything that changes data.
+The console is being built (M3). So far: Stores (create, rename, clear, delete) and **Import a
+LightRAG Folder**, with the import followed live. It needs JavaScript for anything that changes
+data.
 
 It listens on 127.0.0.1 only, with no login (anything that changes data needs the
 `X-AILN-Client` header from scripts, or the console's token). While it runs, the CLI's store

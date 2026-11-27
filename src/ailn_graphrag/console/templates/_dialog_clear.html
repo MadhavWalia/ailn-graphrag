@@ -1,0 +1,14 @@
+{% import "_forms.html" as f %}
+<dialog class="confirm" id="dialog-clear-{{ store }}" aria-labelledby="dialog-clear-{{ store }}-title" aria-describedby="dialog-clear-{{ store }}-scope" data-auto-open>
+  <form hx-post="/stores/{{ store }}/clear" novalidate>
+    <h2 id="dialog-clear-{{ store }}-title">Clear {{ store }}?</h2>
+    <p id="dialog-clear-{{ store }}-scope">This removes {{ documents|number }} document{{ "" if documents == 1 else "s" }} and {{ entities|number }} entit{{ "y" if entities == 1 else "ies" }}, with the store's chunks, graph and vectors. The store and its run history stay. This can't be undone.</p>
+    {% if running %}<div class="notice caution slim"><p>{{ store }} has a run going. Wait for it to finish, or cancel it, first.</p></div>{% endif %}
+    {{ f.check("clear-cache-" ~ store, "delete_llm_cache", "Also delete LightRAG's model-call cache", cache, "Without the cache, documents ingested again cost new extraction calls.") }}
+    {{ f.text("clear-" ~ store, "confirm", "Type " ~ store ~ " to confirm", typed or "", None, errors.confirm, extra='spellcheck="false" autocapitalize="off" data-focus') }}
+    <div class="actions paired">
+      <button class="btn danger" type="submit">Clear Store</button>
+      <button class="btn secondary" type="button" data-close-dialog>Cancel</button>
+    </div>
+  </form>
+</dialog>

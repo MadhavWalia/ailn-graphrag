@@ -1,0 +1,35 @@
+{# The live part of a run's page; sent again over SSE whenever it changes. #}
+{% set s = v.status %}
+{% if s == "succeeded" %}
+<div class="notice success"><strong>{% if v.kind == "import" %}The import finished.{% else %}The run finished.{% endif %}</strong>
+  {% if v.report %}<p>{{ v.report.written.values()|sum|number }} records written; {{ v.report.vectors_reused|number }} vectors reused, {{ v.report.vectors_embedded|number }} computed. <a href="/stores/{{ store }}">Open {{ store }}</a>.</p>{% endif %}</div>
+{% elif s == "failed" %}
+<div class="notice critical" role="alert"><strong>{% if v.kind == "import" %}The import didn't finish.{% else %}The run failed.{% endif %}</strong>
+  {% if v.report and v.report.problems %}<p>The check after writing found problems:</p><ul class="error-list">{% for p in v.report.problems %}<li>{{ p }}</li>{% endfor %}</ul>
+  {% elif v.kind == "import" %}<p>Start the same import again: it continues where it stopped.</p>{% endif %}</div>
+{% elif s == "cancelled" %}
+<div class="notice"><strong>The run was cancelled.</strong>{% if v.kind == "import" %}<p>Start the same import again to continue it.</p>{% endif %}</div>
+{% endif %}
+
+<div class="panel run-panel">
+  <p class="run-state"><span class="pill {{ {'running': 'running', 'succeeded': 'done', 'failed': 'failed'}.get(s, '') }}">{{ s }}</span>
+    {% if v.kind == "import" %}<span class="muted">{{ v.elapsed|duration }}{% if s == "running" %} so far{% endif %}</span>{% endif %}</p>
+  {% if s == "running" %}<p class="help">You can leave this page; the run keeps going.{% if v.kind == "import" %} An import makes no model calls when it reuses the folder's vectors.{% endif %}</p>{% endif %}
+  {% if v.kind == "import" %}
+  {% set label = "Phase " ~ v.phase_index ~ " of " ~ v.phase_count ~ ": " ~ v.phase %}
+  <div class="tracker-seg" role="progressbar" aria-labelledby="progress-label" aria-valuemin="0" aria-valuemax="{{ v.phase_count }}" aria-valuenow="{{ v.phase_index if s == 'running' else v.phase_count }}"
+       aria-valuetext="{% if s == 'running' %}{{ label }}{% if v.total %}, {{ v.done|number }} of {{ v.total|number }}{% endif %}{% else %}{{ s }}{% endif %}">
+    <p class="progress-label" id="progress-label">
+      {% if s == "running" %}<span>{{ label|capitalize }}</span>{% if v.total %}<strong>{{ v.done|number }} of {{ v.total|number }}</strong>{% endif %}
+      {% else %}<span>All {{ v.phase_count }} phases{% if s != "succeeded" %} up to {{ v.phase }}{% endif %}</span>{% endif %}
+    </p>
+    <ol class="segments{% if s == "succeeded" %} complete{% endif %}" aria-hidden="true">
+      {% for p in v.phases %}<li class="{{ p.state }}"><span style="width: {{ p.fill }}%"></span></li>{% endfor %}
+    </ol>
+    <ol class="phase-names">
+      {% for p in v.phases %}<li class="{{ p.state }}">{{ p.name }}</li>{% endfor %}
+    </ol>
+    {% if v.rate %}<p class="help">{{ v.rate|round|int|number }} a second; about {{ ((v.left // 60)|int ~ " min") if v.left >= 60 else ((v.left|int) ~ " s") }} left in this phase.</p>{% endif %}
+  </div>
+  {% endif %}
+</div>

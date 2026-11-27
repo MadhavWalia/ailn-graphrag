@@ -1,0 +1,32 @@
+{# Form macros (DLS Text Input: label, then hint, then the field, then the message). #}
+{% macro text(id, name, label, value="", hint=None, error=None, optional=False, type="text", autocomplete="off", extra="") -%}
+<div class="field{% if error %} has-error{% endif %}">
+  <label for="{{ id }}">{{ label }}{% if optional %} (optional){% endif %}</label>
+  {% if hint %}<p class="help" id="{{ id }}-hint">{{ hint }}</p>{% endif %}
+  <input id="{{ id }}" name="{{ name }}" type="{{ type }}" value="{{ value }}" autocomplete="{{ autocomplete }}"
+    {%- if hint or error %} aria-describedby="{% if hint %}{{ id }}-hint{% endif %}{% if error %} {{ id }}-error{% endif %}"{% endif %}
+    {%- if error %} aria-invalid="true"{% endif %} {{ extra|safe }}>
+  {% if error %}<p class="form-error" id="{{ id }}-error">{{ error }}</p>{% endif %}
+</div>
+{%- endmacro %}
+
+{% macro check(id, name, label, checked=False, hint=None) -%}
+<div class="field check-field">
+  <label class="field check" for="{{ id }}"><input id="{{ id }}" type="checkbox" name="{{ name }}"{% if checked %} checked{% endif %}{% if hint %} aria-describedby="{{ id }}-hint"{% endif %}> {{ label }}</label>
+  {% if hint %}<p class="help" id="{{ id }}-hint">{{ hint }}</p>{% endif %}
+</div>
+{%- endmacro %}
+
+{# DLS: a page-level summary of a form's errors, each linking to its field; takes focus. #}
+{% macro summary(errors, labels, prefix) -%}
+{% if errors %}
+<div class="notice critical" role="alert" tabindex="-1" data-focus>
+  <strong>{% if errors|length == 1 %}Fix 1 problem{% else %}Fix {{ errors|length }} problems{% endif %} to continue.</strong>
+  <ul class="error-list">
+    {% for key, message in errors.items() %}
+    <li>{% if key in labels %}<a href="#{{ prefix }}-{{ key }}">{{ labels[key] }}: {{ message }}</a>{% else %}{{ message }}{% endif %}</li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+{%- endmacro %}

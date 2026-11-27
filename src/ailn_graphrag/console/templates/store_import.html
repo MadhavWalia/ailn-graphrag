@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% set title = "Import a LightRAG Folder" %}
+{% set hide_store_in_title = true %}
+{% block lede %}<p>Copy a store LightRAG built in a folder of JSON files into a new store. No model calls when its vectors can be reused.</p>{% endblock %}
+{% block main %}
+{% include "_import_form.html" %}
+{% endblock %}

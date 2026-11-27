@@ -1,0 +1,10 @@
+{% import "_forms.html" as f %}
+<form id="store-form" class="form" hx-post="/stores/new" novalidate>
+  {{ f.summary(errors, {"name": "Name", "label": "Label"}, "new") }}
+  {{ f.text("new-name", "name", "Name", form.name, name_hint, errors.name, extra='required maxlength="63" spellcheck="false" autocapitalize="off"') }}
+  {{ f.text("new-label", "label", "Label", form.label, "A human name, such as Help center.", errors.label, optional=True, extra='maxlength="200"') }}
+  <div class="actions paired">
+    <button class="btn primary" type="submit">Create Store</button>
+    <a class="btn secondary" href="/stores">Cancel</a>
+  </div>
+</form>

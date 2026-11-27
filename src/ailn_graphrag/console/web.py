@@ -78,7 +78,7 @@ class Console:
 def install(app: FastAPI, *, gallery: bool = False) -> None:
     """Mount the console on ``app``: static files, pages, and HTML errors outside ``/api``."""
     templates = Jinja2Templates(directory=HERE / "templates")
-    templates.env.filters.update(number=_number, ago=_ago, when=_when)
+    templates.env.filters.update(number=_number, ago=_ago, when=_when, duration=_duration)
     templates.env.globals.update(version=__version__)
     snippet_hash = base64.b64encode(hashlib.sha256(THEME_SNIPPET.encode()).digest()).decode()
     csp = (
@@ -102,8 +102,10 @@ def install(app: FastAPI, *, gallery: bool = False) -> None:
             response.headers.setdefault("Referrer-Policy", "same-origin")
         return response
 
-    from . import pages
+    from . import pages, runs, stores
 
+    app.include_router(stores.router)  # before pages: /stores/new and /stores/import beat /stores/{store}
+    app.include_router(runs.router)
     app.include_router(pages.router)
 
 
@@ -285,6 +287,21 @@ def _ago(value: datetime | None) -> str:
             n = seconds // size
             return f"{n} {unit}{'' if n == 1 else 's'} ago"
     return "Just now"
+
+
+def _duration(seconds: float | None) -> str:
+    """4 min 12 s; under a second says so."""
+    s = int(seconds or 0)
+    if s < 1:
+        return "Under a second"
+    hours, rest = divmod(s, 3600)
+    minutes, secs = divmod(rest, 60)
+    parts = [f"{hours} h"] if hours else []
+    if minutes or hours:
+        parts.append(f"{minutes} min")
+    if not hours:
+        parts.append(f"{secs} s")
+    return " ".join(parts)
 
 
 def _when(value: datetime | None) -> str:
