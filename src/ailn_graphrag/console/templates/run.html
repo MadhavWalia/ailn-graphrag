@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% set title = (run.source or "Run")|capitalize %}
+{% set src = run.source or "Run" %}{% set title = src[:1]|upper ~ src[1:] %}
 {% block lede %}
 <p class="run-meta">
   <span class="badge">{{ "Import" if v.kind == "import" else "Ingest" }}</span>

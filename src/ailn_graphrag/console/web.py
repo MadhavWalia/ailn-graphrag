@@ -58,6 +58,7 @@ class Area:
 
 # The areas in sidebar order; a page appears here once it exists (M3 plan: no dead links).
 AREAS: list[Area] = [
+    Area("ingest", "Ingest", "ingest", "/ingest"),
     Area("stores", "Stores", "stores", "/stores", store_scoped=False),
 ]
 
@@ -102,9 +103,10 @@ def install(app: FastAPI, *, gallery: bool = False) -> None:
             response.headers.setdefault("Referrer-Policy", "same-origin")
         return response
 
-    from . import pages, runs, stores
+    from . import ingest, pages, runs, stores
 
-    app.include_router(stores.router)  # before pages: /stores/new and /stores/import beat /stores/{store}
+    app.include_router(stores.router)
+    app.include_router(ingest.router)  # before pages: /stores/new and /stores/import beat /stores/{store}
     app.include_router(runs.router)
     app.include_router(pages.router)
 

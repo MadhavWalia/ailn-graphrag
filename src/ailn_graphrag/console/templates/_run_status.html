@@ -1,6 +1,18 @@
 {# The live part of a run's page; sent again over SSE whenever it changes. #}
 {% set s = v.status %}
-{% if s == "succeeded" %}
+{% if v.kind != "import" and s != "running" %}
+{% set failed = v.statuses.get("failed", 0) %}{% set processed = v.statuses.get("processed", 0) %}
+{% if s == "cancelled" %}
+<div class="notice"><strong>The run was cancelled.</strong><p>Documents it hadn't reached are unchanged. Ingest them again to finish.</p></div>
+{% elif failed or s == "failed" %}
+<div class="notice critical" role="alert"><strong>{% if failed %}{{ failed|number }} document{{ "" if failed == 1 else "s" }} failed.{% else %}The run failed.{% endif %}</strong>
+  <p>{% if failed %}The reasons are kept with each document. Retry them once the cause is fixed.{% else %}Check the server's log, then ingest again: unchanged documents are skipped.{% endif %}</p></div>
+{% elif v.blocks %}
+<div class="notice caution"><strong>{{ processed|number }} document{{ "" if processed == 1 else "s" }} processed; the gateway blocked {{ v.blocks|number }} call{{ "" if v.blocks == 1 else "s" }}.</strong><p>Documents with blocks are in the store with less extracted from them. Retry them redacted to recover what was blocked.</p></div>
+{% else %}
+<div class="notice success"><strong>{{ (v.outcomes.values()|sum)|number }} document{{ "" if (v.outcomes.values()|sum) == 1 else "s" }} done.</strong><p>{% for o, n in v.outcomes.items()|sort %}{{ n|number }} {{ o }}{{ ", " if not loop.last else "." }}{% endfor %}</p></div>
+{% endif %}
+{% elif s == "succeeded" %}
 <div class="notice success"><strong>{% if v.kind == "import" %}The import finished.{% else %}The run finished.{% endif %}</strong>
   {% if v.report %}<p>{{ v.report.written.values()|sum|number }} records written; {{ v.report.vectors_reused|number }} vectors reused, {{ v.report.vectors_embedded|number }} computed. <a href="/stores/{{ store }}">Open {{ store }}</a>.</p>{% endif %}</div>
 {% elif s == "failed" %}
@@ -13,9 +25,25 @@
 
 <div class="panel run-panel">
   <p class="run-state"><span class="pill {{ {'running': 'running', 'succeeded': 'done', 'failed': 'failed'}.get(s, '') }}">{{ s }}</span>
-    {% if v.kind == "import" %}<span class="muted">{{ v.elapsed|duration }}{% if s == "running" %} so far{% endif %}</span>{% endif %}</p>
+    <span class="muted">{{ v.elapsed|duration }}{% if s == "running" %} so far{% endif %}</span></p>
   {% if s == "running" %}<p class="help">You can leave this page; the run keeps going.{% if v.kind == "import" %} An import makes no model calls when it reuses the folder's vectors.{% endif %}</p>{% endif %}
-  {% if v.kind == "import" %}
+  {% if v.kind != "import" %}
+  {% if s == "running" %}
+  <div class="tracker-seg" role="progressbar" aria-labelledby="progress-label"{% if v.batches %} aria-valuemin="0" aria-valuemax="{{ v.batches }}" aria-valuenow="{{ v.batch }}" aria-valuetext="Batch {{ v.batch }} of {{ v.batches }}"{% else %} aria-valuetext="Preparing the documents"{% endif %}>
+    <p class="progress-label" id="progress-label">{% if v.batches %}<span>LightRAG is extracting: batch {{ v.batch }} of {{ v.batches }}</span><strong>{{ v.pipeline_docs|number }} document{{ "" if v.pipeline_docs == 1 else "s" }}</strong>{% else %}<span>Preparing the documents</span>{% endif %}</p>
+    <div class="bar-track"><span style="width: {{ (100 * v.batch / v.batches)|round|int if v.batches else 0 }}%"></span></div>
+    {% if v.message %}<p class="help pipeline-message">{{ v.message }}</p>{% endif %}
+  </div>
+  {% else %}
+  <div class="count-groups">
+    <section aria-labelledby="counts-outcomes"><h2 id="counts-outcomes">What happened</h2>
+      <dl class="run-counts">{% for o, n in v.outcomes.items()|sort %}<div><dt>{{ o|capitalize }}</dt><dd>{{ n|number }}</dd></div>{% endfor %}</dl></section>
+    <section aria-labelledby="counts-statuses"><h2 id="counts-statuses">LightRAG statuses</h2>
+      <dl class="run-counts">{% for st, n in v.statuses.items()|sort %}<div><dt>{{ st|capitalize }}</dt><dd>{{ n|number }}</dd></div>{% endfor %}
+        <div><dt>Gateway blocks</dt><dd>{{ v.blocks|number }}</dd></div></dl></section>
+  </div>
+  {% endif %}
+  {% else %}
   {% set label = "Phase " ~ v.phase_index ~ " of " ~ v.phase_count ~ ": " ~ v.phase %}
   <div class="tracker-seg" role="progressbar" aria-labelledby="progress-label" aria-valuemin="0" aria-valuemax="{{ v.phase_count }}" aria-valuenow="{{ v.phase_index if s == 'running' else v.phase_count }}"
        aria-valuetext="{% if s == 'running' %}{{ label }}{% if v.total %}, {{ v.done|number }} of {{ v.total|number }}{% endif %}{% else %}{{ s }}{% endif %}">

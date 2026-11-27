@@ -177,3 +177,11 @@ document.addEventListener("htmx:afterSettle", (event) => {
     dialog.addEventListener("close", () => opener.focus(), { once: true });
   });
 })();
+
+// A run that ends while its page is open: the tab title stops saying it is running.
+// (The SSE extension swaps with htmx.swap, which fires htmx:sseMessage on the element, not afterSwap.)
+document.addEventListener("htmx:sseMessage", (event) => {
+  const target = event.target;
+  if (target?.id !== "run-status" || target.querySelector(".pill.running")) return;
+  document.title = document.title.replace(/^\(\d+ running\) /, "");
+});

@@ -27,7 +27,7 @@ CSRF_HEADER = b"x-csrf-token"
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 JSON_LIMIT = 1 << 20  # 1 MiB, as LightRAG's server
 UPLOAD_LIMIT = 200 << 20  # one upload request (files are streamed to disk)
-UPLOAD_PATH_SUFFIXES = ("/documents/upload",)
+UPLOAD_PATH_SUFFIXES = ("/documents/upload", "/ingest/stage")  # the API's upload, the console's staging
 
 
 def check_bind(host: str) -> None:

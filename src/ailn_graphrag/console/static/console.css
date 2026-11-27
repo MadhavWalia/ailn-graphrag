@@ -740,3 +740,53 @@ dialog.confirm .actions { margin-top: var(--s2); }
 }
 /* Labelled blocks (phones): a cell's detail line stays in the value column. */
 @media (max-width: 799px) { table.stack td > .detail { grid-column: 2; margin-top: 0; } }
+
+/* ---- Step 3: Ingest ------------------------------------------------------------------------ */
+
+.ingest { display: grid; gap: var(--s5); }
+/* Files · Text: the chosen panel shows (works without JavaScript). */
+.mode-panel { display: none; }
+.ingest:has([data-mode][value="files"]:checked) .mode-panel[data-when="files"],
+.ingest:has([data-mode][value="text"]:checked) .mode-panel[data-when="text"] { display: grid; gap: var(--s5); }
+.field.wide { max-width: 48rem; }
+.field textarea { min-height: calc(3 * 1.5rem + 2 * var(--s2) + 2px); line-height: 1.5; }
+/* A radio with a line of hint text beneath its label. */
+.field.check.radio { align-items: start; padding: var(--s2) 0; min-height: 3rem; }
+.field.check.radio input { margin-top: 0; }
+.field.check.radio > span { display: grid; gap: 2px; padding-top: 1px; }
+.field.check.radio .help { display: block; }
+fieldset.field > .field.check { max-width: 40rem; }
+/* The drop zone around the split button. */
+.drop { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3) var(--s4); padding: var(--s5); border: 1px dashed var(--border-emphasis); border-radius: var(--radius-lg); background: var(--surface-foreground); max-width: 48rem; }
+.drop.over { border-color: var(--border-brand); background: var(--selected-bg); }
+.drop-hint { color: var(--text-subtle); }
+.split .menu { position: absolute; z-index: 20; top: calc(100% + 0.25rem); left: 0; width: 14rem; padding: var(--s2) 0; border: 1px solid var(--border-subtle); border-radius: var(--radius); background: var(--surface-foreground); box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / .16); display: grid; }
+.split .menu button { white-space: normal; }
+.split-more { position: relative; }
+.upload { max-width: none; }
+.file-list { max-width: 64rem; max-height: 28rem; overflow-y: auto; }
+td.unreadable { color: var(--status-caution-text); }
+.suffixes { font-size: 0.875rem; color: var(--text-subtle); max-width: var(--measure); margin-top: var(--s2); }
+.upload-progress { display: grid; gap: var(--s2); max-width: 48rem; }
+.upload-progress progress { width: 100%; height: 0.5rem; }
+#files-plan:empty { display: none; }
+#files-plan:focus { outline: none; }
+.plan-doc { overflow-wrap: anywhere; }
+.plan form.actions { margin: 0; }
+/* DLS Progress Tracker, continuous linear: an ingest's batches. */
+.bar-track { height: 0.5rem; border-radius: 2px; background: var(--graphic-track); overflow: hidden; }
+.bar-track > span { display: block; height: 100%; background: var(--graphic-brand); border-radius: 2px; }
+@media (prefers-reduced-motion: no-preference) { .bar-track > span { transition: width 400ms ease-out; } }
+.pipeline-message { overflow-wrap: anywhere; }
+.run-counts { display: flex; flex-wrap: wrap; gap: var(--s3) var(--s6); margin: 0; }
+.run-counts div { display: grid; gap: 2px; }
+.run-counts dt { font-size: 0.875rem; color: var(--text-subtle); }
+.run-counts dd { margin: 0; font-size: 1.5rem; line-height: 2rem; font-weight: 500; color: var(--text-emphasis); }
+/* hidden always hides, whatever display a component sets. */
+[hidden] { display: none !important; }
+.field.check.radio .help { grid-column: auto; margin: 0; }
+button.icon-btn { border: 0; background: none; padding: 0; font: inherit; }
+button.icon-btn:hover { background: var(--tertiary-bg-hover); }
+button.icon-btn:active { background: var(--tertiary-bg-pressed); }
+.count-groups { display: flex; flex-wrap: wrap; gap: var(--s5) var(--s7); }
+.count-groups h2 { font-size: 0.875rem; line-height: 1.375rem; font-weight: 600; color: var(--text-emphasis); margin-bottom: var(--s2); }

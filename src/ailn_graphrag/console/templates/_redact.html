@@ -1,0 +1,8 @@
+{# The redaction policy (DLS Radio, three options, the default first and selected). #}
+<fieldset class="field">
+  <legend>Redaction</legend>
+  <p class="help">What happens when the gateway's content filter blocks a call.</p>
+  {% for value, label, hint in (("on-block", "Only when the gateway blocks", "Ingest as is; documents with blocks are retried with their text redacted."), ("always", "Always", "Redact every text first. Files other than plain text are refused."), ("never", "Never", "No redaction; blocks are recorded.")) %}
+  <label class="field check radio" for="{{ group }}-{{ value }}"><input id="{{ group }}-{{ value }}" type="radio" name="redact" value="{{ value }}"{% if (redact or "on-block") == value %} checked{% endif %} aria-describedby="{{ group }}-{{ value }}-hint"> <span>{{ label }}<span class="help" id="{{ group }}-{{ value }}-hint">{{ hint }}</span></span></label>
+  {% endfor %}
+</fieldset>

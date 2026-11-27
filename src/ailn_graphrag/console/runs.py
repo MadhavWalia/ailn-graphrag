@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import time
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import APIRouter, Request
@@ -50,6 +51,19 @@ def view(state: dict[str, Any], rate: float | None = None) -> dict[str, Any]:
         if rate and total > done and state["status"] == "running":
             out["rate"] = rate
             out["left"] = (total - done) / rate
+    else:
+        pipeline = state.get("pipeline") or {}
+        out["batches"] = int(pipeline.get("batchs") or 0)
+        out["batch"] = int(pipeline.get("cur_batch") or 0)
+        out["pipeline_docs"] = int(pipeline.get("docs") or 0)
+        out["message"] = pipeline.get("latest_message") or ""
+        out["outcomes"] = state.get("outcomes") or {}
+        out["statuses"] = state.get("statuses") or {}
+        out["blocks"] = state.get("blocks") or 0
+        started, finished = state.get("started_at"), state.get("finished_at")
+        if started:
+            end = finished or datetime.now(UTC)
+            out["elapsed"] = (end - started).total_seconds()
     return out
 
 
@@ -62,6 +76,8 @@ def announcement(v: dict[str, Any]) -> str:
         }.get(v["status"], f"The run is {v['status']}.")
     if v["kind"] == "import":
         return f"Phase {v['phase_index']} of {v['phase_count']}: {v['phase']}."
+    if v.get("batches"):
+        return f"Batch {v['batch']} of {v['batches']}."
     return "The run is going."
 
 

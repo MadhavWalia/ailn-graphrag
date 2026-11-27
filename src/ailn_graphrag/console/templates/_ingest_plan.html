@@ -1,0 +1,38 @@
+{# What an ingest would do (Files: swapped into #files-plan; Text: inside its form). #}
+{% set outcome_words = {"new": "new", "replaced": "replaced (the old version is deleted first)", "unchanged": "unchanged (skipped)", "resumed": "resumed", "duplicate": "duplicate of another source (skipped)", "unsupported": "a file type LightRAG can't read (skipped)", "refused": "refused under the redaction policy"} %}
+<section class="panel plan" aria-labelledby="plan-title-{{ kind }}" tabindex="-1" data-focus>
+  <h2 id="plan-title-{{ kind }}">What will happen</h2>
+  <p class="plan-lead">
+    {% if to_index %}
+    {{ total|number }} document{{ "" if total == 1 else "s" }} into <strong>{{ store }}</strong>: {{ to_index|number }} to extract. Each chunk of each costs one extraction call or more, through the gateway.
+    {% else %}
+    Nothing to extract: {% if total == 1 %}the document is{% else %}all {{ total|number }} documents are{% endif %} unchanged, duplicates or can't be read.
+    {% endif %}
+  </p>
+  <ul class="status-list">
+    {% for outcome, n in counts.items()|sort %}
+    <li><span class="pill {{ {'new': 'running', 'replaced': 'running', 'resumed': 'running', 'unsupported': 'blocked', 'refused': 'failed'}.get(outcome, '') }}">{{ outcome }}</span> {{ n|number }}</li>
+    {% endfor %}
+  </ul>
+  {% if counts.replaced %}<div class="notice caution"><p>{{ counts.replaced|number }} document{{ "" if counts.replaced == 1 else "s" }} will be replaced: the old version{{ "" if counts.replaced == 1 else "s" }} and what {{ "it" if counts.replaced == 1 else "they" }} added to the graph are deleted first.</p></div>{% endif %}
+  {% if problems %}<div class="notice caution"><strong>Some files weren't uploaded.</strong><ul class="error-list">{% for p in problems %}<li>{{ p }}</li>{% endfor %}</ul></div>{% endif %}
+  {% if kind == "files" %}
+  <div class="table-wrap">
+    <table class="stack">
+      <caption class="visually-hidden">Each document and what will happen to it</caption>
+      <thead><tr><th scope="col">Source</th><th scope="col">What Happens</th></tr></thead>
+      <tbody>
+        {% for d in rows %}<tr><td data-label="Source">{{ d.source_id }}</td><td data-label="What happens">{% set w = outcome_words.get(d.outcome, d.outcome) %}{{ w[:1]|upper ~ w[1:] }}</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if more %}<p class="help">And {{ more|number }} more; the counts above cover them all.</p>{% endif %}
+  {% for k, v in hidden.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}" form="files-start">{% endfor %}
+  <form id="files-start" class="actions paired" hx-post="/stores/{{ store }}/ingest/files/start">
+    {% if to_index %}<button class="btn primary" type="submit">Start Ingest</button>{% endif %}
+  </form>
+  {% else %}
+  <p class="plan-doc">{{ rows[0].source_id }}: {{ outcome_words.get(rows[0].outcome, rows[0].outcome) }}.</p>
+  {% for k, v in hidden.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+  {% endif %}
+</section>

@@ -1,0 +1,26 @@
+{% import "_forms.html" as f %}
+<form id="text-form" class="form" hx-post="/stores/{{ current_store or store }}/ingest/text/plan" novalidate data-text-form>
+  {{ f.summary(errors, {"source_id": "Source ID", "text": "Text", "url": "URL", "chunking": "Chunking"}, "text") }}
+  {{ f.text("text-title", "title", "Title", text.title, None, errors.title, optional=True, extra='maxlength="500"') }}
+  {{ f.text("text-source_id", "source_id", "Source ID", text.source_id, "Names the document for good: the same source ID again replaces it.", errors.source_id, extra='required maxlength="500" spellcheck="false" autocapitalize="off"') }}
+  {{ f.text("text-url", "url", "URL", text.url, "Where the text comes from; shown with answers that cite it.", errors.url, optional=True, type="url", extra='inputmode="url" spellcheck="false"') }}
+  <div class="field wide{% if errors.text %} has-error{% endif %}">
+    <label for="text-text">Text</label>
+    <p class="help" id="text-text-hint">Up to about 1 MB. Markdown is fine.</p>
+    <textarea id="text-text" name="text" rows="8" required aria-describedby="text-text-hint{% if errors.text %} text-text-error{% endif %}"{% if errors.text %} aria-invalid="true"{% endif %}>{{ text.text }}</textarea>
+    {% if errors.text %}<p class="form-error" id="text-text-error">{{ errors.text }}</p>{% endif %}
+  </div>
+  <fieldset class="field">
+    <legend>Chunking</legend>
+    <p class="help">How the text is split before extraction.</p>
+    {% for value, label in chunking.items() %}
+    <label class="field check radio" for="text-chunking-{{ value }}"><input id="text-chunking-{{ value }}" type="radio" name="chunking" value="{{ value }}"{% if text.chunking == value %} checked{% endif %}> {{ label }}</label>
+    {% endfor %}
+  </fieldset>
+  {% with group="text-redact" %}{% include "_redact.html" %}{% endwith %}
+  {% if plan %}{% include "_ingest_plan.html" %}{% endif %}
+  <div class="actions paired">
+    {% if plan and to_index %}<button class="btn primary" type="button" hx-post="/stores/{{ current_store or store }}/ingest/text/start" hx-include="closest form">Start Ingest</button>{% endif %}
+    <button class="btn {{ 'secondary' if plan and to_index else 'primary' }}" type="submit">{% if plan %}Check Again{% else %}Check What Will Happen{% endif %}</button>
+  </div>
+</form>

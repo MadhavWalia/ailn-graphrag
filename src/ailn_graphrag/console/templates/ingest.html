@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% set title = "Ingest" %}
+{% block lede %}<p>Add documents to {{ current_store }}. You see what will happen to each one before anything is written or any model is called.</p>{% endblock %}
+{% block main %}
+<div class="ingest" data-ingest data-store="{{ current_store }}" data-upload-max="{{ upload_max }}">
+  <fieldset class="field mode">
+    <legend>What to ingest</legend>
+    <div class="segmented" role="radiogroup" aria-label="What to ingest">
+      <label><input type="radio" name="mode" value="files"{% if mode == "files" %} checked{% endif %} data-mode><svg class="icon" aria-hidden="true"><use href="#i-tick"/></svg>Files</label>
+      <label><input type="radio" name="mode" value="text"{% if mode == "text" %} checked{% endif %} data-mode><svg class="icon" aria-hidden="true"><use href="#i-tick"/></svg>Text</label>
+    </div>
+  </fieldset>
+
+  <section class="mode-panel" data-when="files" aria-labelledby="panel-files">
+    <h2 id="panel-files" class="visually-hidden">Files</h2>
+    <noscript><div class="notice caution"><strong>Uploading needs JavaScript.</strong><p>Turn it on, or ingest a folder with ailn-graphrag ingest FOLDER --store {{ current_store }}.</p></div></noscript>
+    <form class="form" id="files-form" data-files-form novalidate>
+      <div class="field upload" data-upload>
+        <span class="label" id="files-label">Files</span>
+        <p class="help" id="files-hint">LightRAG reads {{ suffixes|length }} kinds of file, including Markdown, PDF, Word, HTML and text. Up to 200 MB at a time.</p>
+        <input class="file-native" type="file" multiple data-pick-files aria-labelledby="files-label" tabindex="-1">
+        <input class="file-native" type="file" webkitdirectory data-pick-folder aria-labelledby="files-label" tabindex="-1">
+        <div class="drop" data-drop>
+          <div class="split">
+            <button class="btn secondary split-main" type="button" data-choose-files aria-describedby="files-hint"><svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg>Choose Files</button>
+            <details class="split-more">
+              <summary class="btn secondary" aria-label="More ways to choose files"><svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg></summary>
+              <div class="menu">
+                <button type="button" data-choose-folder>Choose Folder</button>
+                <button type="button" data-clear-files>Remove All Files</button>
+              </div>
+            </details>
+          </div>
+          <p class="drop-hint">or drop files or a folder here</p>
+        </div>
+        <p class="upload-names" data-files-summary aria-live="polite">No files chosen.</p>
+        <details class="fold"><summary><span class="when-closed">Show the file types LightRAG reads</span><span class="when-open">Hide the file types</span></summary><p class="suffixes">{{ suffixes|join(", ") }}</p></details>
+      </div>
+      <div class="table-wrap file-list" data-file-list hidden>
+        <table class="stack">
+          <caption class="visually-hidden">Chosen files</caption>
+          <thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col" class="num">Size</th><th scope="col"><span class="visually-hidden">Remove</span></th></tr></thead>
+          <tbody data-file-rows></tbody>
+        </table>
+      </div>
+      {% with group="files-redact" %}{% include "_redact.html" %}{% endwith %}
+      <div class="upload-progress" data-upload-progress hidden>
+        <p class="progress-label"><span>Uploading</span><strong data-upload-text></strong></p>
+        <progress max="100" value="0" data-upload-bar aria-label="Upload progress"></progress>
+      </div>
+      <div class="actions paired">
+        <button class="btn primary" type="submit" data-check-files>Check What Will Happen</button>
+      </div>
+    </form>
+    <div id="files-plan" tabindex="-1"></div>
+  </section>
+
+  <section class="mode-panel" data-when="text" aria-labelledby="panel-text">
+    <h2 id="panel-text" class="visually-hidden">Text</h2>
+    {% include "_text_form.html" %}
+  </section>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ console.asset('ingest.js') }}" defer></script>{% endblock %}

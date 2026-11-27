@@ -1,0 +1,4 @@
+<div class="notice critical" role="alert" tabindex="-1" data-focus>
+  <strong>{{ message }}</strong>
+  {% if problems %}<ul class="error-list">{% for p in problems %}<li>{{ p }}</li>{% endfor %}</ul>{% endif %}
+</div>
