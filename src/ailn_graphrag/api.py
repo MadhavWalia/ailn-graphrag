@@ -361,8 +361,13 @@ class Store:
         return await self._query().answer(self.name, query, **params)
 
     async def answer_stream(self, query: str, **params: Any) -> AsyncIterator[StreamEvent]:
-        async for event in self._query().answer_stream(self.name, query, **params):
-            yield event
+        from contextlib import aclosing
+
+        # aclosing: closing this generator (a client that left) closes the query's stream at once,
+        # which cancels the query, instead of leaving it to the garbage collector.
+        async with aclosing(self._query().answer_stream(self.name, query, **params)) as events:
+            async for event in events:
+                yield event
 
     async def prompt(self, query: str, *, context_only: bool = False, **params: Any) -> str:
         return await self._query().prompt(self.name, query, context_only=context_only, **params)
