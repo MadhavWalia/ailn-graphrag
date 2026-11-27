@@ -21,7 +21,15 @@ DONE, FAILED, REFUSED = 0, 1, 2
 
 
 def make_graphrag(settings: Settings) -> Any:
-    """The ``GraphRAG`` a command uses; tests replace it to inject fake model clients."""
+    """What a command works through: the running server when an AILN server answers on the port
+    (one process owns the stores, LD-05; LDR-0045), else a ``GraphRAG`` opened here. Tests replace
+    it to inject fake model clients."""
+    from ailn_graphrag.client import RemoteGraphRAG, server_url
+
+    url = server_url(settings)
+    if url is not None:
+        print(f"(through the server at {url})", file=sys.stderr)
+        return RemoteGraphRAG(settings, url)
     from ailn_graphrag.api import GraphRAG
 
     return GraphRAG(settings)
@@ -195,8 +203,7 @@ def _stores_delete(args: argparse.Namespace, settings: Settings) -> int:
 def _stores_repair(args: argparse.Namespace, settings: Settings) -> int:
     async def work(rag: Any) -> int:
         store = await rag.store(args.store)
-        report = await store.repair(apply=args.apply)
-        summary = _repair_summary(report)
+        summary = await store.repair_summary(apply=args.apply)
         if args.json:
             print(json.dumps(summary, indent=2))
             return DONE
@@ -215,22 +222,9 @@ def _stores_repair(args: argparse.Namespace, settings: Settings) -> int:
 
 
 def _repair_summary(report: dict[str, Any]) -> dict[str, int]:
-    """Counts only from LightRAG's audit report (entity names stay out of the output)."""
+    from ailn_graphrag.api import repair_summary
 
-    def size(key: str) -> int:
-        value = report.get(key)
-        return len(value) if isinstance(value, dict | list | set | tuple) else int(value or 0)
-
-    return {
-        "entities_total": size("entities_total"),
-        "relations_total": size("relations_total"),
-        "documents_missing_entity_anchors": size("missing_entity_anchors"),
-        "documents_missing_relation_anchors": size("missing_relation_anchors"),
-        "orphan_entities": size("orphan_entities"),
-        "orphan_relations": size("orphan_relations"),
-        "anchorless_documents": size("anchorless_docs"),
-        "repaired_documents": size("repaired_docs"),
-    }
+    return repair_summary(report)
 
 
 def _stores_import(args: argparse.Namespace, settings: Settings) -> int:
@@ -288,7 +282,10 @@ def _documents_list(args: argparse.Namespace, settings: Settings) -> int:
         if args.json:
             print(
                 json.dumps(
-                    [{**dataclasses.asdict(d), "error": errors.get(d.doc_id)} for d in docs],
+                    [
+                        {**(dataclasses.asdict(d) if dataclasses.is_dataclass(d) else d), "error": errors.get(d.doc_id)}
+                        for d in docs
+                    ],
                     default=str,
                     indent=2,
                     ensure_ascii=False,
@@ -359,9 +356,7 @@ def _ingest(args: argparse.Namespace, settings: Settings) -> int:
             report = await store.retry_failed(started_by="cli")
         elif args.plan:
             if args.loader:
-                from ailn_graphrag.ingest import get_loader
-
-                plan = await store.plan(list(get_loader(args.loader)(options)), redact=args.redact)
+                plan = await store.plan_loader(args.loader, options, redact=args.redact)
             else:
                 plan = await store.plan_paths(
                     args.paths, recursive=not args.no_recursive, prune=args.prune, redact=args.redact
@@ -574,4 +569,5 @@ def _print_references(result: Any) -> None:
 
 
 def _print_json(value: Any) -> None:
-    print(json.dumps(dataclasses.asdict(value), default=str, indent=2, ensure_ascii=False))
+    data = dataclasses.asdict(value) if dataclasses.is_dataclass(value) else value
+    print(json.dumps(data, default=str, indent=2, ensure_ascii=False))

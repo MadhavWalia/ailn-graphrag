@@ -194,7 +194,7 @@ class _ServerNoMask:
         return text.replace("BLOCKME", "[masked]")
 
 
-def make_server(lightrag_db: str, home, **kwargs):
+def make_server(lightrag_db: str, home, env: dict | None = None, **kwargs):
     from pathlib import Path
 
     from fastapi.testclient import TestClient
@@ -206,7 +206,7 @@ def make_server(lightrag_db: str, home, **kwargs):
     from tests.lightrag_fakes import lightrag_responder
 
     settings = load_settings(
-        env={"AILN_DATABASE_URL": lightrag_db, "AILN_HOME": str(home), "AILN_REDACT": "never"},
+        env={"AILN_DATABASE_URL": lightrag_db, "AILN_HOME": str(home), "AILN_REDACT": "never", **(env or {})},
         toml_path=Path("/nonexistent"),
     )
     rag = GraphRAG(

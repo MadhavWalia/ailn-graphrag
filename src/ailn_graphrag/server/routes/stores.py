@@ -121,6 +121,14 @@ async def delete_store(
     await request.app.state.rag.delete_store(store)
 
 
+@router.post("/{store}/repair")
+async def repair(
+    request: Request, store: str, apply: bool = Query(False, description="rebuild (default: audit)")
+) -> dict[str, int]:
+    """LightRAG's recovery-anchor audit, and with ``apply`` its repair (LDR-0042); counts only."""
+    return await (await request.app.state.rag.store(store)).repair_summary(apply=apply)
+
+
 @router.get("/{store}/settings")
 async def store_settings(request: Request, store: str) -> dict[str, Any]:
     """The effective LightRAG settings for the store (what its pipeline and queries use)."""

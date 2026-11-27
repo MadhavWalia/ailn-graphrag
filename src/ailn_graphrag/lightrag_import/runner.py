@@ -200,6 +200,13 @@ class Importer:
             await asyncio.shield(self._finish(run_id, "failed", tracker))
             raise
         status = "succeeded" if not problems else "failed"
+        tracker.report = {  # with the run, so an import followed over HTTP can print its report
+            "written": written,
+            "vectors_reused": reused,
+            "vectors_embedded": embedded,
+            "problems": problems,
+            "seconds": round(time.monotonic() - started, 1),
+        }
         await self._finish(run_id, status, tracker)
         logger.info(
             "import: %s documents into store %s, %s vectors reused, %s embedded, %d problems",
@@ -524,6 +531,7 @@ class _Tracker:
         self.pool, self.run_id, self.started, self.callback = pool, run_id, started, callback
         self.current = ImportProgress(run_id, "starting", 0, 0, 0, len(PHASES), 0.0)
         self._saved = 0.0
+        self.report: dict[str, Any] | None = None
 
     async def phase(self, name: str, total: int) -> None:
         index = PHASES.index(name) + 1
@@ -546,7 +554,7 @@ class _Tracker:
             await self.pool.execute(
                 "UPDATE ailn.ingest_run SET progress = $2 WHERE run_id = $1",
                 self.run_id,
-                json.dumps(self.current.as_dict()),
+                json.dumps({**self.current.as_dict(), **({"report": self.report} if self.report else {})}),
             )
 
     def _elapsed(self) -> float:

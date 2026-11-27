@@ -53,6 +53,14 @@ class LoaderIn(BaseModel):
     prune: str | None = Field(None, description="a source-id prefix: delete what this run no longer holds")
 
 
+class PathsIn(BaseModel):
+    paths: list[str] = Field(min_length=1, description="files and folders on this machine")
+    recursive: bool = True
+    prune: bool = Field(False, description="delete what the one folder given no longer holds")
+    redact: Redact | None = None
+    chunking: Chunking | None = None
+
+
 class ImportIn(BaseModel):
     folder: str = Field(description="a LightRAG working directory on this machine")
     re_embed: bool = False
@@ -149,11 +157,33 @@ async def ingest_loader(request: Request, store: str, body: LoaderIn) -> dict[st
 @router.post("/stores/{store}/ingest/plan")
 async def plan_loader(request: Request, store: str, body: LoaderIn) -> Any:
     """What ``POST /ingest`` would do with this body; nothing is written."""
-    from ailn_graphrag.ingest import get_loader
-
     handle = await _store(request, store)
-    docs = await asyncio.to_thread(lambda: list(get_loader(body.loader)(body.options)))
-    plan = await handle.plan(docs, redact=body.redact, prune=body.prune)
+    return _plan(await handle.plan_loader(body.loader, body.options, redact=body.redact, prune=body.prune))
+
+
+@router.post("/stores/{store}/ingest/paths", status_code=status.HTTP_202_ACCEPTED)
+async def ingest_paths(request: Request, store: str, body: PathsIn) -> dict[str, Any]:
+    """Files and folders on this machine, as ``Store.ingest_paths`` (the CLI's ``ingest PATH…``)."""
+    handle = await _store(request, store)
+    run_id = await handle.ingest_paths(
+        body.paths,
+        recursive=body.recursive,
+        prune=body.prune,
+        started_by="api",
+        redact=body.redact,
+        chunking=body.chunking,
+        background=True,
+    )
+    return _accepted(run_id)
+
+
+@router.post("/stores/{store}/ingest/paths/plan")
+async def plan_paths(request: Request, store: str, body: PathsIn) -> Any:
+    handle = await _store(request, store)
+    return _plan(await handle.plan_paths(body.paths, recursive=body.recursive, prune=body.prune, redact=body.redact))
+
+
+def _plan(plan: Any) -> dict[str, Any]:
     return {"store": plan.store, "counts": plan.counts(), "to_index": plan.to_index, "documents": plan.documents}
 
 

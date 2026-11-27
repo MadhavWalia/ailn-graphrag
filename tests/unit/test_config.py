@@ -14,7 +14,7 @@ def test_defaults():
     assert s.home == Path("~/.ailn-graphrag").expanduser()
     assert s.default_store == "default"
     assert s.database_url == "postgresql://ailn:ailn@localhost:5433/ailn_graphrag"
-    assert s.port == 9621
+    assert s.port == 8621
     assert s.config_path is None
     assert s.telemetry is False and s.truststore is False
     assert s.otlp_endpoint is None

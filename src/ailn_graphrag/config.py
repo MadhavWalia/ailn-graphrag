@@ -5,7 +5,7 @@ Nothing here reads ``.env`` (only the CLI does, before calling ``load_settings``
 module reads ``os.environ`` for AILN settings.
 
 Precedence: process environment, then ``ailn.toml`` in the working directory, then defaults. The
-TOML file is a flat table of the same variable names (``AILN_PORT = 9621``); an unknown key there is
+TOML file is a flat table of the same variable names (``AILN_PORT = 8621``); an unknown key there is
 an error, so a typo can't silently fall back to a default. The gateway client's ``AILN_LLM_*`` and
 ``AILN_EMBEDDING_*`` variables resolve the same way, into ``Settings.llm`` and
 ``Settings.embedding`` (P2). LightRAG's own variables
@@ -90,7 +90,7 @@ DEFAULTS: dict[str, Any] = {
     "default_store": "default",
     # Matches docker-compose.yml (LDR-0011): port 5433 so it can run beside the CFR Postgres.
     "database_url": "postgresql://ailn:ailn@localhost:5433/ailn_graphrag",
-    "port": "9621",
+    "port": "8621",  # not 9621, LightRAG's own server; not cfr's 8765 (LDR-0045)
     "config_path": None,
     "telemetry": "false",
     "otlp_endpoint": None,

@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from ailn_graphrag.server import errors
 from ailn_graphrag.server.security import CSRF_COOKIE, JSON_LIMIT, LocalOnly, check_bind
 
-PORT = 9621
+PORT = 8621
 BASE = f"http://127.0.0.1:{PORT}"
 
 
@@ -72,7 +72,7 @@ def test_reads_need_nothing_and_writes_need_proof_of_origin(client):
 
 
 def test_other_hosts_and_origins_are_refused(client):
-    rebound = client.get("/r", headers={"Host": "evil.example:9621"})
+    rebound = client.get("/r", headers={"Host": "evil.example:8621"})
     assert rebound.status_code == 421 and rebound.json()["error"]["code"] == "host_not_allowed"
     assert client.get("/r", headers={"Host": f"localhost:{PORT}"}).status_code == 200
     cross = client.post(

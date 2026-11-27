@@ -326,6 +326,17 @@ class Store:
     async def wait(self, run_id: str) -> RunReport:
         return await self.rag._ingestor().wait(run_id)
 
+    async def plan_loader(
+        self, loader: str, options: Mapping[str, Any], *, redact: RedactPolicy | None = None, prune: str | None = None
+    ) -> IngestPlan:
+        """What ``ingest_loader`` would do; nothing written."""
+        docs = list(get_loader(loader)(options))
+        return await self.plan(docs, redact=redact, prune=prune)
+
+    async def repair_summary(self, *, apply: bool = False) -> dict[str, int]:
+        """``repair``, as counts only (entity names stay out)."""
+        return repair_summary(await self.repair(apply=apply))
+
     async def repair(self, *, apply: bool = False) -> dict[str, Any]:
         """Audit (and with ``apply`` rebuild) the documents' recovery anchors, LightRAG's own repair
         (``kg_integrity_repair.audit_kg_integrity``): what a delete or a retry needs when LightRAG
@@ -465,6 +476,25 @@ class StoreGraph:
         self, sources: list[str], into: str, target_data: dict[str, Any] | None = None
     ) -> dict[str, Any]:
         return await self._svc().merge_entities(self._store.name, sources, into, target_data)
+
+
+def repair_summary(report: dict[str, Any]) -> dict[str, int]:
+    """Counts only from LightRAG's anchor audit report (its entity names stay out)."""
+
+    def size(key: str) -> int:
+        value = report.get(key)
+        return len(value) if isinstance(value, dict | list | set | tuple) else int(value or 0)
+
+    return {
+        "entities_total": size("entities_total"),
+        "relations_total": size("relations_total"),
+        "documents_missing_entity_anchors": size("missing_entity_anchors"),
+        "documents_missing_relation_anchors": size("missing_relation_anchors"),
+        "orphan_entities": size("orphan_entities"),
+        "orphan_relations": size("orphan_relations"),
+        "anchorless_documents": size("anchorless_docs"),
+        "repaired_documents": size("repaired_docs"),
+    }
 
 
 def _from_paths(paths: Sequence[str | Path], recursive: bool) -> tuple[list[SourceDocument], str | None]:

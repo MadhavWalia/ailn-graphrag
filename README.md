@@ -102,7 +102,7 @@ by the CLI only and never overrides variables already set.
 | `AILN_HOME` | `~/.ailn-graphrag` | Staged inputs and per-store prompt profiles |
 | `AILN_DEFAULT_STORE` | `default` | Store used when none is named |
 | `AILN_DATABASE_URL` | `postgresql://ailn:ailn@localhost:5433/ailn_graphrag` | Postgres for AILN and LightRAG |
-| `AILN_PORT` | `9621` | Console and API port; the host is always `127.0.0.1` |
+| `AILN_PORT` | `8621` | Console and API port; the host is always `127.0.0.1` |
 | `CONFIG_PATH` | — | ee-config file (safechain, ee-logging) |
 | `AILN_TELEMETRY` | `false` | Export telemetry through ee-logging |
 | `AILN_OTLP_ENDPOINT` | — | Dev-only OTLP collector when ee-logging is absent |
@@ -144,6 +144,18 @@ document failed; `--json` gives the whole report. Ingesting the same folder agai
 changed and replaces what has. `--redact never|always|on-block` overrides `AILN_REDACT`. Without
 `--store`, commands use `AILN_DEFAULT_STORE`. Until the server exists the CLI opens the stores
 itself, so run one ingest per store at a time.
+
+## Run the server
+
+```bash
+.venv/bin/ailn-graphrag serve           # http://127.0.0.1:8621, API docs at /api/docs
+```
+
+It listens on 127.0.0.1 only, with no login (anything that changes data needs the
+`X-AILN-Client` header from scripts, or the console's token). While it runs, the CLI's store
+commands go through it, so only one process works on the stores; they print `(through the server
+at …)`. Port 8621 is clear of LightRAG's own server (9621) and cfr_complaints' console (8765); set
+`AILN_PORT` or `serve --port` to change it.
 
 ## Bring in an existing LightRAG store
 
