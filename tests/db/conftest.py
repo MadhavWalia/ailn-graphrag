@@ -147,3 +147,40 @@ async def registry(lightrag_db, tmp_path):
     yield reg
     await reg.close()
     await pool.close()
+
+
+@pytest.fixture
+def cli(lightrag_db, tmp_path, monkeypatch, capsys):
+    """Runs ``ailn-graphrag`` with fakes in place of the gateway; returns (code, out, err)."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("AILN_DATABASE_URL", lightrag_db)
+    monkeypatch.setenv("AILN_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("AILN_REDACT", "never")
+
+    from ailn_graphrag import api
+    from ailn_graphrag.llm import FakeEmbeddingClient, FakeModelClient
+    from tests.lightrag_fakes import lightrag_responder
+
+    class _NoMask:
+        def mask(self, text):
+            return text.replace("BLOCKME", "[masked]")
+
+    def make(settings):
+        return api.GraphRAG(
+            settings,
+            chat=FakeModelClient(responder=lightrag_responder()),
+            embedder=FakeEmbeddingClient(dimensions=settings.embedding.dimensions),
+            masker_factory=_NoMask,
+        )
+
+    monkeypatch.setattr("ailn_graphrag.commands.make_graphrag", make)
+
+    from ailn_graphrag.cli import main
+
+    def run(*argv):
+        with pytest.raises(SystemExit) as exit_:
+            main(list(argv))
+        out = capsys.readouterr()
+        return exit_.value.code, out.out, out.err
+
+    return run

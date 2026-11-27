@@ -39,6 +39,15 @@ def add_commands(commands: Any) -> None:
     delete.add_argument("name")
     delete.add_argument("--yes", action="store_true", help="really delete (without it, only say what would go)")
     delete.set_defaults(handler=_stores_delete)
+    imp = sub.add_parser("import", help="Copy a LightRAG file store (a folder of JSON files) into a store")
+    imp.add_argument("folder", help="LightRAG's working directory (kv_store_*.json, vdb_*.json, the .graphml)")
+    imp.add_argument("--store", required=True, help="the store to import into (new or empty)")
+    imp.add_argument("--create", action="store_true", help="create the store if it doesn't exist")
+    imp.add_argument("--label", default="", help="label for a store --create makes")
+    imp.add_argument("--plan", action="store_true", help="say what the import would do; change nothing")
+    imp.add_argument("--re-embed", action="store_true", help="compute new vectors instead of reusing the folder's")
+    imp.add_argument("--json", action="store_true", help="the plan or report as JSON")
+    imp.set_defaults(handler=_stores_import)
 
     ingest = commands.add_parser("ingest", help="Ingest files, folders or a loader's documents into a store")
     ingest.add_argument("paths", nargs="*", help="files and folders (LightRAG's parsers read them)")
@@ -112,6 +121,44 @@ def _stores_delete(args: argparse.Namespace, settings: Settings) -> int:
         return DONE
 
     return _run(settings, work)
+
+
+def _stores_import(args: argparse.Namespace, settings: Settings) -> int:
+    from ailn_graphrag.lightrag_import import ImportRefusedError, NotALightRagStoreError
+
+    async def work(rag: Any) -> int:
+        if args.plan:
+            if args.create:
+                await rag.store(args.store, create=True, label=args.label)
+            plan = await rag.plan_import(args.folder, args.store, re_embed=args.re_embed)
+            if args.json:
+                _print_json(plan)
+            else:
+                _print_import_plan(plan)
+            return DONE
+        show = _ProgressLine(sys.stderr)
+        try:
+            report = await rag.import_lightrag(
+                args.folder,
+                args.store,
+                create=args.create,
+                label=args.label,
+                re_embed=args.re_embed,
+                progress=show,
+                started_by="cli",
+            )
+        finally:
+            show.close()
+        if args.json:
+            _print_json(report)
+        else:
+            _print_import_report(report)
+        return DONE if report.status == "succeeded" else FAILED
+
+    try:
+        return _run(settings, work)
+    except (ImportRefusedError, NotALightRagStoreError) as exc:
+        return _refuse(str(exc))
 
 
 def _ingest(args: argparse.Namespace, settings: Settings) -> int:
@@ -259,6 +306,68 @@ def _print_plan(plan: Any, as_json: bool) -> int:
     counts = ", ".join(f"{n} {k}" for k, n in sorted(plan.counts().items()))
     print(f"plan for {plan.store!r}: {counts or 'nothing'}; {plan.to_index} to index (nothing changed)")
     return DONE
+
+
+def _print_import_plan(plan: Any) -> None:
+    print(f"import {plan.folder} into store {plan.store!r}:")
+    for name, n in plan.counts.items():
+        print(f"  {name:<24} {n:>8,}")
+    vectors = (
+        f"reused ({plan.vector_dimensions} dimensions, no embedding calls)"
+        if plan.vectors == "reuse"
+        else f"computed again: about {plan.embedding_calls:,} embedding calls"
+    )
+    print(f"{plan.documents:,} documents, renamed to AILN names; vectors {vectors}; no LLM calls")
+    if plan.resumes:
+        print(f"continues the unfinished import {plan.resumes}")
+    for warning in plan.warnings:
+        print(f"warning: {warning}", file=sys.stderr)
+    print("(nothing changed)")
+
+
+def _print_import_report(report: Any) -> None:
+    print(f"run {report.run_id}: {report.status} in {report.seconds:,.0f}s")
+    for name, n in sorted(report.written.items()):
+        print(f"  {name:<24} {n:>8,}")
+    print(f"vectors: {report.vectors_reused:,} reused, {report.vectors_embedded:,} embedded")
+    for problem in report.problems:
+        print(f"problem: {problem}", file=sys.stderr)
+
+
+class _ProgressLine:
+    """An import's progress on stderr: one line rewritten in place on a terminal; otherwise a line
+    when a phase starts and ends and at each tenth of it."""
+
+    def __init__(self, stream: Any) -> None:
+        self.stream = stream
+        self.tty = bool(getattr(stream, "isatty", lambda: False)())
+        self._last: tuple[str, int] | None = None
+        self._phase_started = 0.0
+
+    def __call__(self, p: Any) -> None:
+        import time
+
+        if self._last is None or self._last[0] != p.phase:
+            self._phase_started = time.monotonic()
+        tenth = int(p.fraction * 10)
+        rate = p.done / max(time.monotonic() - self._phase_started, 1e-6)
+        eta = (p.total - p.done) / rate if rate and p.done < p.total else 0.0
+        line = (
+            f"[{p.phase_index}/{p.phases}] {p.phase:<12} {p.done:>9,}/{p.total:<9,} {p.fraction:>4.0%}"
+            + (f"  {rate:,.0f}/s  eta {eta:,.0f}s" if p.done and p.done < p.total else "")
+            + f"  ({p.elapsed_sec:,.0f}s)"
+        )
+        if self.tty:
+            self.stream.write("\r" + line.ljust(90))
+            self.stream.flush()
+        elif self._last != (p.phase, tenth):
+            self.stream.write(line + "\n")
+        self._last = (p.phase, tenth)
+
+    def close(self) -> None:
+        if self.tty and self._last is not None:
+            self.stream.write("\n")
+            self.stream.flush()
 
 
 def _print_retrieval(result: Any) -> None:

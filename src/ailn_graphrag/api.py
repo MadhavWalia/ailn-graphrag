@@ -125,6 +125,34 @@ class GraphRAG:
     async def delete_store(self, name: str) -> None:
         await self._registry().delete(name)
 
+    async def plan_import(self, folder: str | Path, store: str, *, re_embed: bool = False) -> Any:
+        """What importing a LightRAG file store into ``store`` would do (LDR-0040); writes nothing."""
+        from .lightrag_import import Importer
+
+        return await Importer(self._registry()).plan(folder, store, re_embed=re_embed)
+
+    async def import_lightrag(
+        self,
+        folder: str | Path,
+        store: str,
+        *,
+        create: bool = False,
+        label: str = "",
+        re_embed: bool = False,
+        progress: Any = None,
+        started_by: str = "python",
+    ) -> Any:
+        """Copy a LightRAG file store (JSON, nano-vectordb, GraphML) into ``store``: a new or empty
+        store, or an earlier unfinished import of the same folder, which this continues. Documents
+        get AILN's unique names; no LLM call; vectors reused when their size matches (LDR-0040).
+        ``progress(ImportProgress)`` is called as it goes."""
+        from .lightrag_import import Importer
+
+        await self.store(store, create=create, label=label)
+        return await Importer(self._registry()).run(
+            folder, store, re_embed=re_embed, progress=progress, started_by=started_by
+        )
+
     async def recover_interrupted(self) -> int:
         """Mark runs a stopped process left ``running`` as failed. Only for the process that owns the
         stores (the server, or a CLI when no server runs: LD-05)."""

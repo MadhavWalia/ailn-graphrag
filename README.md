@@ -145,6 +145,24 @@ changed and replaces what has. `--redact never|always|on-block` overrides `AILN_
 `--store`, commands use `AILN_DEFAULT_STORE`. Until the server exists the CLI opens the stores
 itself, so run one ingest per store at a time.
 
+## Bring in an existing LightRAG store
+
+A store LightRAG built in a folder of JSON files (its default storages: `kv_store_*.json`,
+`vdb_*.json`, `graph_chunk_entity_relation.graphml`), such as the CHC example's, copies into a new
+Postgres store with no LLM calls:
+
+```bash
+.venv/bin/ailn-graphrag stores import ./src/data/stores/lightrag --store chc --create --plan   # what it would do
+.venv/bin/ailn-graphrag stores import ./src/data/stores/lightrag --store chc --create
+```
+
+Every document gets AILN's name for it (the catalog keeps the old file name as its source, and the
+title and URL from its `# Title` and `Source:` lines). When the folder's vectors have the size AILN
+embeds with, they are reused and the gateway isn't called at all; otherwise (or with `--re-embed`)
+they are computed again, embedding calls only. Progress shows phase by phase; an import that stops
+continues where it left off when run again. From Python: `await rag.import_lightrag(folder, "chc",
+create=True, progress=print)`.
+
 ## Use it from Python
 
 ```python

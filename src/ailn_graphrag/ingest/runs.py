@@ -69,6 +69,8 @@ class RunReport:
     finished_at: datetime | None
     documents: list[RunDocument] = field(default_factory=list)
     blocks: int = 0
+    kind: str = "ingest"  # or "import" (LDR-0040)
+    progress: dict[str, Any] = field(default_factory=dict)  # an import's phase, done, total
 
     def counts(self) -> dict[str, int]:
         out: dict[str, int] = {}
@@ -301,6 +303,8 @@ class Ingestor:
                 for d in docs
             ],
             blocks=blocks,
+            kind=row["kind"],
+            progress=_json(row["progress"]),
         )
 
     async def list_runs(self, store: str, limit: int = 50) -> list[RunReport]:

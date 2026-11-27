@@ -244,3 +244,32 @@ def test_ingest_exit_codes(docs, status, code, capsys):
     assert commands._print_report(_report(*docs, status=status), as_json=False) == code
     out = capsys.readouterr().out
     assert f"run ingest_x: {status}" in out
+
+
+def test_the_import_progress_line():
+    import io
+
+    from ailn_graphrag.commands import _ProgressLine
+    from ailn_graphrag.lightrag_import import ImportProgress
+
+    def events(phase, total):
+        return [ImportProgress("r", phase, done, total, 1, 10, 1.0) for done in range(0, total + 1, 5)]
+
+    plain = io.StringIO()
+    show = _ProgressLine(plain)
+    for p in events("documents", 100):
+        show(p)
+    show.close()
+    lines = plain.getvalue().splitlines()
+    assert len(lines) == 11 and lines[0].startswith("[1/10] documents") and "100%" in lines[-1]  # one per tenth
+
+    class Tty(io.StringIO):
+        def isatty(self):
+            return True
+
+    tty = Tty()
+    show = _ProgressLine(tty)
+    for p in events("graph nodes", 20):
+        show(p)
+    show.close()
+    assert tty.getvalue().count("\r") == 5 and tty.getvalue().endswith("\n")

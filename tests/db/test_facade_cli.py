@@ -15,7 +15,6 @@ from pathlib import Path
 import pytest
 
 from ailn_graphrag import api, sync
-from ailn_graphrag.cli import main
 from ailn_graphrag.config import load_settings
 from ailn_graphrag.engine import StoreNotFoundError
 from ailn_graphrag.llm import FakeEmbeddingClient, FakeModelClient
@@ -184,28 +183,6 @@ def test_the_sync_wrapper_inside_a_running_loop_like_a_notebook(lightrag_db, tmp
 
 
 # --- CLI --------------------------------------------------------------------------------------------
-
-
-@pytest.fixture
-def cli(lightrag_db, tmp_path, monkeypatch, capsys):
-    """Runs ``ailn-graphrag`` with fakes in place of the gateway; returns (code, out, err)."""
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("AILN_DATABASE_URL", lightrag_db)
-    monkeypatch.setenv("AILN_HOME", str(tmp_path / "home"))
-    monkeypatch.setenv("AILN_REDACT", "never")
-
-    def make(settings):
-        return api.GraphRAG(settings, **_fakes(settings))
-
-    monkeypatch.setattr("ailn_graphrag.commands.make_graphrag", make)
-
-    def run(*argv):
-        with pytest.raises(SystemExit) as exit_:
-            main(list(argv))
-        out = capsys.readouterr()
-        return exit_.value.code, out.out, out.err
-
-    return run
 
 
 def test_cli_stores(cli):

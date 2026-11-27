@@ -30,6 +30,13 @@ SPAN_ATTRIBUTES: frozenset[str] = frozenset(
         "http_status",
         "input_tokens",
         "output_tokens",
+        # streamed model calls (LDR-0038)
+        "streamed",
+        "pieces",
+        # store imports (LDR-0040): phase names and counts only
+        "phase",
+        "items",
+        "documents",
     }
 )
 

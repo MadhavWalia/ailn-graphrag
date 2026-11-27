@@ -11,7 +11,15 @@ from typing import Any
 
 from ailn_graphrag.llm import EmbeddingClient, EmbeddingSettings, GatewaySettings, ModelClient
 
-from .embedding import QUERY_VECTORS, EmbeddingStats, make_embedding_func, query_vectors, unmatched_vector
+from .embedding import (
+    KNOWN_VECTORS,
+    QUERY_VECTORS,
+    EmbeddingStats,
+    known_vectors,
+    make_embedding_func,
+    query_vectors,
+    unmatched_vector,
+)
 from .hook import AliasSource, alias_key, compile_aliases, make_extraction_hook
 from .llm import GatewayLlm
 from .logs import NoTextInLightRagLogs, quiet_lightrag_logs
@@ -51,6 +59,7 @@ def lightrag_model_kwargs(
 
 
 __all__ = [
+    "KNOWN_VECTORS",
     "QUERY_VECTORS",
     "ROLES",
     "AliasSource",
@@ -63,6 +72,7 @@ __all__ = [
     "compile_aliases",
     "current_run",
     "doc_id_of_chunk",
+    "known_vectors",
     "lightrag_model_kwargs",
     "make_embedding_func",
     "make_extraction_hook",
