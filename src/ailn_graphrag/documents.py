@@ -17,8 +17,17 @@ from typing import Any
 from ailn_graphrag.engine import OpenStore, StoreRegistry
 
 WITH_BLOCKS = "processed_with_blocks"  # AILN's filter value next to LightRAG's statuses
-SORT_FIELDS = ("updated_at", "created_at", "id")
-PIPELINE_FIELDS = ("busy", "job_name", "job_start", "docs", "batchs", "cur_batch", "latest_message")
+SORT_FIELDS = ("updated_at", "created_at", "id", "file_path")  # as the WebUI sorts (OQ-04)
+PIPELINE_FIELDS = (
+    "busy",
+    "job_name",
+    "job_start",
+    "docs",
+    "batchs",
+    "cur_batch",
+    "latest_message",
+    "cancellation_requested",
+)
 
 
 @dataclass
@@ -31,6 +40,8 @@ class DocumentInfo:
     created_at: str | None
     updated_at: str | None
     track_id: str | None
+    summary: str | None = None  # LightRAG's content summary (the text's start); shown, never logged
+    metadata: dict[str, Any] = field(default_factory=dict)  # LightRAG's: duplicate tracking, parse info
     duplicate_of: str | None = None
     # From the catalog (None when the document was not ingested through AILN).
     source_id: str | None = None
@@ -134,7 +145,7 @@ class Documents:
         await self._attach_catalog(store, infos)
         plain = wanted - {WITH_BLOCKS}
         infos = [i for i in infos if (not wanted) or (i.status in plain) or (WITH_BLOCKS in wanted and i.with_blocks)]
-        key = "doc_id" if sort == "id" else sort
+        key = {"id": "doc_id", "file_path": "name"}.get(sort, sort)
         infos.sort(key=lambda i: getattr(i, key) or "", reverse=descending)
         start = (page - 1) * page_size
         return DocumentPage(infos[start : start + page_size], len(infos), page, page_size)
@@ -280,6 +291,8 @@ def _info(doc_id: str, row: Any) -> DocumentInfo:
         created_at=_str(_get(row, "created_at")),
         updated_at=_str(_get(row, "updated_at")),
         track_id=_get(row, "track_id"),
+        summary=_get(row, "content_summary"),
+        metadata=dict(meta),
         duplicate_of=meta.get("original_doc_id") if meta.get("is_duplicate") else None,
     )
 

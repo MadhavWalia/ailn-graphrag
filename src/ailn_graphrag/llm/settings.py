@@ -69,7 +69,10 @@ def from_variables[T](cls: type[T], variables: Mapping[str, str], values: Mappin
             problems.append(f"{variable}: {exc}")
     if problems:
         raise VariableError(problems)
-    return cls(**kwargs)
+    try:
+        return cls(**kwargs)
+    except ValueError as exc:  # a __post_init__ check across values
+        raise VariableError([str(exc)]) from None
 
 
 @dataclass(frozen=True)
@@ -100,11 +103,18 @@ class GatewaySettings:
     # Ask Azure to enforce output_schema exactly (json_schema "strict"). Needs every property
     # listed in `required` and `additionalProperties: false` at each level, or the call is rejected.
     strict_schema: bool = False
+    # Streamed answers (OQ-06): "auto" streams and falls back to whole answers once if the gateway
+    # refuses streaming before the first piece; "on" never falls back; "off" always answers whole.
+    stream: str = "auto"
 
     # A 429 pauses every call in the process: base doubling per strike, capped, never
     # shorter than the gateway's Retry-After.
     rate_limit_cooldown_sec: float = 5.0
     rate_limit_cooldown_max_sec: float = 60.0
+
+    def __post_init__(self) -> None:
+        if self.stream not in ("auto", "on", "off"):
+            raise ValueError(f"AILN_LLM_STREAM is auto, on or off; got {self.stream!r}")
 
     def model_params(self) -> dict[str, Any]:
         """Constructor args for the safechain model (merged into its config ``model_kwargs``)."""

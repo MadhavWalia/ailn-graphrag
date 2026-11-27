@@ -110,6 +110,18 @@ async def test_gateway_llm_without_a_system_prompt_uses_default_instructions():
 async def test_a_stream_request_gets_an_iterator():
     llm = GatewayLlm(FakeModelClient(responder=lambda r: {"text": "whole answer"}))
     stream = await llm("p", stream=True)
+    assert [part async for part in stream] == ["whole ", "answer"]  # the client's pieces (LDR-0038)
+
+
+async def test_a_client_without_stream_gives_one_piece():
+    class WholeOnly:
+        def __init__(self):
+            self.inner = FakeModelClient(responder=lambda r: {"text": "whole answer"})
+
+        async def complete(self, request):
+            return await self.inner.complete(request)
+
+    stream = await GatewayLlm(WholeOnly())("p", stream=True)
     assert [part async for part in stream] == ["whole answer"]
 
 

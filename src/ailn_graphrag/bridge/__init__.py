@@ -11,7 +11,7 @@ from typing import Any
 
 from ailn_graphrag.llm import EmbeddingClient, EmbeddingSettings, GatewaySettings, ModelClient
 
-from .embedding import EmbeddingStats, make_embedding_func, unmatched_vector
+from .embedding import QUERY_VECTORS, EmbeddingStats, make_embedding_func, query_vectors, unmatched_vector
 from .hook import AliasSource, alias_key, compile_aliases, make_extraction_hook
 from .llm import GatewayLlm
 from .logs import NoTextInLightRagLogs, quiet_lightrag_logs
@@ -27,6 +27,7 @@ def lightrag_model_kwargs(
     embedding: EmbeddingSettings,
     *,
     aliases: AliasSource = dict,
+    embedding_stats: EmbeddingStats | None = None,
 ) -> dict[str, Any]:
     """Model, embedding, hook and pacing arguments for ``LightRAG(...)``.
 
@@ -39,7 +40,7 @@ def lightrag_model_kwargs(
     return {
         "llm_model_func": GatewayLlm(chat, "lightrag"),
         "role_llm_configs": {role: RoleLLMConfig(func=GatewayLlm(chat, f"lightrag.{role}")) for role in ROLES},
-        "embedding_func": make_embedding_func(embedder),
+        "embedding_func": make_embedding_func(embedder, embedding_stats),
         "kg_extraction_validator": make_extraction_hook(aliases),
         "llm_model_max_async": llm.max_concurrency,
         "embedding_func_max_async": embedding.max_concurrency,
@@ -50,6 +51,7 @@ def lightrag_model_kwargs(
 
 
 __all__ = [
+    "QUERY_VECTORS",
     "ROLES",
     "AliasSource",
     "Block",
@@ -64,6 +66,7 @@ __all__ = [
     "lightrag_model_kwargs",
     "make_embedding_func",
     "make_extraction_hook",
+    "query_vectors",
     "quiet_lightrag_logs",
     "run_scope",
     "sha256_hex",

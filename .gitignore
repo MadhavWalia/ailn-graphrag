@@ -36,3 +36,6 @@ CLAUDE.md
 PRODUCT.md
 DESIGN.md
 .impeccable/
+
+# Browser automation output (screenshots, snapshots); never committed
+.playwright-mcp/

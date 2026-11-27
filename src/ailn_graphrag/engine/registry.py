@@ -25,7 +25,7 @@ from typing import Any
 import asyncpg
 
 from ailn_graphrag import __version__
-from ailn_graphrag.bridge import lightrag_model_kwargs, quiet_lightrag_logs
+from ailn_graphrag.bridge import EmbeddingStats, lightrag_model_kwargs, quiet_lightrag_logs
 from ailn_graphrag.config import STORE_NAME, Settings, lightrag_environment
 from ailn_graphrag.llm import EmbeddingClient, ModelClient
 
@@ -94,6 +94,7 @@ class OpenStore:
     input_dir: Path
     # Held by ingest and destructive operations: one pipeline per store in this process (LD-02, LD-05).
     write_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    embedding_stats: EmbeddingStats = field(default_factory=EmbeddingStats)
 
 
 def lightrag_version() -> str:
@@ -159,14 +160,22 @@ class StoreRegistry:
             input_dir = home / "inputs" / name  # LightRAG looks in INPUT_DIR/<workspace> (LD-19)
             working_dir.mkdir(parents=True, exist_ok=True)
             input_dir.mkdir(parents=True, exist_ok=True)
+            stats = EmbeddingStats()
             rag = LightRAG(
                 working_dir=str(working_dir),
                 workspace=name,
                 **STORAGES,
-                **lightrag_model_kwargs(self.chat, self.embedder, self.settings.llm, self.settings.embedding),
+                # Queries are never cached: LightRAG keys a cached answer on the question and the
+                # parameters, not on what was retrieved, so it would outlive an ingest or an edit
+                # (LDR-0037). Extraction caching stays on: deletes rebuild from it (LD-23).
+                enable_llm_cache=False,
+                enable_llm_cache_for_entity_extract=True,
+                **lightrag_model_kwargs(
+                    self.chat, self.embedder, self.settings.llm, self.settings.embedding, embedding_stats=stats
+                ),
             )
             await rag.initialize_storages()
-            self._open[name] = OpenStore(record, rag, input_dir)
+            self._open[name] = OpenStore(record, rag, input_dir, embedding_stats=stats)
             return self._open[name]
 
     async def delete(self, name: str) -> None:

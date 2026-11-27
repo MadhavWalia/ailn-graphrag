@@ -130,7 +130,37 @@ async def run_checks(
     # 5: trace headers on the wire
     if check_headers:
         checks.append(await _check_trace_headers(client))
+
+    # 6: streaming (OQ-06, LDR-0038): does the gateway send pieces, and how soon?
+    checks.append(await _check_streaming(settings, model_factory))
     return checks
+
+
+async def _check_streaming(settings: GatewaySettings, model_factory: ModelFactory) -> Check:
+    """Stream one plain-text answer with streaming forced on, timing the first piece. INFO only:
+    the result says which AILN_LLM_STREAM to use."""
+    client = GatewayModelClient(dataclasses.replace(settings, stream="on"), model_factory=model_factory)
+    started, first, pieces = time.monotonic(), None, 0
+    try:
+        async for _ in client.stream(_request("stream", None)):
+            pieces += 1
+            first = first if first is not None else time.monotonic() - started
+    except ModelError as exc:
+        return Check("streaming", "INFO", f"not supported ({type(exc).__name__}); set AILN_LLM_STREAM=off", False)
+    total = time.monotonic() - started
+    if pieces > 1:
+        return Check(
+            "streaming",
+            "INFO",
+            f"{pieces} pieces, first after {first:.1f}s of {total:.1f}s; AILN_LLM_STREAM=auto streams answers",
+            False,
+        )
+    return Check(
+        "streaming",
+        "INFO",
+        f"one piece after {total:.1f}s: the gateway buffers streamed answers; AILN_LLM_STREAM=off saves nothing, auto is fine",
+        False,
+    )
 
 
 async def _check_trace_headers(client: GatewayModelClient) -> Check:

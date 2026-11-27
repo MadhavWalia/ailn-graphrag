@@ -6,7 +6,7 @@ import hashlib
 import json
 import math
 import re
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import AsyncIterator, Callable, Collection, Mapping, Sequence
 from pathlib import Path
 
 from pydantic import JsonValue
@@ -67,6 +67,12 @@ class FakeModelClient:
             output_tokens=int(len(json.dumps(output, sort_keys=True)) * self.tokens_per_char),
         )
         return ModelResponse(output=output, usage=usage, model_id=FAKE_MODEL_ID)
+
+    async def stream(self, request: ModelRequest) -> AsyncIterator[str]:
+        """The text answer in word pieces, as a streaming gateway would send it."""
+        response = await self.complete(request)
+        for piece in re.findall(r"\S+\s*", str(response.output["text"])):
+            yield piece
 
 
 class FakeEmbeddingClient:

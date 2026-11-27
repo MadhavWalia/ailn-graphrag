@@ -2,7 +2,8 @@
 
 LightRAG calls ``llm_model_func(prompt, system_prompt=…, history_messages=…, **kwargs)`` with, at
 times, ``response_format={"type": "json_object"}`` (keyword extraction), ``stream=True`` (streamed
-answers), ``enable_cot`` and ``max_tokens``. A gateway block gives an empty answer, so one blocked
+answers), ``enable_cot`` and ``max_tokens``. A streamed answer comes in the gateway's pieces when the client
+streams (``AILN_LLM_STREAM``, LDR-0038), else as one piece. A gateway block gives an empty answer, so one blocked
 chunk costs that chunk's graph rows, not the ingest; during an ingest the prompt is handed to the
 current run so the extraction hook can name the chunk (LDR-0031).
 """
@@ -13,7 +14,7 @@ import time
 from collections.abc import AsyncIterator, Sequence
 from typing import Any
 
-from ailn_graphrag.llm import ChatTurn, ModelBlockedError, ModelClient, ModelRequest
+from ailn_graphrag.llm import ChatTurn, ModelBlockedError, ModelClient, ModelRequest, ModelStreamInterruptedError
 from ailn_graphrag.telemetry import get_logger, record_stage
 
 from .run import current_run
@@ -43,24 +44,60 @@ class GatewayLlm:
         stream: bool = False,
         **_ignored: Any,  # response_format json_object, enable_cot, max_tokens: see the module doc
     ) -> str | AsyncIterator[str]:
-        text = await self._complete(prompt, system_prompt, history_messages)
-        if stream:  # the gateway client answers whole; hand LightRAG an iterator of one piece
-            return _single(text)
-        return text
+        if stream:
+            if getattr(self.client, "stream", None) is None:  # a client that only answers whole
+                return _single(await self._complete(prompt, system_prompt, history_messages))
+            return self._stream(prompt, system_prompt, history_messages)
+        return await self._complete(prompt, system_prompt, history_messages)
 
-    async def _complete(self, prompt: str, system_prompt: str | None, history: Sequence[dict] | None) -> str:
+    def _request(self, prompt: str, system_prompt: str | None, history: Sequence[dict] | None) -> ModelRequest:
         turns = [
             ChatTurn(role=m["role"], content=m["content"])
             for m in history or ()
             if m.get("role") in ("user", "assistant") and isinstance(m.get("content"), str)
         ]
-        request = ModelRequest(
+        return ModelRequest(
             program_id=self.program_id,
             program_version=PROGRAM_VERSION,
             instructions=system_prompt or DEFAULT_INSTRUCTIONS,
             inputs={},
             messages=(*turns, ChatTurn(role="user", content=prompt)),
         )
+
+    def _blocked(self, request: ModelRequest) -> None:
+        self.blocked += 1
+        run = current_run()
+        if run is not None:
+            # The extraction prompt carries the chunk; the hook matches it (LDR-0031).
+            run.chat_blocked("\n".join(t.content for t in request.messages))
+        logger.warning("lightrag: %s: the gateway blocked a call (%d so far)", self.program_id, self.blocked)
+
+    async def _stream(
+        self, prompt: str, system_prompt: str | None, history: Sequence[dict] | None
+    ) -> AsyncIterator[str]:
+        """Pieces as the gateway sends them (OQ-06, LDR-0038). Blocked before the first piece: no
+        pieces, counted like a whole call. Cut after some: counted if a filter cut it, and raised
+        so the caller can say the answer is incomplete."""
+        request = self._request(prompt, system_prompt, history)
+        self.calls += 1
+        started, outcome = time.monotonic(), "failed"
+        try:
+            async for piece in self.client.stream(request):  # type: ignore[attr-defined]
+                yield piece
+            outcome = "ok"
+        except ModelBlockedError:
+            outcome = "blocked"
+            self._blocked(request)
+        except ModelStreamInterruptedError as exc:
+            outcome = "interrupted"
+            if exc.blocked:
+                self._blocked(request)
+            raise
+        finally:
+            record_stage("model_call", time.monotonic() - started, outcome)
+
+    async def _complete(self, prompt: str, system_prompt: str | None, history: Sequence[dict] | None) -> str:
+        request = self._request(prompt, system_prompt, history)
         self.calls += 1
         started, outcome = time.monotonic(), "failed"
         try:
@@ -68,14 +105,7 @@ class GatewayLlm:
             outcome = "ok"
         except ModelBlockedError:
             outcome = "blocked"
-            self.blocked += 1
-            run = current_run()
-            if run is not None:
-                # The extraction prompt carries the chunk; the hook matches it (LDR-0031).
-                run.chat_blocked("\n".join([*(t.content for t in turns), prompt]))
-            logger.warning(
-                "lightrag: %s: the gateway blocked a call (%d so far); empty answer", self.program_id, self.blocked
-            )
+            self._blocked(request)
             return ""
         finally:
             record_stage("model_call", time.monotonic() - started, outcome)

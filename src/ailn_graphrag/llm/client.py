@@ -126,5 +126,19 @@ class ModelOutputInvalidError(PermanentModelError):
     error_code = "MODEL_OUTPUT_INVALID"
 
 
+class ModelStreamInterruptedError(ModelError):
+    """A streamed answer stopped after some of it was sent (a cut connection, a content filter
+    mid-answer, the deadline). What was sent stands; the caller says it is incomplete."""
+
+    error_code = "MODEL_STREAM_INTERRUPTED"
+
+    def __init__(self, message: str, *, blocked: bool = False) -> None:
+        super().__init__(message)
+        self.blocked = blocked
+
+
 class ModelClient(Protocol):
     async def complete(self, request: ModelRequest) -> ModelResponse: ...
+
+
+STREAM_MODES = ("auto", "on", "off")

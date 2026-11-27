@@ -52,6 +52,11 @@ async def test_list_counts_and_filters(registry, loaded):
         "files",
     )
     assert disputes.status == "processed" and disputes.chunks and not disputes.with_blocks
+    assert disputes.summary and "Chargeback" in disputes.summary  # the WebUI's Summary column (OQ-04)
+    names = [d.name for d in (await docs.list(store, sort="file_path", descending=False)).documents]
+    assert names == sorted(names)
+    found = await docs.list(store, statuses=[WITH_BLOCKS, "processed"], sort="file_path", descending=False)
+    assert [d.name for d in found.documents] == sorted(d.name for d in found.documents)
 
     assert {d.doc_id for d in (await docs.list(store, text="disput")).documents} == {ids["disputes"], ids["article"]}
     assert [d.doc_id for d in (await docs.list(store, text="ARTICLE-7")).documents] == [ids["article"]]
@@ -137,6 +142,7 @@ async def test_pipeline_status_is_a_safe_subset(registry, loaded):
         "batchs",
         "cur_batch",
         "latest_message",
+        "cancellation_requested",
         "history",
         "write_locked",
     }

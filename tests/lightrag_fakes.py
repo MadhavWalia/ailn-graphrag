@@ -2,7 +2,8 @@
 
 Extraction prompts get entity and relation rows (LightRAG's ``<|#|>`` line format) for the known
 names found in the fenced input text; keyword prompts get keywords JSON; anything else gets a short
-answer. A chunk holding ``BLOCKME`` is refused like a gateway content-filter block.
+answer; AILN's ``ailn.keywords`` program gets keywords per query. A chunk or query holding
+``BLOCKME`` is refused like a gateway content-filter block.
 """
 
 from __future__ import annotations
@@ -27,9 +28,25 @@ def lightrag_responder(names: Sequence[str] = NAMES):
     pattern = re.compile(r"\b(" + "|".join(re.escape(n) for n in names) + r")\b")
 
     def respond(request: ModelRequest) -> dict:
+        if request.program_id == "ailn.keywords":  # AILN's batched keyword program (query.py)
+            queries = request.inputs["queries"]
+            if any(BLOCK_MARK in q["text"] for q in queries):
+                raise ModelBlockedError("fake content filter")
+            return {
+                "queries": [
+                    {
+                        "id": q["id"],
+                        "high_level": ["card disputes"],
+                        "low_level": sorted(set(pattern.findall(q["text"]))) or ["Chargeback"],
+                    }
+                    for q in queries
+                ]
+            }
         prompt = request.messages[-1].content if request.messages else ""
         whole = _text(request)
         if "keyword extractor" in whole:
+            if BLOCK_MARK in prompt:
+                raise ModelBlockedError("fake content filter")
             return {
                 "text": json.dumps({"high_level_keywords": ["card disputes"], "low_level_keywords": ["chargeback"]})
             }
