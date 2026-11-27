@@ -43,6 +43,9 @@ async def build(out: str, dims: int, n_docs: int) -> None:
     ]
     names = [f"{i:03d}-{name}" for i, (name, _, _) in enumerate(articles)]
     await rag.ainsert(texts, file_paths=names)
+    # A second attempt at the first document leaves a dup-* record, as repeated ingests did in the
+    # CHC store (100,717 status records for 8,207 documents).
+    await rag.ainsert(texts[:1], file_paths=names[:1])
     await rag.finalize_storages()
 
 

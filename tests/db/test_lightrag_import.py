@@ -52,6 +52,8 @@ def _read(path: Path, name: str) -> dict:
 async def test_a_plan_writes_nothing(registry, store, folder):
     plan = await Importer(registry).plan(folder, store)
     assert plan.documents == 4 and plan.vectors == "reuse" and plan.embedding_calls == 0
+    assert plan.statuses == {"processed": 4} and plan.duplicates_dropped == 1 and plan.chunks_without_vectors == 0
+    assert plan.counts["kv.doc_status"] == 5 and not plan.warnings
     assert plan.counts["kv.full_docs"] == 4 and plan.counts["graph.nodes"] >= 4 and plan.resumes is None
     opened = await registry.open(store)
     assert await opened.rag.doc_status.get_by_id(lightrag_api.doc_id_for(unique_name("000-disputes.json"))) is None
@@ -95,7 +97,7 @@ async def test_an_import_copies_renames_and_verifies(registry, store, folder):
         "SELECT source_id, title, url, loader, loader_fields FROM ailn.document WHERE store = $1 ORDER BY source_id",
         store,
     )
-    assert [r["source_id"] for r in rows] == sorted(row["file_path"] for row in old.values())
+    assert [r["source_id"] for r in rows] == sorted({row["file_path"] for row in old.values()})
     assert rows[0]["title"] == "Disputes 0" and rows[0]["url"] == "https://help.example/0"
     assert (
         rows[0]["loader"] == "import" and json.loads(rows[0]["loader_fields"])["lightrag_name"] == "000-disputes.json"
@@ -221,7 +223,8 @@ async def test_an_import_reports_spans_with_counts_only(registry, store, folder,
 def test_cli_import(cli, folder, tmp_path):
     name = f"m-{uuid.uuid4().hex[:10]}"
     code, out, _ = cli("stores", "import", str(folder), "--store", name, "--create", "--plan")
-    assert code == 0 and "4 documents, renamed to AILN names" in out and "no LLM calls" in out
+    assert code == 0 and "4 documents (4 processed), renamed to AILN names" in out and "no LLM calls" in out
+    assert "1 duplicate records (LightRAG's dup-*, no content) are left out" in out
     assert "(nothing changed)" in out and "vectors reused (3072 dimensions" in out
 
     code, out, err = cli("stores", "import", str(folder), "--store", name)
@@ -244,3 +247,32 @@ def test_cli_import(cli, folder, tmp_path):
 
     code, out, _ = cli("query", "how does the CHC handle a chargeback?", "--store", name, "--retrieve")
     assert code == 0 and "Disputes 0" in out  # catalog titles from the imported text
+
+
+async def test_a_plan_names_failed_documents_and_chunks_without_vectors(registry, store, folder, tmp_path):
+    """What the CHC plan showed: status records far beyond the documents (duplicates), and a few
+    chunks without vectors. The plan says so, and the import copies them as they are."""
+    import base64
+    import shutil
+
+    import numpy as np
+
+    copy = tmp_path / "copy"
+    shutil.copytree(folder, copy)
+    statuses = _read(copy, "kv_store_doc_status.json")
+    failed_id = next(k for k, v in statuses.items() if v["file_path"] == "003-closing.json")
+    statuses[failed_id]["status"] = "failed"
+    (copy / "kv_store_doc_status.json").write_text(json.dumps(statuses))
+    vdb = _read(copy, "vdb_chunks.json")
+    matrix = np.frombuffer(base64.b64decode(vdb["matrix"]), dtype=np.float32).reshape(len(vdb["data"]), -1)
+    vdb["data"], vdb["matrix"] = vdb["data"][1:], base64.b64encode(matrix[1:].tobytes()).decode()
+    (copy / "vdb_chunks.json").write_text(json.dumps(vdb))
+
+    plan = await Importer(registry).plan(copy, store)
+    assert plan.statuses == {"processed": 3, "failed": 1} and plan.chunks_without_vectors == 1
+    assert any("--retry-failed" in w for w in plan.warnings) and any("no vector" in w for w in plan.warnings)
+    report = await Importer(registry).run(copy, store)
+    assert report.status == "succeeded" and report.vectors_embedded == 0
+    opened = await registry.open(store)
+    failed = await opened.rag.doc_status.get_by_id(lightrag_api.doc_id_for(unique_name("003-closing.json")))
+    assert str(failed["status"]).endswith("failed")

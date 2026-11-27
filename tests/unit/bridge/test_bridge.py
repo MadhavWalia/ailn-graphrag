@@ -256,3 +256,21 @@ def test_lightrag_kwargs_follow_the_gateway_settings():
         "keyword": "lightrag.keyword",
         "query": "lightrag.query",
     }
+
+
+def test_lightrag_stays_quiet_when_quietened_before_its_first_import(tmp_path):
+    """Seen on the Mac: quieting before LightRAG's first import let its import reset the level to
+    INFO, so every INFO line printed as "message withheld"."""
+    import subprocess
+    import sys
+
+    code = (
+        "import logging;"
+        "from ailn_graphrag.bridge.logs import quiet_lightrag_logs;"
+        "assert 'lightrag' not in __import__('sys').modules;"
+        "quiet_lightrag_logs();"
+        "from lightrag import LightRAG;"
+        "assert logging.getLogger('lightrag').getEffectiveLevel() == logging.ERROR, logging.getLogger('lightrag').level"
+    )
+    result = subprocess.run([sys.executable, "-c", code], check=False, cwd=tmp_path, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr[-1500:]

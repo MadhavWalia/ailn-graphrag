@@ -112,6 +112,9 @@ class ImportPlan:
     vector_dimensions: int | None
     embedding_calls: int  # estimated gateway embedding calls (0 when vectors are reused)
     resumes: str | None  # the earlier import run this continues, if any
+    statuses: dict[str, int] = field(default_factory=dict)  # documents per LightRAG status
+    duplicates_dropped: int = 0  # LightRAG's dup-* records: duplicate attempts, no content
+    chunks_without_vectors: int = 0  # chunks the folder holds no vector for (copied as they are)
     warnings: list[str] = field(default_factory=list)
 
 
@@ -218,6 +221,26 @@ class Importer:
             )
         to_embed = 0 if reuse else sum(len(v.records) for v in source.vectors.values())
         batch = self.registry.settings.embedding.batch_size or 64
+        statuses: dict[str, int] = {}
+        duplicates = 0
+        for key, row in source.kv["doc_status"].items():
+            if key.startswith("dup-") or (row.get("metadata") or {}).get("is_duplicate"):
+                duplicates += 1
+                continue
+            status = str(row.get("status") or "unknown")
+            statuses[status] = statuses.get(status, 0) + 1
+        with_vectors = {r.get("__id__") for r in source.vectors["chunks"].records}
+        without = sum(1 for c in source.kv["text_chunks"] if c not in with_vectors)
+        if statuses.get("failed"):
+            warnings.append(
+                f"{statuses['failed']:,} documents are failed in the folder and stay failed; after the import, "
+                "`ailn-graphrag ingest --store <store> --retry-failed` retries them"
+            )
+        if without:
+            warnings.append(
+                f"{without:,} chunks have no vector in the folder; they are copied as they are "
+                "(vector search won't find them until their documents are processed again)"
+            )
         return ImportPlan(
             folder=str(source.path),
             store=store,
@@ -227,6 +250,9 @@ class Importer:
             vector_dimensions=dims,
             embedding_calls=-(-to_embed // batch),
             resumes=resumes,
+            statuses=statuses,
+            duplicates_dropped=duplicates,
+            chunks_without_vectors=without,
             warnings=warnings,
         )
 

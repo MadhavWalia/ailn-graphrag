@@ -317,7 +317,12 @@ def _print_import_plan(plan: Any) -> None:
         if plan.vectors == "reuse"
         else f"computed again: about {plan.embedding_calls:,} embedding calls"
     )
-    print(f"{plan.documents:,} documents, renamed to AILN names; vectors {vectors}; no LLM calls")
+    by_status = ", ".join(f"{n:,} {s}" for s, n in sorted(plan.statuses.items()))
+    print(
+        f"{plan.documents:,} documents ({by_status or 'none'}), renamed to AILN names; vectors {vectors}; no LLM calls"
+    )
+    if plan.duplicates_dropped:
+        print(f"{plan.duplicates_dropped:,} duplicate records (LightRAG's dup-*, no content) are left out")
     if plan.resumes:
         print(f"continues the unfinished import {plan.resumes}")
     for warning in plan.warnings:

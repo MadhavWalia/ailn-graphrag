@@ -26,7 +26,15 @@ class NoTextInLightRagLogs(logging.Filter):
 
 
 def quiet_lightrag_logs(level: int = logging.ERROR) -> None:
-    """Idempotent: ERROR level for LightRAG, WARNING for per-request HTTP logs, and the filter."""
+    """Idempotent: ERROR level for LightRAG, WARNING for per-request HTTP logs, and the filter.
+
+    Importing ``lightrag.utils`` sets LightRAG's logger to INFO (``utils.py:105``), so it is imported
+    here first: called before LightRAG's first import, the level would otherwise be reset after it
+    (seen on the Mac: every INFO line printed as "message withheld")."""
+    import importlib
+
+    importlib.import_module("lightrag.utils")  # its import-time setLevel(INFO) must come before ours
+
     lightrag = logging.getLogger("lightrag")
     lightrag.setLevel(level)
     for name in ("httpx", "httpx2"):
