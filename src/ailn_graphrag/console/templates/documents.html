@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% from "_pager.html" import pager %}
+{% set title = "Documents" %}
+{% block lede %}<p>{{ total_docs|number }} document{{ "" if total_docs == 1 else "s" }} in {{ store }}{% if counts.failed %}, <span class="text-critical">{{ counts.failed|number }} failed</span>{% endif %}{% if counts.processed_with_blocks %}, <span class="text-caution">{{ counts.processed_with_blocks|number }} processed with blocks</span>{% endif %}.</p>{% endblock %}
+{% block actions %}
+{% if counts.failed %}<div class="actions"><button class="btn secondary" type="button" hx-post="/stores/{{ store }}/documents/actions/retry-failed" aria-describedby="retry-all-hint">Retry Failed Documents</button><span class="visually-hidden" id="retry-all-hint">Retries every failed and unfinished document in {{ store }}.</span></div>{% endif %}
+{% endblock %}
+{% block main %}
+{% if total_docs == 0 and not filtered %}
+<section class="empty" aria-labelledby="empty-title">
+  <h2 id="empty-title">No documents yet</h2>
+  <p>Add files or a text to {{ store }}; you see what will happen to each before anything is written.</p>
+  <p class="actions-line"><a class="btn primary cta" href="/stores/{{ store }}/ingest">Ingest Documents</a></p>
+</section>
+{% else %}
+<form class="find doc-filters" id="doc-filters" method="get" action="/stores/{{ store }}/documents" role="search"
+      hx-get="/stores/{{ store }}/documents" hx-target="#doc-results" hx-select="#doc-results" hx-swap="outerHTML" hx-push-url="true"
+      hx-trigger="submit, ms-apply, input changed delay:400ms from:#doc-search, search from:#doc-search">
+  <div class="field ms-field">
+    <span class="label" id="status-label">Status</span>
+    <details class="ms" data-ms data-none="Any status">
+      <summary aria-labelledby="status-label status-value"><span data-ms-value id="status-value">{% if not chosen %}Any status{% elif chosen|length == 1 %}{{ statuses[chosen[0]] }}{% else %}{{ chosen|length }} selected{% endif %}</span><svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg></summary>
+      <div class="ms-panel" role="group" aria-labelledby="status-label">
+        {% for key, label in statuses.items() %}
+        <label><input type="checkbox" name="status" value="{{ key }}"{% if key in chosen %} checked{% endif %}> {{ label }} <span class="muted">({{ counts.get(key, 0)|number }})</span></label>
+        {% endfor %}
+      </div>
+    </details>
+  </div>
+  <div class="field wide">
+    <label for="doc-search">Search documents</label>
+    <div class="search-input">
+      <input id="doc-search" type="search" name="q" value="{{ text }}" placeholder="disputes" autocomplete="off" aria-describedby="doc-search-hint">
+      <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+    </div>
+    <p class="help" id="doc-search-hint">Part of a title or source ID. The list updates as you type.</p>
+  </div>
+  <input type="hidden" name="sort" value="{{ sort }}"><input type="hidden" name="dir" value="{{ 'desc' if descending else 'asc' }}"><input type="hidden" name="per" value="{{ pg.per }}">
+  <noscript><button class="btn secondary" type="submit">Apply</button></noscript>
+</form>
+
+<div id="doc-results">
+  {% if chosen or text %}
+  <ul class="chips" aria-label="Filters in use">
+    {% for key in chosen %}<li>{{ statuses[key] }} <a href="{{ link(status=chosen|reject('equalto', key)|list, page=1) }}" aria-label="Remove the filter {{ statuses[key] }}"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></a></li>{% endfor %}
+    {% if text %}<li>“{{ text }}” <a href="{{ link(q='', page=1) }}" aria-label="Remove the search {{ text }}"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></a></li>{% endif %}
+    <li class="clear"><a class="clear-all" href="/stores/{{ store }}/documents">Clear Filters</a></li>
+  </ul>
+  {% endif %}
+
+  {% if docs %}
+  <form id="doc-select" data-select>
+    <input type="hidden" name="back" value="{{ link() }}">
+    <div class="selection" aria-live="polite">
+      <label class="field check" for="select-page"><input id="select-page" type="checkbox" data-select-page> Select all {{ docs|length }} on this page</label>
+      <span class="selected-count" data-selected-count>0 selected</span>
+      <span class="actions">
+        <button class="btn secondary sm" type="button" aria-disabled="true" data-needs-selection hx-post="/stores/{{ store }}/documents/actions/retry-redacted" hx-include="#doc-select">Retry Redacted</button>
+        <button class="btn secondary sm" type="button" aria-disabled="true" data-needs-selection hx-post="/stores/{{ store }}/documents/actions/delete-dialog" hx-include="#doc-select" hx-target="#dialog-slot">Delete Selected</button>
+      </span>
+    </div>
+    <div class="table-wrap">
+      <table class="stack">
+        <caption class="visually-hidden">Documents, sorted by {{ {"name": "name", "created": "creation time", "updated": "last update"}[sort] }}, {{ "newest" if descending and sort != "name" else ("Z to A" if descending else ("A to Z" if sort == "name" else "oldest")) }} first</caption>
+        <thead><tr>
+          <th scope="col" class="pick"><span class="visually-hidden">Select</span></th>
+          {% for key, label in (("name", "Name"),) %}<th scope="col"{% if sort == key %} aria-sort="{{ 'descending' if descending else 'ascending' }}" class="sorted"{% endif %}><a class="sort" href="{{ sort_link(key) }}">{{ label }}<svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg></a></th>{% endfor %}
+          <th scope="col">Status</th>
+          <th scope="col" class="num">Chunks</th>
+          {% for key, label in (("updated", "Updated"), ("created", "Created")) %}<th scope="col"{% if sort == key %} aria-sort="{{ 'descending' if descending else 'ascending' }}" class="sorted"{% endif %}><a class="sort" href="{{ sort_link(key) }}">{{ label }}<svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg></a></th>{% endfor %}
+          <th scope="col" class="menu-col"><span class="visually-hidden">Actions</span></th>
+        </tr></thead>
+        <tbody>
+          {% for doc in docs %}
+          {% set st = "processed_with_blocks" if doc.status == "processed" and doc.blocks else doc.status %}
+          <tr>
+            <td class="pick" data-label="Select"><input type="checkbox" name="ids" value="{{ doc.doc_id }}" aria-label="Select {{ doc.title or doc.name }}"></td>
+            <td data-label="Name" class="wrap"><a href="/stores/{{ store }}/documents/{{ doc.doc_id }}">{{ doc.title or doc.name }}</a>{% if doc.title %}<span class="detail">{{ doc.source_id or doc.name }}</span>{% endif %}</td>
+            <td data-label="Status"><span class="pill {{ {'processed': 'done', 'failed': 'failed', 'processed_with_blocks': 'blocked', 'processing': 'running', 'parsing': 'running', 'analyzing': 'running'}.get(st, '') }}">{{ statuses.get(st, st)|lower }}</span></td>
+            <td data-label="Chunks" class="num">{{ doc.chunks|number if doc.chunks is not none else "—" }}</td>
+            <td data-label="Updated">{{ doc.updated_at|ago_iso }}</td>
+            <td data-label="Created">{{ doc.created_at|ago_iso }}</td>
+            <td data-label="Actions" class="menu-col">
+              <details class="menu-pop">
+                <summary class="icon-btn" aria-label="Actions for {{ doc.title or doc.name }}"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></summary>
+                <div class="menu">
+                  <a href="/stores/{{ store }}/documents/{{ doc.doc_id }}">View</a>
+                  {% if st in ("failed", "processed_with_blocks") %}<button type="button" hx-post="/stores/{{ store }}/documents/actions/retry-redacted" hx-vals='{"ids": "{{ doc.doc_id }}"}'>Retry Redacted</button>{% endif %}
+                  <button type="button" class="danger-item" hx-post="/stores/{{ store }}/documents/actions/delete-dialog" hx-vals='{"ids": "{{ doc.doc_id }}", "back": "{{ link() }}"}' hx-target="#dialog-slot">Delete</button>
+                </div>
+              </details>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </form>
+  {{ pager("documents", pg, link, per_page, "docs-pager") }}
+  {% else %}
+  <section class="empty" aria-labelledby="none-title">
+    <h2 id="none-title">No documents match these filters</h2>
+    <p>Remove a filter, or <a href="/stores/{{ store }}/documents">clear them all</a>.</p>
+  </section>
+  {% endif %}
+</div>
+{% endif %}
+<div id="dialog-slot"></div>
+{% endblock %}

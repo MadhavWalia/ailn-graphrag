@@ -1,0 +1,8 @@
+{% if chunks %}
+<ol class="chunks" start="{{ offset + 1 }}">
+  {% for c in chunks %}<li><p class="chunk-meta">Chunk {{ (c.order if c.order is not none else loop.index0 + offset) + 1 }}{% if c.tokens %} · {{ c.tokens|number }} tokens{% endif %}</p><div class="chunk-text">{{ c.content }}</div></li>{% endfor %}
+</ol>
+{% if next < total %}<div class="more-chunks"><button class="btn secondary sm" type="button" hx-get="/stores/{{ store }}/documents/{{ doc_id }}/chunks?offset={{ next }}" hx-target="closest .more-chunks" hx-swap="outerHTML">Show More Chunks</button> <span class="muted">{{ next|number }} of {{ total|number }} shown</span></div>{% endif %}
+{% elif offset == 0 %}
+<p class="muted">None: chunks appear once LightRAG has split the document.</p>
+{% endif %}

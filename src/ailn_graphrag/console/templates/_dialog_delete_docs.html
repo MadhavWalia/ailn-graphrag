@@ -1,0 +1,19 @@
+{% import "_forms.html" as f %}
+<dialog class="confirm" id="dialog-delete-docs" aria-labelledby="dialog-delete-docs-title" aria-describedby="dialog-delete-docs-scope" data-auto-open>
+  <form hx-post="/stores/{{ store }}/documents/actions/delete">
+    <h2 id="dialog-delete-docs-title">Delete {{ ids|length|number }} document{{ "" if ids|length == 1 else "s" }}?</h2>
+    {% if errors.form %}<div class="notice critical" role="alert"><p>{{ errors.form }}</p></div>{% endif %}
+    <div id="dialog-delete-docs-scope">
+      {% if names %}<ul class="term-list">{% for n in names %}<li class="wrap">{{ n }}</li>{% endfor %}{% if ids|length > names|length %}<li>and {{ (ids|length - names|length)|number }} more</li>{% endif %}</ul>{% endif %}
+      <p>Their chunks, vectors and what only they added to the graph are removed; what they shared with other documents is rebuilt. Their runs stay as history. This can't be undone.</p>
+    </div>
+    {% if running and not errors.form %}<div class="notice caution slim"><p>{{ store }} has a run going. Delete when it has finished.</p></div>{% endif %}
+    {{ f.check("delete-docs-cache", "delete_llm_cache", "Also delete their LightRAG model-call cache", False, "Without it, ingesting them again costs new extraction calls.") }}
+    {% for i in ids %}<input type="hidden" name="ids" value="{{ i }}">{% endfor %}
+    <input type="hidden" name="back" value="{{ back }}">
+    <div class="actions paired">
+      <button class="btn danger" type="submit">Delete {{ "Document" if ids|length == 1 else "Documents" }}</button>
+      <button class="btn secondary" type="button" data-close-dialog data-focus>Cancel</button>
+    </div>
+  </form>
+</dialog>

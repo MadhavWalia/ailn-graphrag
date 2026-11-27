@@ -58,6 +58,7 @@ class Area:
 
 # The areas in sidebar order; a page appears here once it exists (M3 plan: no dead links).
 AREAS: list[Area] = [
+    Area("documents", "Documents", "documents", "/documents"),
     Area("ingest", "Ingest", "ingest", "/ingest"),
     Area("runs", "Runs", "runs", "/runs"),
     Area("stores", "Stores", "stores", "/stores", store_scoped=False),
@@ -80,7 +81,9 @@ class Console:
 def install(app: FastAPI, *, gallery: bool = False) -> None:
     """Mount the console on ``app``: static files, pages, and HTML errors outside ``/api``."""
     templates = Jinja2Templates(directory=HERE / "templates")
-    templates.env.filters.update(number=_number, ago=_ago, when=_when, duration=_duration)
+    templates.env.filters.update(
+        number=_number, ago=_ago, when=_when, duration=_duration, ago_iso=_ago_iso, when_iso=_when_iso
+    )
     templates.env.globals.update(version=__version__)
     snippet_hash = base64.b64encode(hashlib.sha256(THEME_SNIPPET.encode()).digest()).decode()
     csp = (
@@ -104,10 +107,11 @@ def install(app: FastAPI, *, gallery: bool = False) -> None:
             response.headers.setdefault("Referrer-Policy", "same-origin")
         return response
 
-    from . import ingest, pages, runs, stores
+    from . import documents, ingest, pages, runs, stores
 
     app.include_router(stores.router)
-    app.include_router(ingest.router)  # before pages: /stores/new and /stores/import beat /stores/{store}
+    app.include_router(ingest.router)
+    app.include_router(documents.router)  # before pages: /stores/new and /stores/import beat /stores/{store}
     app.include_router(runs.router)
     app.include_router(pages.router)
 
@@ -305,6 +309,27 @@ def _duration(seconds: float | None) -> str:
     if not hours:
         parts.append(f"{secs} s")
     return " ".join(parts)
+
+
+def _parse(value: Any) -> datetime | None:
+    """LightRAG's timestamps are ISO strings (sometimes without a zone: UTC)."""
+    if isinstance(value, datetime):
+        return value if value.tzinfo else value.replace(tzinfo=UTC)
+    try:
+        parsed = datetime.fromisoformat(str(value))
+    except (TypeError, ValueError):
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
+
+
+def _ago_iso(value: Any) -> str:
+    parsed = _parse(value)
+    return _ago(parsed) if parsed else "—"
+
+
+def _when_iso(value: Any) -> str:
+    parsed = _parse(value)
+    return _when(parsed) if parsed else "—"
 
 
 def _when(value: datetime | None) -> str:

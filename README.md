@@ -153,8 +153,10 @@ itself, so run one ingest per store at a time.
 
 The console is being built (M3). So far: Stores (create, rename, clear, delete), **Import a
 LightRAG Folder**, **Ingest** (upload files or a folder, or paste a text; you see what will
-happen to each document before anything is written) and **Runs** (every run with its documents,
-followed live with LightRAG's log; cancel, retry failed, retry blocked documents redacted). It needs JavaScript for anything that changes
+happen to each document before anything is written) **Runs** (every run with its documents,
+followed live with LightRAG's log; cancel, retry failed, retry blocked documents redacted) and
+**Documents** (filter, search, sort, delete; each document with why it failed, its chunks,
+entities, relations, gateway blocks and text). It needs JavaScript for anything that changes
 data.
 
 It listens on 127.0.0.1 only, with no login (anything that changes data needs the

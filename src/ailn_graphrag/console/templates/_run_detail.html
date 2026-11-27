@@ -32,7 +32,7 @@
       <tbody>
         {% for d in docs %}
         <tr>
-          <td data-label="Name" class="wrap">{{ d.name }}{% if d.redacted %} <span class="badge">redacted</span>{% endif %}</td>
+          <td data-label="Name" class="wrap"><a href="/stores/{{ store }}/documents/{{ d.doc_id }}">{{ d.name }}</a>{% if d.redacted %} <span class="badge">redacted</span>{% endif %}</td>
           <td data-label="What happened">{{ d.outcome }}</td>
           <td data-label="Status"><span class="pill {{ {'processed': 'done', 'failed': 'failed', 'processed with blocks': 'blocked'}.get(d.shown_status, '') }}">{{ d.shown_status }}</span>{% if d.error_class %}<span class="detail">{{ d.error_class }}</span>{% endif %}</td>
           <td data-label="Chunks" class="num">{{ d.chunks|number if d.chunks is not none else "—" }}</td>

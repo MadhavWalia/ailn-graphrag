@@ -208,3 +208,54 @@ document.addEventListener("change", (event) => {
   const form = event.target.closest?.("form[data-auto-submit]");
   if (form) form.requestSubmit();
 });
+
+// DLS Multi Select: the field says what is chosen; the choice applies when the panel closes.
+(() => {
+  const label = (ms) => {
+    const chosen = [...ms.querySelectorAll("input:checked")];
+    const out = ms.querySelector("[data-ms-value]");
+    if (!out) return;
+    out.textContent = chosen.length === 0 ? (ms.dataset.none || "Any")
+      : chosen.length === 1 ? optionText(chosen[0])
+      : `${chosen.length} selected`;
+  };
+  const optionText = (input) => {
+    const copy = input.closest("label").cloneNode(true);
+    copy.querySelectorAll("input, .muted").forEach((n) => n.remove());
+    return copy.textContent.trim() || input.value;
+  };
+  const state = (ms) => [...ms.querySelectorAll("input:checked")].map((i) => i.value).join(",");
+  document.addEventListener("change", (event) => {
+    const ms = event.target.closest?.("details[data-ms]");
+    if (ms) label(ms);
+  });
+  document.addEventListener("toggle", (event) => {
+    const ms = event.target;
+    if (!ms.matches?.("details[data-ms]")) return;
+    if (ms.open) { ms.dataset.was = state(ms); return; }
+    if (ms.dataset.was !== state(ms)) ms.closest("form")?.dispatchEvent(new Event("ms-apply"));
+  }, true);
+})();
+
+// Selecting documents: "Select all on this page", the count, and the batch actions (aria-disabled
+// until something is selected, DLS Data Table).
+(() => {
+  const update = (form) => {
+    const boxes = [...form.querySelectorAll('input[name="ids"]')];
+    const picked = boxes.filter((b) => b.checked).length;
+    const all = form.querySelector("[data-select-page]");
+    if (all) { all.checked = picked > 0 && picked === boxes.length; all.indeterminate = picked > 0 && picked < boxes.length; }
+    const count = form.querySelector("[data-selected-count]");
+    if (count) count.textContent = `${picked} selected`;
+    form.querySelectorAll("[data-needs-selection]").forEach((b) => b.setAttribute("aria-disabled", String(picked === 0)));
+  };
+  document.addEventListener("change", (event) => {
+    const form = event.target.closest?.("form[data-select]");
+    if (!form) return;
+    if (event.target.matches("[data-select-page]")) form.querySelectorAll('input[name="ids"]').forEach((b) => { b.checked = event.target.checked; });
+    update(form);
+  });
+  const all = () => document.querySelectorAll("form[data-select]").forEach(update);
+  all();
+  document.addEventListener("htmx:afterSettle", all);
+})();

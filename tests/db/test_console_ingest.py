@@ -65,8 +65,8 @@ def test_page_and_area(console, store):
     ids = re.findall(r'\sid="([^"]+)"', html)
     assert len(ids) == len(set(ids)), sorted({i for i in ids if ids.count(i) > 1})
     assert console.get("/stores/no-such/ingest").status_code == 404
-    # A store's first page is now Ingest.
-    assert console.get(f"/stores/{store}", follow_redirects=False).headers["location"] == f"/stores/{store}/ingest"
+    # A store's first page is Documents (Overview comes in M4).
+    assert console.get(f"/stores/{store}", follow_redirects=False).headers["location"] == f"/stores/{store}/documents"
 
 
 def test_stage_plan_start_and_cleanup(console, store):

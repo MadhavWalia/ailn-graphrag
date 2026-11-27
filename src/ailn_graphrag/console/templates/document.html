@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% set title = info.title or info.name %}
+{% block lede %}
+<p class="run-meta"><span class="pill {{ {'processed': 'done', 'failed': 'failed', 'processed_with_blocks': 'blocked'}.get(status, 'running' if status in ('processing', 'parsing', 'analyzing') else '') }}">{{ status_word|lower }}</span>
+  {% if info.title %}<span class="muted wrap">{{ info.name }}</span>{% endif %}</p>
+{% endblock %}
+{% block actions %}
+<div class="actions">
+  <button class="btn secondary" type="button" hx-post="/stores/{{ store }}/documents/actions/delete-dialog" hx-vals='{"ids": "{{ info.doc_id }}"}' hx-target="#dialog-slot">Delete Document</button>
+</div>
+{% endblock %}
+{% block main %}
+{% if d.error %}
+<section class="failure" aria-labelledby="why-title">
+  <h2 id="why-title">Why it failed</h2>
+  <p class="reason mono">{{ d.error }}</p>
+  {% if meaning %}<p>{{ meaning[0] }} {{ meaning[1] }}</p>{% endif %}
+  <div class="actions">
+    <button class="btn primary" type="button" hx-post="/stores/{{ store }}/documents/actions/retry-redacted" hx-vals='{"ids": "{{ info.doc_id }}"}'>Retry Redacted</button>
+    <button class="btn secondary" type="button" hx-post="/stores/{{ store }}/documents/actions/retry-failed" aria-describedby="retry-all-hint">Retry Failed Documents</button>
+  </div>
+  <p class="help" id="retry-all-hint">Retry Redacted ingests this document again with its text redacted. Retry Failed Documents retries every failed and unfinished document in {{ store }} as it is (LightRAG retries them together).</p>
+</section>
+{% elif status == "processed_with_blocks" %}
+<div class="notice caution"><strong>The gateway blocked {{ info.blocks|number }} call{{ "" if info.blocks == 1 else "s" }} for this document.</strong>
+  <p>It is in the store with less extracted from it. Retry it redacted to recover what was blocked.</p>
+  <p class="actions-line"><button class="btn secondary sm" type="button" hx-post="/stores/{{ store }}/documents/actions/retry-redacted" hx-vals='{"ids": "{{ info.doc_id }}"}'>Retry Redacted</button></p></div>
+{% endif %}
+
+<div class="doc-layout">
+  <section class="timeline panel" aria-labelledby="timeline-title">
+    <h2 id="timeline-title">Status</h2>
+    <ol class="tracker">
+      {% for step in steps %}<li class="{{ step.state }}"{% if step.state == 'current' %} aria-current="step"{% endif %}><span class="s">{{ step.name }}</span>{% if step.state == "current" %}<span class="t">Now</span>{% endif %}</li>{% endfor %}
+    </ol>
+    <p class="help">LightRAG keeps only the current status, so earlier steps have no times.</p>
+  </section>
+
+  <section class="panel" aria-labelledby="about-title">
+    <h2 id="about-title">About</h2>
+    <dl class="facts">
+      {% if info.title %}<div><dt>Title</dt><dd>{{ info.title }}</dd></div>{% endif %}
+      <div><dt>Source ID</dt><dd class="wrap">{{ info.source_id or "—" }}</dd></div>
+      <div><dt>URL</dt><dd class="wrap">{% if url %}<a href="{{ url }}" target="_blank" rel="noopener noreferrer">{{ url }} <svg class="icon" aria-hidden="true"><use href="#i-external"/></svg><span class="visually-hidden">(opens a new tab)</span></a>{% elif info.url %}{{ info.url }} <span class="muted">(not a web address, so not linked)</span>{% else %}—{% endif %}</dd></div>
+      <div><dt>Name in LightRAG</dt><dd class="wrap mono">{{ info.name }}</dd></div>
+      <div><dt>Document ID</dt><dd class="wrap mono">{{ info.doc_id }}</dd></div>
+      {% if info.loader %}<div><dt>Loader</dt><dd>{{ info.loader }}</dd></div>{% endif %}
+      <div><dt>Chunks</dt><dd>{{ info.chunks|number if info.chunks is not none else "—" }}</dd></div>
+      <div><dt>Length</dt><dd>{{ info.content_length|number if info.content_length else "—" }} characters</dd></div>
+      <div><dt>Created</dt><dd>{{ info.created_at|when_iso }}</dd></div>
+      <div><dt>Updated</dt><dd>{{ info.updated_at|when_iso }}</dd></div>
+      {% if info.run_id %}<div><dt>Last run</dt><dd class="wrap mono"><a href="/stores/{{ store }}/runs/{{ info.run_id }}">{{ info.run_id }}</a></dd></div>{% endif %}
+      {% for k, v in d.loader_fields.items() %}<div><dt>{{ k }}</dt><dd class="wrap">{{ v }}</dd></div>{% endfor %}
+    </dl>
+  </section>
+</div>
+
+<section class="section folds" aria-label="Contents">
+  <details class="fold group"><summary>Chunks <span class="count">{{ info.chunks|number if info.chunks is not none else 0 }}</span></summary>
+    <div hx-get="/stores/{{ store }}/documents/{{ info.doc_id }}/chunks" hx-trigger="toggle once from:closest details" hx-swap="innerHTML"><p class="muted">Loading the chunks…</p></div></details>
+  <details class="fold group"><summary>Entities <span class="count">{{ d.entities|length|number }}</span></summary>
+    {% if d.entities %}<ul class="term-list">{% for e in d.entities %}<li>{{ e }}</li>{% endfor %}</ul>{% else %}<p class="muted">None: entities appear once LightRAG has processed the document.</p>{% endif %}</details>
+  <details class="fold group"><summary>Relations <span class="count">{{ d.relations|length|number }}</span></summary>
+    {% if d.relations %}<ul class="term-list">{% for a, b in d.relations %}<li>{{ a }} <span aria-hidden="true">→</span><span class="visually-hidden"> to </span> {{ b }}</li>{% endfor %}</ul>{% else %}<p class="muted">None.</p>{% endif %}</details>
+  <details class="fold group"><summary>Gateway blocks <span class="count">{{ d.blocks|length|number }}</span></summary>
+    {% if d.blocks %}<div class="table-wrap"><table class="stack"><caption class="visually-hidden">Gateway blocks</caption><thead><tr><th scope="col">Call</th><th scope="col">Chunk</th><th scope="col">When</th></tr></thead>
+      <tbody>{% for b in d.blocks %}<tr><td data-label="Call">{{ b.kind }}</td><td data-label="Chunk" class="wrap mono">{{ b.chunk_id or "—" }}</td><td data-label="When">{{ b.blocked_at|when if b.blocked_at else "—" }}</td></tr>{% endfor %}</tbody></table></div>
+    {% else %}<p class="muted">None: the gateway blocked nothing for this document.</p>{% endif %}</details>
+  <details class="fold group"><summary>Full text {% if info.content_length %}<span class="count">{{ info.content_length|number }} characters</span>{% endif %}</summary>
+    <div hx-get="/stores/{{ store }}/documents/{{ info.doc_id }}/text" hx-trigger="toggle once from:closest details" hx-swap="innerHTML"><p class="muted">Loading the text…</p></div></details>
+</section>
+<div id="dialog-slot"></div>
+{% endblock %}

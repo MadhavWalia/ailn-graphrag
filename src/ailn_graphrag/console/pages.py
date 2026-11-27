@@ -22,8 +22,7 @@ async def home(request: Request) -> Response:
 
 @router.get("/stores/{store}")
 async def store_home(request: Request, store: str) -> Response:
-    """A store's first page (Overview arrives in M4). Until a store page exists, this remembers
-    the store and returns to the Stores page."""
+    """A store's first page: its Documents until Overview arrives in M4. Remembers the store."""
     context = await shell(request, store)
     if context["shell_problem"]:
         return await error_response(request, 503, "database")

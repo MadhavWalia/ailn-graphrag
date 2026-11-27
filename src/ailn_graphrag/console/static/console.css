@@ -817,3 +817,49 @@ select.select.sm { appearance: auto; height: var(--control-h); width: auto; padd
 #documents h2 .count { font-size: 1rem; margin-left: var(--s2); }
 pre.log { max-height: 24rem; }
 .status-filter fieldset.field { max-width: none; }
+
+/* ---- Step 5: Documents --------------------------------------------------------------------- */
+
+.doc-filters { align-items: flex-start; }
+.doc-filters .ms-field { flex: 0 1 16rem; }
+.doc-filters .field.wide { flex: 1 1 18rem; max-width: 28rem; }
+.ms-field .label { font-weight: 500; }
+.ms-panel .muted { margin-left: auto; font-size: 0.875rem; }
+.chips .clear { border: 0; background: none; padding: 0 var(--s2); }
+.chips .clear-all { width: auto; height: auto; border-radius: 0; text-decoration: underline; }
+/* DLS Data Table, sortable: the sorted head on Selected with a 3 px Deep Blue bar, the arrow filled. */
+th .sort { display: inline-flex; align-items: center; gap: var(--s1); color: inherit; }
+th .sort .icon { width: 1rem; height: 1rem; color: var(--text-link); opacity: 0; transition: rotate 120ms ease-out; }
+th .sort:hover .icon { opacity: .6; }
+th.sorted { background: var(--selected-bg); box-shadow: inset 0 -3px 0 var(--signifier); }
+th.sorted .sort .icon { opacity: 1; }
+th[aria-sort="ascending"] .sort .icon { rotate: 180deg; }
+th.pick, td.pick { width: 3rem; }
+td.pick input { width: 1.5rem; height: 1.5rem; margin: 0; accent-color: var(--primary-bg); cursor: pointer; vertical-align: middle; }
+.table-wrap tbody tr:has(td.pick input:checked) td { background: var(--selected-bg); }
+.selection { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); margin-bottom: var(--s3); }
+.selection .field.check { width: auto; max-width: none; }
+.selected-count { color: var(--text-subtle); font-size: 0.875rem; }
+/* A document's page. */
+.wrap { overflow-wrap: anywhere; }
+.doc-layout { display: grid; grid-template-columns: minmax(14rem, 18rem) minmax(0, 1fr); gap: var(--s4); align-items: start; margin-top: var(--s4); }
+.doc-layout h2 { font-size: 1.25rem; line-height: 1.75rem; font-weight: 500; margin-bottom: var(--s4); }
+.doc-layout .tracker li { padding-bottom: var(--s3); min-height: 2.25rem; }
+.facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: var(--s3) var(--s5); margin: 0; }
+.facts div { display: grid; gap: 2px; min-width: 0; }
+.facts dt { font-size: 0.875rem; color: var(--text-subtle); }
+.facts dd { margin: 0; color: var(--text-emphasis); }
+.failure { margin-top: 0; max-width: none; }
+.failure h2 { font-size: 1rem; }
+.failure .reason { white-space: pre-wrap; }
+.term-list { margin: 0; padding-left: var(--s5); columns: 18rem; column-gap: var(--s6); }
+.term-list li { break-inside: avoid; padding: 2px 0; overflow-wrap: anywhere; }
+.chunks { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--s4); }
+.chunk-meta { font-size: 0.875rem; color: var(--text-subtle); margin-bottom: var(--s1); }
+.chunk-text { white-space: pre-wrap; overflow-wrap: anywhere; max-width: var(--measure); padding: var(--s3) var(--s4); border-radius: var(--radius-container-sm); background: var(--surface-foreground); border: 1px solid var(--border-subtle); }
+.full-text { max-height: 32rem; overflow-y: auto; }
+.more-chunks { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); margin-top: var(--s3); }
+@media (max-width: 1023px) { .doc-layout { grid-template-columns: 1fr; } }
+.facts { grid-template-columns: repeat(auto-fill, minmax(min(14rem, 100%), 1fr)); }
+.doc-layout > .panel { margin-top: 0; }
+.facts div { align-content: start; }
