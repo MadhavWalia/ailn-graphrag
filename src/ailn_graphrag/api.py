@@ -373,6 +373,14 @@ class Store:
         """The store's recent runs, newest first."""
         return await self.rag._ingestor().list_runs(self.name, limit)
 
+    async def run_summaries(
+        self, *, view: str = "all", limit: int = 25, offset: int = 0
+    ) -> tuple[list[dict[str, Any]], int]:
+        """A page of the store's runs with their document counts, and the total for the view
+        (``all``, ``running``, ``finished``: succeeded with no failed document, ``failed``: the run
+        or a document in it failed)."""
+        return await self.rag._ingestor().run_summaries(self.name, view=view, limit=limit, offset=offset)
+
     async def retry_failed(self, *, started_by: str = "python", background: bool = False) -> RunReport | str:
         """Retry the store's failed and unfinished documents, as a new run."""
         return await self.rag._ingestor().retry_failed(self.name, started_by=started_by, background=background)  # type: ignore[arg-type]

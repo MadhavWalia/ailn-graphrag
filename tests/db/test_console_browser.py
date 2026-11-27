@@ -25,7 +25,11 @@ class Watch:
         self.problems: list[str] = []
         page.on("console", lambda m: m.type in ("error", "warning") and self.problems.append(f"{m.type}: {m.text}"))
         page.on("pageerror", lambda e: self.problems.append(f"pageerror: {e}"))
-        page.on("requestfailed", lambda r: self.problems.append(f"failed: {r.url}"))
+        # A navigation aborts open requests (an SSE stream): that is not a failure.
+        page.on(
+            "requestfailed",
+            lambda r: r.failure != "net::ERR_ABORTED" and self.problems.append(f"failed: {r.url} ({r.failure})"),
+        )
 
 
 def _page(chromium, width: int, scheme: str = "light", motion: str = "no-preference"):

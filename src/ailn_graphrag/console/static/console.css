@@ -520,8 +520,10 @@ details[open] > summary .when-open { display: inline; }
   table.stack tr { display: block; padding: var(--s3) 0; border-bottom: 1px solid var(--border-subtle); }
   .table-wrap table.stack tr { padding: var(--s3) var(--s4); }
   table.stack tr:last-child { border-bottom: 0; }
-  table.stack td { display: grid; grid-template-columns: 8em 1fr; gap: var(--s3); padding: 2px 0; border: 0; text-align: left; overflow-wrap: anywhere; background: transparent !important; }
-  table.stack td::before { content: attr(data-label); color: var(--text-subtle); font: 0.875rem/1.6 var(--sans); }
+  /* Each cell: its label in a column of its own, its content flowing as one value beside it (a
+     cell with a badge, a link and a detail line stays one value). */
+  table.stack td { display: block; position: relative; min-height: 1.5rem; padding: 2px 0 2px calc(8em + var(--s3)); border: 0; text-align: left; overflow-wrap: anywhere; background: transparent !important; }
+  table.stack td::before { content: attr(data-label); position: absolute; left: 0; top: 2px; width: 8em; color: var(--text-subtle); font: 0.875rem/1.6 var(--sans); overflow-wrap: anywhere; }
   .find .field { max-width: none; flex: 1 1 40%; }
   .find .field:first-child { flex-basis: 100%; }
   .tracker li { grid-template-columns: 1fr; gap: 0; }
@@ -724,7 +726,7 @@ dialog.confirm .actions { margin-top: var(--s2); }
   .phase-names { display: none; }  /* the label names the current phase */
   /* The row's actions button sits at the row's right edge (its name says what it is), so the
      menu opens leftwards on screen. */
-  table.stack td.menu-col { display: flex; justify-content: flex-end; width: auto; margin-top: calc(-1 * var(--s5)); }
+  table.stack td.menu-col { display: flex; justify-content: flex-end; width: auto; padding-left: 0; margin-top: calc(-1 * var(--s5)); }
   table.stack td.menu-col::before { display: none; }
 }
 .segments.complete li > span { background: var(--status-success); }
@@ -739,7 +741,7 @@ dialog.confirm .actions { margin-top: var(--s2); }
   .page-head > .actions.paired { flex-basis: 100%; }
 }
 /* Labelled blocks (phones): a cell's detail line stays in the value column. */
-@media (max-width: 799px) { table.stack td > .detail { grid-column: 2; margin-top: 0; } }
+
 
 /* ---- Step 3: Ingest ------------------------------------------------------------------------ */
 
@@ -790,3 +792,28 @@ button.icon-btn:hover { background: var(--tertiary-bg-hover); }
 button.icon-btn:active { background: var(--tertiary-bg-pressed); }
 .count-groups { display: flex; flex-wrap: wrap; gap: var(--s5) var(--s7); }
 .count-groups h2 { font-size: 0.875rem; line-height: 1.375rem; font-weight: 600; color: var(--text-emphasis); margin-bottom: var(--s2); }
+
+/* ---- Step 4: Runs ------------------------------------------------------------------------- */
+
+.text-critical { color: var(--status-critical-text); }
+.text-caution { color: var(--status-caution-text); }
+td.wrap { overflow-wrap: anywhere; }
+/* DLS Pagination: range, controls, per page; compact below 568 px. */
+.pager { flex-wrap: wrap; gap: var(--s2) var(--s4); justify-content: space-between; }
+.pager-controls { display: inline-flex; align-items: center; gap: var(--s1); }
+.pager .page-text { display: none; padding: 0 var(--s2); color: var(--text-regular); }
+.pager .per-page { display: inline-flex; align-items: center; gap: var(--s2); }
+/* Pagination's selects keep the platform's own arrow (DLS Select, native variant), at Small size. */
+select.select.sm { appearance: auto; height: var(--control-h); width: auto; padding: 0 var(--s2); font-size: 0.875rem; }
+@media (max-width: 567px) {
+  .pager .pg-first, .pager .pg-last, .pager .page-select { display: none; }
+  .pager .page-text { display: inline; }
+}
+.status-filter { margin-bottom: var(--s4); }
+.status-filter .checks { display: flex; flex-wrap: wrap; gap: 0 var(--s5); }
+.status-filter .field.check { width: auto; }
+.run-actions { margin: var(--s4) 0 var(--s1); }
+.run-actions + .help, .run-actions + .help + .help { max-width: var(--measure); }
+#documents h2 .count { font-size: 1rem; margin-left: var(--s2); }
+pre.log { max-height: 24rem; }
+.status-filter fieldset.field { max-width: none; }

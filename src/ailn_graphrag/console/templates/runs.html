@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% from "_pager.html" import pager %}
+{% set title = "Runs" %}
+{% block lede %}<p>Every ingest, retry and import into {{ current_store }}, newest first.</p>{% endblock %}
+{% block main %}
+<nav class="filters tabs" aria-label="Runs views">
+  {% for key, label in views.items() %}<a href="{{ link(view=key, page=1) }}"{% if key == view %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+</nav>
+<div id="runs-table"{% if live %} hx-get="{{ link() }}" hx-trigger="every 5s" hx-select="#runs-table" hx-swap="outerHTML"{% endif %}>
+{% if rows %}
+<div class="table-wrap">
+  <table class="stack">
+    <caption class="visually-hidden">{{ views[view] }} runs{% if live %}; refreshed every 5 seconds while runs are going{% endif %}</caption>
+    <thead><tr><th scope="col">Started</th><th scope="col">Kind</th><th scope="col">Source</th><th scope="col" class="num">Documents</th><th scope="col">Outcome</th><th scope="col">Duration</th><th scope="col">Status</th></tr></thead>
+    <tbody>
+      {% for r in rows %}
+      {% set kind = "Import" if r.kind == "import" else ("Retry" if r.source.startswith("retry") else "Ingest") %}
+      <tr>
+        <td data-label="Started"><a href="/stores/{{ store }}/runs/{{ r.run_id }}"><time datetime="{{ r.started_at.isoformat() }}">{{ r.started_at|when }}</time></a><span class="detail">{{ r.started_at|ago }}{% if r.started_by %} · {{ r.started_by }}{% endif %}</span></td>
+        <td data-label="Kind"><span class="badge">{{ kind }}</span></td>
+        <td data-label="Source" class="wrap">{{ r.source }}</td>
+        <td data-label="Documents" class="num">{% if r.kind == "import" %}{{ (r.progress.report.written["kv.full_docs"] if r.progress.report and r.progress.report.written else "—") }}{% else %}{{ r.documents|number }}{% endif %}</td>
+        <td data-label="Outcome">{% if r.status == "running" %}—{% elif r.kind == "import" %}{{ "Imported" if r.status == "succeeded" else "Not finished" }}{% else %}{{ r.processed|number }} processed{% if r.failed %}, <span class="text-critical">{{ r.failed|number }} failed</span>{% endif %}{% if r.blocks %}, <span class="text-caution">{{ r.blocks|number }} blocked</span>{% endif %}{% if r.skipped %}, {{ r.skipped|number }} skipped{% endif %}{% endif %}</td>
+        <td data-label="Duration">{% if r.finished_at %}{{ (r.finished_at - r.started_at).total_seconds()|duration }}{% else %}Going{% endif %}</td>
+        <td data-label="Status"><span class="pill {{ {'running': 'running', 'succeeded': 'done', 'failed': 'failed'}.get(r.status, '') }}">{{ r.status }}</span></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{{ pager("runs", pg, link, per_page, "runs-pager") }}
+{% else %}
+<section class="empty" aria-labelledby="empty-title">
+  {% if view == "all" %}
+  <h2 id="empty-title">No runs yet</h2>
+  <p>Runs appear here when you ingest documents, retry them or import a store.</p>
+  <p class="actions-line"><a class="btn secondary cta" href="/stores/{{ store }}/ingest">Ingest Documents</a></p>
+  {% else %}
+  <h2 id="empty-title">No {{ views[view]|lower }} runs</h2>
+  <p><a href="{{ link(view='all', page=1) }}">See all runs</a>.</p>
+  {% endif %}
+</section>
+{% endif %}
+</div>
+{% endblock %}

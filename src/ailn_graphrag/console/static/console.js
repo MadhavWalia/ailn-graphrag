@@ -182,6 +182,29 @@ document.addEventListener("htmx:afterSettle", (event) => {
 // (The SSE extension swaps with htmx.swap, which fires htmx:sseMessage on the element, not afterSwap.)
 document.addEventListener("htmx:sseMessage", (event) => {
   const target = event.target;
+  if (target?.id === "run-log") { follow(target); return; }
   if (target?.id !== "run-status" || target.querySelector(".pill.running")) return;
   document.title = document.title.replace(/^\(\d+ running\) /, "");
+  document.querySelector("[data-cancel-run]")?.closest(".actions")?.remove();  // nothing left to cancel
+  const log = document.getElementById("run-log");
+  if (log) log.dataset.finished = "true";
+});
+
+// A live log follows its end, unless the reader scrolled up to read.
+const follow = (log) => {
+  if (log.dataset.reading !== "true") log.scrollTop = log.scrollHeight;
+};
+document.addEventListener("scroll", (event) => {
+  const log = event.target;
+  if (log?.id !== "run-log") return;
+  log.dataset.reading = String(log.scrollHeight - log.scrollTop - log.clientHeight > 40);
+}, true);
+document.querySelectorAll("#run-log").forEach(follow);
+
+// Pagination selects (page, per page) load the page they name; filter forms apply on change.
+document.addEventListener("change", (event) => {
+  const select = event.target.closest?.("select[data-navigate]");
+  if (select) { location.assign(select.value); return; }
+  const form = event.target.closest?.("form[data-auto-submit]");
+  if (form) form.requestSubmit();
 });

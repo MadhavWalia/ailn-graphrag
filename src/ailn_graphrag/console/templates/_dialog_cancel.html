@@ -1,0 +1,10 @@
+<dialog class="confirm" id="dialog-cancel" aria-labelledby="dialog-cancel-title" aria-describedby="dialog-cancel-text" data-auto-open>
+  <form hx-post="/stores/{{ store }}/runs/{{ run.run_id }}/cancel">
+    <h2 id="dialog-cancel-title">Cancel this run?</h2>
+    <p id="dialog-cancel-text">{% if kind == "import" %}The import stops between writes. What it wrote stays; start the same import again to continue it.{% else %}LightRAG finishes the documents it is on, then stops. Documents it hadn't finished end failed; retry them later. Documents already processed stay.{% endif %}</p>
+    <div class="actions paired">
+      <button class="btn danger" type="submit">Cancel Run</button>
+      <button class="btn secondary" type="button" data-close-dialog data-focus>Keep Running</button>
+    </div>
+  </form>
+</dialog>

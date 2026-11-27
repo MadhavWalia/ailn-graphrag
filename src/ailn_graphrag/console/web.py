@@ -59,6 +59,7 @@ class Area:
 # The areas in sidebar order; a page appears here once it exists (M3 plan: no dead links).
 AREAS: list[Area] = [
     Area("ingest", "Ingest", "ingest", "/ingest"),
+    Area("runs", "Runs", "runs", "/runs"),
     Area("stores", "Stores", "stores", "/stores", store_scoped=False),
 ]
 

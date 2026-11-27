@@ -219,11 +219,19 @@ async def retry(request: Request, store: str, body: RetryIn) -> dict[str, Any]:
 
 
 @router.get("/stores/{store}/runs")
-async def list_runs(request: Request, store: str, limit: int = Query(50, ge=1, le=200)) -> list[dict[str, Any]]:
+async def list_runs(
+    request: Request,
+    store: str,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0, description="runs to skip, newest first (paging)"),
+) -> list[dict[str, Any]]:
     handle = await _store(request, store)
     ingestor = request.app.state.rag.ingestor
     rows = await ingestor.pool.fetch(
-        "SELECT run_id FROM ailn.ingest_run WHERE store = $1 ORDER BY started_at DESC LIMIT $2", handle.name, limit
+        "SELECT run_id FROM ailn.ingest_run WHERE store = $1 ORDER BY started_at DESC LIMIT $2 OFFSET $3",
+        handle.name,
+        limit,
+        offset,
     )
     return [await ingestor.run_status(r["run_id"]) for r in rows]
 

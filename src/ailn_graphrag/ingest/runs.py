@@ -25,7 +25,7 @@ import uuid
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime
-from typing import Any, Literal
+from typing import Any, ClassVar, Literal
 
 import asyncpg
 
@@ -408,6 +408,56 @@ class Ingestor:
             kind=row["kind"],
             progress=_json(row["progress"]),
         )
+
+    # Views of a store's runs (the console's Runs tabs): finished = succeeded with no failed
+    # document; failed = the run failed or a document in it did; cancelled runs are under all.
+    RUN_VIEWS: ClassVar[dict[str, str]] = {
+        "all": "TRUE",
+        "running": "r.status = 'running'",
+        "finished": "r.status = 'succeeded' AND NOT EXISTS (SELECT 1 FROM ailn.run_document d"
+        " WHERE d.run_id = r.run_id AND d.status = 'failed')",
+        "failed": "r.status = 'failed' OR (r.status <> 'running' AND EXISTS (SELECT 1 FROM ailn.run_document d"
+        " WHERE d.run_id = r.run_id AND d.status = 'failed'))",
+    }
+
+    async def run_summaries(
+        self, store: str, *, view: str = "all", limit: int = 25, offset: int = 0
+    ) -> tuple[list[dict[str, Any]], int]:
+        """A page of the store's runs, newest first, each with its document counts (no documents),
+        and how many runs the view holds."""
+        where = self.RUN_VIEWS[view]
+        total = await self.pool.fetchval(
+            f"SELECT count(*) FROM ailn.ingest_run r WHERE r.store = $1 AND ({where})",
+            store,
+        )
+        rows = await self.pool.fetch(
+            "SELECT r.run_id, r.kind, r.source, r.status, r.started_by, r.started_at, r.finished_at, r.progress,"
+            " count(d.doc_id) AS documents,"
+            " count(d.doc_id) FILTER (WHERE d.status = 'processed') AS processed,"
+            " count(d.doc_id) FILTER (WHERE d.status = 'failed') AS failed,"
+            " count(d.doc_id) FILTER (WHERE d.outcome IN ('unchanged', 'duplicate', 'unsupported', 'refused'))"
+            " AS skipped,"
+            " (SELECT count(*) FROM ailn.block b WHERE b.run_id = r.run_id) AS blocks"
+            f" FROM ailn.ingest_run r LEFT JOIN ailn.run_document d ON d.run_id = r.run_id"
+            f" WHERE r.store = $1 AND ({where})"
+            " GROUP BY r.run_id ORDER BY r.started_at DESC LIMIT $2 OFFSET $3",
+            store,
+            limit,
+            offset,
+        )
+        return [{**dict(r), "progress": _json(r["progress"])} for r in rows], total
+
+    async def pipeline_history(self, run_id: str, tail: int = 200) -> list[str] | None:
+        """The last lines of LightRAG's pipeline log while this run holds its store, else None."""
+        row = await self.pool.fetchrow("SELECT store, status FROM ailn.ingest_run WHERE run_id = $1", run_id)
+        if row is None or row["status"] != "running" or self._holders.get(row["store"]) != run_id:
+            return None
+        from lightrag.kg.shared_storage import get_namespace_data
+
+        opened = await self.registry.open(row["store"])
+        state = await get_namespace_data("pipeline_status", workspace=opened.rag.workspace)
+        history = state.get("history_messages") or []
+        return [str(m) for m in list(history)[-tail:]]
 
     async def list_runs(self, store: str, limit: int = 50) -> list[RunReport]:
         rows = await self.pool.fetch(

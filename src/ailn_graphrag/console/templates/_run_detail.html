@@ -1,0 +1,50 @@
+{# Below a finished run's status: its actions and documents (the done event swaps this in too). #}
+{% from "_pager.html" import pager %}
+{% if v.kind != "import" and doc_total is defined %}
+{% if failed or blocked %}
+<div class="actions run-actions">
+  {% if failed %}<button class="btn primary" type="button" hx-post="/stores/{{ store }}/runs/{{ run_id }}/retry-failed" aria-describedby="retry-failed-hint">Retry Failed Documents</button>{% endif %}
+  {% if blocked %}<button class="btn {{ 'secondary' if failed else 'primary' }}" type="button" hx-post="/stores/{{ store }}/runs/{{ run_id }}/retry-redacted" aria-describedby="retry-redacted-hint">Retry Blocked Documents Redacted</button>{% endif %}
+</div>
+{% if failed %}<p class="help" id="retry-failed-hint">LightRAG retries every failed and unfinished document in {{ store }} at once, not only this run's.</p>{% endif %}
+{% if blocked %}<p class="help" id="retry-redacted-hint">Ingests the {{ blocked|length }} document{{ "" if blocked|length == 1 else "s" }} the gateway blocked in this run again, with their text redacted.</p>{% endif %}
+{% endif %}
+<section class="section" id="documents" aria-labelledby="documents-title">
+  <h2 id="documents-title">Documents <span class="count">{{ doc_total|number }}</span></h2>
+  {% if statuses|length > 1 %}
+  <form class="status-filter" method="get" action="#documents" data-auto-submit>
+    <fieldset class="field">
+      <legend>Show documents that are</legend>
+      <div class="checks">
+        {% for s in statuses %}<label class="field check" for="f-{{ loop.index }}"><input id="f-{{ loop.index }}" type="checkbox" name="status" value="{{ s }}"{% if s in chosen %} checked{% endif %}> {{ s[:1]|upper ~ s[1:] }}</label>{% endfor %}
+      </div>
+      <p class="help">None checked shows them all. The list updates as you choose.</p>
+    </fieldset>
+    <input type="hidden" name="per" value="{{ dpg.per }}">
+    <noscript><button class="btn secondary sm" type="submit">Apply</button></noscript>
+  </form>
+  {% endif %}
+  {% if docs %}
+  <div class="table-wrap">
+    <table class="stack">
+      <caption class="visually-hidden">Documents in this run</caption>
+      <thead><tr><th scope="col">Name</th><th scope="col">What Happened</th><th scope="col">Status</th><th scope="col" class="num">Chunks</th><th scope="col" class="num">Blocks</th></tr></thead>
+      <tbody>
+        {% for d in docs %}
+        <tr>
+          <td data-label="Name" class="wrap">{{ d.name }}{% if d.redacted %} <span class="badge">redacted</span>{% endif %}</td>
+          <td data-label="What happened">{{ d.outcome }}</td>
+          <td data-label="Status"><span class="pill {{ {'processed': 'done', 'failed': 'failed', 'processed with blocks': 'blocked'}.get(d.shown_status, '') }}">{{ d.shown_status }}</span>{% if d.error_class %}<span class="detail">{{ d.error_class }}</span>{% endif %}</td>
+          <td data-label="Chunks" class="num">{{ d.chunks|number if d.chunks is not none else "—" }}</td>
+          <td data-label="Blocks" class="num">{{ d.blocks|number }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {{ pager("documents", dpg, dlink, per_page, "docs-pager") }}
+  {% else %}
+  <section class="empty"><h3>No documents match</h3><p>Uncheck a status to see more.</p></section>
+  {% endif %}
+</section>
+{% endif %}

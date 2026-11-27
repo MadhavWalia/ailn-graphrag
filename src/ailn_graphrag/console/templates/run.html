@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% set src = run.source or "Run" %}{% set title = src[:1]|upper ~ src[1:] %}
+{% block actions %}{% if v.status == "running" %}<div class="actions"><button class="btn secondary" type="button" hx-get="/stores/{{ store }}/runs/{{ run.run_id }}/dialog/cancel" hx-target="#dialog-slot" data-cancel-run>Cancel Run</button></div>{% endif %}{% endblock %}
 {% block lede %}
 <p class="run-meta">
   <span class="badge">{{ "Import" if v.kind == "import" else "Ingest" }}</span>
@@ -13,9 +14,17 @@
 <div hx-ext="sse" sse-connect="/stores/{{ store }}/runs/{{ run.run_id }}/live" sse-close="done" data-live>
   <div id="run-status" sse-swap="status,done" hx-swap="innerHTML">{% include "_run_status.html" %}</div>
   <div hidden sse-swap="announce" hx-target="#run-announce" hx-swap="innerHTML"></div>
+  {% if v.kind != "import" %}
+  <section class="section" aria-labelledby="log-title">
+    <h2 id="log-title">LightRAG's Log</h2>
+    <pre class="log" id="run-log" tabindex="0" role="log" aria-live="off" aria-label="LightRAG's log, newest at the end" data-finished="false" sse-swap="log" hx-swap="beforeend">{% for line in log %}{{ line }}
+{% endfor %}</pre>
+  </section>
+  {% endif %}
 </div>
 {% else %}
 <div id="run-status">{% include "_run_status.html" %}</div>
 {% endif %}
+<div id="dialog-slot"></div>
 {% endblock %}
 {% block scripts %}{% if v.status == "running" %}<script src="{{ console.asset('vendor/htmx-ext-sse-2.2.4.min.js') }}" defer></script>{% endif %}{% endblock %}
