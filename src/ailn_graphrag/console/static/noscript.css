@@ -1,0 +1,2 @@
+/* Without JavaScript: the phone navigation stays open (the menu button needs a script). */
+@media (max-width: 799px) { .rail nav, .rail .foot, .rail .switcher { display: block !important; } .menu-toggle { display: none !important; } }

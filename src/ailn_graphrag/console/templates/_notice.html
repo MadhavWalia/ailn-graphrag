@@ -1,0 +1,6 @@
+{# DLS Notification, page level. tone: information, success, caution, critical. Critical ones are not dismissible. #}
+<div class="notice {{ tone }}"{% if tone == "critical" %} role="alert"{% endif %}>
+  {% if heading %}<strong>{{ heading }}</strong>{% endif %}
+  {% if message %}<p>{{ message }}</p>{% endif %}
+  {% if dismissible and tone != "critical" %}<button class="close" type="button" data-dismiss><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg><span class="visually-hidden">Dismiss</span></button>{% endif %}
+</div>

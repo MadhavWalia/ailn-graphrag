@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% set title = heading %}
+{% set suppress_shell_problem = code == "database" %}
+{% block head %}{% endblock %}
+{% block main %}
+<section class="error-page" aria-labelledby="error-title">
+  <h1 id="error-title">{{ heading }}</h1>
+  {% if advice %}<p>{{ advice }}</p>{% endif %}
+  <p><a class="btn secondary cta" href="/stores">Go to Stores</a></p>
+</section>
+{% endblock %}

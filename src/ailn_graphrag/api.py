@@ -156,6 +156,13 @@ class GraphRAG:
             for record in await self.stores()
         ]
 
+    async def running_count(self) -> dict[str, int]:
+        """Runs (ingests, imports, retries) going now, per store."""
+        rows = await self._registry().pool.fetch(
+            "SELECT store, count(*) AS n FROM ailn.ingest_run WHERE status = 'running' GROUP BY store"
+        )
+        return {r["store"]: r["n"] for r in rows}
+
     async def plan_import(self, folder: str | Path, store: str, *, re_embed: bool = False) -> Any:
         """What importing a LightRAG file store into ``store`` would do; writes nothing."""
         from .lightrag_import import Importer

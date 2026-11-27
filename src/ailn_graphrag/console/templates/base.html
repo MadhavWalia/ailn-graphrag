@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% if running %}({{ running }} running) {% endif %}{% block title %}{{ title }}{% endblock %}{% if current_store and not hide_store_in_title %} · {{ current_store }}{% endif %} · AILN GraphRAG</title>
+  <meta name="csrf-token" content="{{ csrf }}">
+  <meta name="htmx-config" content='{"includeIndicatorStyles": false, "allowEval": false, "allowScriptTags": false, "selfRequestsOnly": true}'>
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" href="{{ console.asset('favicon.svg') }}" type="image/svg+xml">
+  <script>{{ theme_snippet|safe }}</script>
+  <link rel="stylesheet" href="{{ console.asset('console.css') }}">
+  <noscript><link rel="stylesheet" href="{{ console.asset('noscript.css') }}"></noscript>
+  <script src="{{ console.asset('vendor/htmx-2.0.11.min.js') }}" defer></script>
+  {% block scripts %}{% endblock %}
+  <script src="{{ console.asset('console.js') }}" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  {% include "_icons.html" %}
+  <div class="shell">
+    <header class="rail" id="rail">
+      <a class="name" href="/">AILN GraphRAG</a>
+      <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="rail-nav" data-menu>
+        <svg class="icon" aria-hidden="true"><use href="#i-menu"/></svg><span class="visually-hidden">Menu</span>
+      </button>
+      {% include "_switcher.html" %}
+      <nav id="rail-nav" aria-label="Areas">
+        <ul>
+          {% for area in areas %}
+          {% if not area.store_scoped or current_store %}
+          {% set href = ("/stores/" ~ current_store ~ area.path) if area.store_scoped else area.path %}
+          <li><a class="area" href="{{ href }}"{% if current_area == area.key %} aria-current="page"{% endif %}>
+            <svg class="icon" aria-hidden="true"><use href="#i-{{ area.icon }}"/></svg><span>{{ area.label }}</span>
+            {% if area.key == "runs" and running_here %}<span class="nbadge" aria-hidden="true">{{ running_here }}</span><span class="visually-hidden">, {{ running_here }} running</span>{% endif %}
+          </a></li>
+          {% endif %}
+          {% endfor %}
+        </ul>
+      </nav>
+      <div class="foot">
+        <div class="theme" data-theme-control hidden>
+          <span id="theme-label">Theme</span>
+          <div class="segmented" role="radiogroup" aria-labelledby="theme-label">
+            {% for value, label in (("system", "Auto"), ("light", "Light"), ("dark", "Dark")) %}
+            <label><input type="radio" name="theme" value="{{ value }}"{% if value == "system" %} checked{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-tick"/></svg>{{ label }}{% if value == "system" %}<span class="visually-hidden"> (follow the system)</span>{% endif %}</label>
+            {% endfor %}
+          </div>
+        </div>
+        <a href="/api/docs" target="_blank" rel="noopener">API Docs <svg class="icon" aria-hidden="true"><use href="#i-external"/></svg><span class="visually-hidden">(opens a new tab)</span></a>
+        <p class="versions">AILN GraphRAG {{ version }}<br>LightRAG {{ lightrag_version }}</p>
+      </div>
+    </header>
+    <main id="main" tabindex="-1">
+      {% block head %}
+      <div class="page-head">
+        <div class="about">
+          <h1>{{ title }}</h1>
+          {% block lede %}{% endblock %}
+        </div>
+        {% block actions %}{% endblock %}
+      </div>
+      {% endblock %}
+      <div id="notices" aria-live="polite">
+        {% if shell_problem == "database" and not suppress_shell_problem %}{% with tone="critical", heading="We couldn't reach the database.", message="Start it with docker compose up -d, then reload the page." %}{% include "_notice.html" %}{% endwith %}{% endif %}
+        {% if flash %}{% with tone=flash.tone, heading=flash.heading, message=flash.message, dismissible=(flash.tone != "critical") %}{% include "_notice.html" %}{% endwith %}{% endif %}
+      </div>
+      {% block main %}{% endblock %}
+    </main>
+  </div>
+</body>
+</html>

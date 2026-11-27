@@ -1,0 +1,665 @@
+/* AILN GraphRAG console (LDR-0047): the Web Design System v7.23 tokens, carried over from the CFR
+   console (its LDR-0028 and DLS passes 0038-0041) at full DLS size. Two layers: the DLS primitives, and
+   the semantic tokens components use, named as the DLS names them (surface, text, border, status,
+   interactive, graphic). Dark mode redefines only the semantic layer, on the Deep Blue surfaces.
+   The page is Base, cards and tables are Foreground, Bright Blue marks action and selection, and
+   status speaks through a small dot beside a plain word, on a Subtle background where it alerts. */
+
+:root {
+  /* Primitives (DLS v7.23 color, the steps used here) */
+  --gray-100: #FBFBFB; --gray-200: #F4F4F4; --gray-300: #E0E0E0; --gray-400: #BDBDBD; --gray-500: #8C8C8C;
+  --gray-600: #737373; --gray-700: #595959; --gray-800: #3D3D3D; --gray-900: #262626;
+  --gray-shade-s4: #F1F1F1; --gray-shade-s8: #E7E7E7; --gray-mix-m84: #263251;
+  --bright-blue-100: #EDF7FF; --bright-blue-200: #B5D7F4; --bright-blue-400: #56A1E3; --bright-blue-600: #006FCF;
+  --bright-blue-tint-t8: #EBF3FB; --bright-blue-tint-t12: #E0EEF9; --bright-blue-tint-t16: #D6E8F7;
+  --bright-blue-shade-s92: #0066BE; --bright-blue-shade-s88: #0062B6; --bright-blue-shade-s84: #0062B6;
+  --bright-blue-mix-m68: #224372; --bright-blue-mix-m84: #152D58;
+  --deep-blue-400: #4C63A6; --deep-blue-700: #00175A; --deep-blue-900: #00081F;
+  --deep-blue-tint-t76: #3D4F82; --deep-blue-tint-t88: #1F336E;
+  --surface-blue-sb4: #09173D; --surface-blue-sb8: #101B3D; --surface-blue-sb12: #2D3654;
+  --deep-blue-m16: #0D2854; --deep-blue-m32: #0B2247; --deep-blue-m48: #0A1E3F;
+  --green-100: #F2FCF8; --green-400: #5CBF96; --green-600: #189662; --green-700: #00804A; --green-mix-m84: #16324B;
+  --orange-100: #FFF6ED; --orange-400: #EEAA67; --orange-600: #E3660D; --orange-700: #B5530D; --orange-mix-m84: #2E2F44;
+  --red-100: #FFEDE8; --red-300: #E0947B; --red-400: #D46E4E; --red-600: #B41601; --red-mix-m84: #292540;
+  --white: #FFFFFF;
+
+  /* Surface */
+  --surface-base: var(--gray-200);
+  --surface-foreground: var(--white);
+  --surface-foreground-subtle: var(--gray-100);
+  /* Text */
+  --text-emphasis: var(--gray-900);
+  --text-regular: var(--gray-800);
+  --text-subtle: var(--gray-700);
+  --text-brand: var(--bright-blue-600);
+  --text-brand-alt: var(--deep-blue-700);   /* page titles and the wordmark: Brand Deep Blue */
+  --text-link: var(--bright-blue-shade-s92);
+  /* Border */
+  --border-subtle: var(--gray-300);
+  --border-regular: var(--gray-400);
+  --border-emphasis: var(--gray-500);        /* inputs: 3.4:1 on Foreground */
+  --border-brand: var(--bright-blue-600);
+  /* Status: the mark (dots), the word (AA on Foreground and on its Subtle), the Subtle background */
+  --status-information: var(--bright-blue-600); --status-information-text: var(--bright-blue-shade-s92); --status-information-subtle: var(--bright-blue-100);
+  --status-success: var(--green-600);           --status-success-text: var(--green-700);                 --status-success-subtle: var(--green-100);
+  --status-caution: var(--orange-600);          --status-caution-text: var(--orange-700);                --status-caution-subtle: var(--orange-100);
+  --status-critical: var(--red-600);            --status-critical-text: var(--red-600);                  --status-critical-subtle: var(--red-100);
+  --status-neutral: var(--gray-600);            --status-neutral-text: var(--gray-600);                  --status-neutral-subtle: var(--gray-100);
+  /* Interactive: primary, secondary, tertiary (Theme-Gray tertiary for the quiet ones) */
+  --primary-bg: var(--bright-blue-600); --primary-bg-hover: var(--bright-blue-shade-s88); --primary-bg-pressed: var(--bright-blue-shade-s84);
+  --on-primary: var(--white);
+  --secondary-bg: var(--white); --secondary-bg-hover: var(--bright-blue-tint-t12); --secondary-bg-pressed: var(--bright-blue-tint-t16);
+  --secondary-text: var(--bright-blue-shade-s92);
+  --tertiary-bg-hover: var(--bright-blue-tint-t8); --tertiary-bg-pressed: var(--bright-blue-tint-t12);
+  --gray-tertiary-bg-hover: var(--gray-shade-s4); --gray-tertiary-bg-pressed: var(--gray-shade-s8);
+  --disabled-bg: var(--gray-300); --disabled-text: var(--gray-600);
+  --selected-bg: var(--status-information-subtle); --selected-text: var(--deep-blue-700);
+  --focus: var(--bright-blue-600);
+  /* The destructive primary (delete, clear): Red/600 with White, 6.4:1, in both themes. */
+  --danger-bg: var(--red-600); --danger-bg-hover: color-mix(in srgb, var(--red-600) 88%, black); --danger-bg-pressed: color-mix(in srgb, var(--red-600) 80%, black);
+  --tabs-bg: var(--gray-shade-s8);             /* the navigational tabs' container on the Base page */
+  --badge-information-border: var(--bright-blue-200);
+  --signifier: var(--deep-blue-700);           /* the current page's bar and the selected tab's underline */
+  /* Graphic (charts) */
+  --graphic-brand: var(--bright-blue-600);
+  --graphic-brand-alt: var(--deep-blue-700);
+  --graphic-minimal: var(--gray-600);
+  --graphic-track: var(--gray-300);
+  /* The log */
+  --log-bg: var(--gray-900); --log-text: var(--gray-200); --log-quiet: var(--gray-400);
+  --selection-bg: var(--bright-blue-200); --selection-text: var(--deep-blue-700);
+
+  --sans: "BentonSans", "Benton Sans", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --mono: Menlo, ui-monospace, SFMono-Regular, Consolas, monospace;
+  /* Spacing (DLS Size/2 to Size/48; Size/12 is the grid's narrow gutter) */
+  --s0: 2px; --s1: 0.25rem; --s2: 0.5rem; --s3: 0.75rem; --s4: 1rem; --s5: 1.5rem; --s6: 2rem; --s-40: 2.5rem; --s7: 3rem;
+  /* Shape (DLS Shape and Radius): Element 4 for small elements, Component 8 for buttons, inputs and
+     hover rows; containers Small 8 when nested, Regular 16 at page level, Large 24 (unused).
+     Inner radius = outer radius - distance; buttons and badges keep theirs when nested. */
+  --radius-element: 0.25rem;
+  --radius: 0.5rem;                   /* Component */
+  --radius-container-sm: 0.5rem;
+  --radius-lg: 1rem;               /* Container Regular */
+  --round: 999px;
+  --control-h: 2rem;                /* Small buttons in dense rows (tables, filter actions) */
+  --field-h: 3rem;                  /* DLS Text Input and Select: a set height of 48 */
+  /* Status icons as masks, so they take their tone's colour in both themes. */
+  --i-info: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath fill-rule='evenodd' d='M10 1a9 9 0 1 1 0 18 9 9 0 0 1 0-18Zm1 8H9v6h2V9Zm-1-4a1.25 1.25 0 1 0 0 2.5A1.25 1.25 0 0 0 10 5Z'/%3E%3C/svg%3E");
+  --i-tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='m4 10.5 4 4 8-9' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --i-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath fill-rule='evenodd' d='M10 1a9 9 0 1 1 0 18 9 9 0 0 1 0-18Zm4.2 5.8-5.3 5.3-2.6-2.6-1.4 1.4 4 4 6.7-6.7-1.4-1.4Z'/%3E%3C/svg%3E");
+  --i-alert: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath fill-rule='evenodd' d='M11.3 2.2a1.5 1.5 0 0 0-2.6 0L.9 16a1.5 1.5 0 0 0 1.3 2.3h15.6a1.5 1.5 0 0 0 1.3-2.3L11.3 2.2ZM11 7H9v5h2V7Zm-1 6.5a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5Z'/%3E%3C/svg%3E");
+  --button-h: 2.75rem;                 /* DLS Button Medium, the default: 44 x 44 target */
+  --margin: var(--s-40);           /* the grid margin: 40 from 1280, 32, 24, then 16 below 800 */
+  --measure: 68ch;
+  --content: 90rem;               /* the DLS grid's widest container; tables and panels fill it */
+  color-scheme: light;
+}
+
+/* Dark: the DLS dark mode, on the Deep Blue surfaces. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --surface-base: var(--deep-blue-900); --surface-foreground: var(--surface-blue-sb8); --surface-foreground-subtle: var(--surface-blue-sb4);
+    --text-emphasis: var(--gray-100); --text-regular: var(--gray-200); --text-subtle: var(--gray-300);
+    --text-brand: var(--bright-blue-600); --text-brand-alt: var(--bright-blue-200); --text-link: var(--bright-blue-400);
+    --border-subtle: var(--deep-blue-tint-t88); --border-regular: var(--deep-blue-tint-t76); --border-emphasis: var(--deep-blue-400); --border-brand: var(--bright-blue-600);
+    --status-information: var(--bright-blue-400); --status-information-text: var(--bright-blue-400); --status-information-subtle: var(--bright-blue-mix-m84);
+    --status-success: var(--green-400); --status-success-text: var(--green-400); --status-success-subtle: var(--green-mix-m84);
+    --status-caution: var(--orange-400); --status-caution-text: var(--orange-400); --status-caution-subtle: var(--orange-mix-m84);
+    --status-critical: var(--red-400); --status-critical-text: var(--red-300); --status-critical-subtle: var(--red-mix-m84);
+    --status-neutral: var(--gray-400); --status-neutral-text: var(--gray-400); --status-neutral-subtle: var(--gray-mix-m84);
+    --secondary-bg: var(--deep-blue-m16); --secondary-bg-hover: var(--deep-blue-m32); --secondary-bg-pressed: var(--deep-blue-m48); --secondary-text: var(--bright-blue-400);
+    --tertiary-bg-hover: var(--surface-blue-sb4); --tertiary-bg-pressed: var(--surface-blue-sb8);
+    --gray-tertiary-bg-hover: var(--surface-blue-sb4); --gray-tertiary-bg-pressed: var(--surface-blue-sb8);
+    --disabled-bg: var(--surface-blue-sb12); --disabled-text: var(--gray-400);
+    --selected-bg: var(--bright-blue-mix-m84); --selected-text: var(--gray-100);
+    --focus: var(--bright-blue-400);
+    --tabs-bg: var(--surface-blue-sb4); --badge-information-border: var(--bright-blue-mix-m68); --signifier: var(--bright-blue-200);
+    --graphic-brand: var(--bright-blue-600); --graphic-brand-alt: var(--bright-blue-200); --graphic-minimal: var(--gray-400); --graphic-track: var(--deep-blue-tint-t88);
+    --log-bg: var(--deep-blue-900); --log-text: var(--gray-300); --log-quiet: var(--gray-500);
+    --selection-bg: var(--bright-blue-mix-m68); --selection-text: var(--white);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --surface-base: var(--deep-blue-900); --surface-foreground: var(--surface-blue-sb8); --surface-foreground-subtle: var(--surface-blue-sb4);
+  --text-emphasis: var(--gray-100); --text-regular: var(--gray-200); --text-subtle: var(--gray-300);
+  --text-brand: var(--bright-blue-600); --text-brand-alt: var(--bright-blue-200); --text-link: var(--bright-blue-400);
+  --border-subtle: var(--deep-blue-tint-t88); --border-regular: var(--deep-blue-tint-t76); --border-emphasis: var(--deep-blue-400); --border-brand: var(--bright-blue-600);
+  --status-information: var(--bright-blue-400); --status-information-text: var(--bright-blue-400); --status-information-subtle: var(--bright-blue-mix-m84);
+  --status-success: var(--green-400); --status-success-text: var(--green-400); --status-success-subtle: var(--green-mix-m84);
+  --status-caution: var(--orange-400); --status-caution-text: var(--orange-400); --status-caution-subtle: var(--orange-mix-m84);
+  --status-critical: var(--red-400); --status-critical-text: var(--red-300); --status-critical-subtle: var(--red-mix-m84);
+  --status-neutral: var(--gray-400); --status-neutral-text: var(--gray-400); --status-neutral-subtle: var(--gray-mix-m84);
+  --secondary-bg: var(--deep-blue-m16); --secondary-bg-hover: var(--deep-blue-m32); --secondary-bg-pressed: var(--deep-blue-m48); --secondary-text: var(--bright-blue-400);
+  --tertiary-bg-hover: var(--surface-blue-sb4); --tertiary-bg-pressed: var(--surface-blue-sb8);
+  --gray-tertiary-bg-hover: var(--surface-blue-sb4); --gray-tertiary-bg-pressed: var(--surface-blue-sb8);
+  --disabled-bg: var(--surface-blue-sb12); --disabled-text: var(--gray-400);
+  --selected-bg: var(--bright-blue-mix-m84); --selected-text: var(--gray-100);
+  --focus: var(--bright-blue-400);
+  --tabs-bg: var(--surface-blue-sb4); --badge-information-border: var(--bright-blue-mix-m68); --signifier: var(--bright-blue-200);
+  --graphic-brand: var(--bright-blue-600); --graphic-brand-alt: var(--bright-blue-200); --graphic-minimal: var(--gray-400); --graphic-track: var(--deep-blue-tint-t88);
+  --log-bg: var(--deep-blue-900); --log-text: var(--gray-300); --log-quiet: var(--gray-500);
+  --selection-bg: var(--bright-blue-mix-m68); --selection-text: var(--white);
+  color-scheme: dark;
+}
+
+/* ---- Base ------------------------------------------------------------------------------- */
+
+*, *::before, *::after { box-sizing: border-box; }
+/* Every size is in rem at the DLS's own scale (16 px body, LDR-0047), so a reader's browser text
+   size scales type, controls and panels together. Hairlines and focus rings stay in px. */
+html { -webkit-text-size-adjust: 100%; scrollbar-color: var(--border-emphasis) transparent; }
+body {
+  margin: 0; font: 1rem/1.5 var(--sans); color: var(--text-regular); background: var(--surface-base);
+  font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
+}
+::selection { background: var(--selection-bg); color: var(--selection-text); }
+input, textarea { caret-color: var(--focus); }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--radius-element); }
+
+/* DLS type scale (Typography usage): Body 16/24, Small 14/22, XSmall 12/18. Headings get their
+   prominence from scale and weight: the page heading Large 32/40 Medium in Brand Alt, section
+   headings Medium 24/32 Book, then Small 20/28 Medium and Body Bold 16/24. Never all caps. */
+h1, h2, h3, h4 { color: var(--text-emphasis); margin: 0; text-wrap: balance; }
+h1 { font-size: 2rem; line-height: 2.5rem; font-weight: 500; letter-spacing: -0.01em; color: var(--text-brand-alt); overflow-wrap: anywhere; }
+h2 { font-size: 1.5rem; line-height: 2rem; font-weight: 400; letter-spacing: -0.005em; }
+h3 { font-size: 1.25rem; line-height: 1.75rem; font-weight: 500; }
+h4 { font-size: 1rem; line-height: 1.5rem; font-weight: 600; }
+p { margin: 0; text-wrap: pretty; }
+
+/* Links: plain in the interface, underlined where they sit in running text. */
+a { color: var(--text-link); text-decoration: none; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+a:hover { text-decoration: underline; }
+p a:not(.btn), dd a, .howto li a, .help a, .empty a { text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); }
+p a:not(.btn):hover, dd a:hover, .howto li a:hover { text-decoration-color: currentColor; }
+a.btn, a.btn:hover, .caption a, .more a, .pager a { text-decoration: none; }
+
+.muted { color: var(--text-subtle); }
+.nowrap { white-space: nowrap; }
+.mono { font-family: var(--mono); font-size: .875em; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.skip { position: absolute; left: var(--s4); top: -48px; background: var(--surface-foreground); color: var(--text-link); padding: var(--s2) var(--s3); border-radius: var(--radius); z-index: 3; }
+.skip:focus { top: var(--s4); }
+.icon { width: 1rem; height: 1rem; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---- Shell: a quiet sidebar and one content column -------------------------------------- */
+
+.shell { display: grid; grid-template-columns: 14.5rem minmax(0, 1fr); min-height: 100vh; }
+.rail {
+  background: var(--surface-foreground); border-right: 1px solid var(--border-subtle); display: flex; flex-direction: column;
+  padding: var(--s4); position: sticky; top: 0; height: 100vh;
+}
+.rail .name { font-size: 1rem; font-weight: 600; letter-spacing: -0.01em; color: var(--text-brand-alt); padding: var(--s1) var(--s2) var(--s5); }
+.rail .name:hover { text-decoration: none; }
+.rail ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; }
+.rail a.area {
+  position: relative; display: flex; align-items: center; gap: var(--s3); height: 2.5rem; padding: 0 var(--s3);
+  border-radius: var(--radius); color: var(--text-link); font-weight: 500;
+}
+/* DLS Vertical Navigation: menu items in Link blue, Tint hover and pressed; the current page in
+   Brand Deep Blue with its signifier, a bar at the item's start. */
+.rail a.area:hover { background: var(--tertiary-bg-hover); text-decoration: none; }
+.rail a.area:active { background: var(--tertiary-bg-pressed); }
+.rail a.area[aria-current="page"] { color: var(--text-brand-alt); font-weight: 600; }
+.rail a.area[aria-current="page"]::before { content: ""; position: absolute; left: 0; top: 0.5rem; bottom: 0.5rem; width: 3px; border-radius: 2px; background: var(--signifier); }
+.rail .foot { margin-top: auto; padding: var(--s3) var(--s2) 0; display: grid; gap: var(--s3); font-size: 0.875rem; color: var(--text-subtle); }
+.rail .foot a, .rail .foot button { color: var(--text-subtle); display: inline-flex; gap: var(--s2); align-items: center; width: fit-content; }
+.rail .foot a:hover, .rail .foot button:hover { color: var(--text-emphasis); text-decoration: none; }
+.rail button { background: none; border: 0; padding: 0; font: inherit; cursor: pointer; }
+.menu-toggle { display: none; }
+
+main { padding: var(--s6) var(--margin) var(--s7); width: 100%; min-width: 0; }  /* fills the window: no empty column at the right; prose keeps its measure */
+.head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--s3) var(--s4); margin-bottom: var(--s5); min-height: var(--control-h); }
+.lede { max-width: var(--measure); margin: calc(-1 * var(--s3)) 0 var(--s5); color: var(--text-subtle); }
+.lede-sm { margin-bottom: var(--s3); max-width: var(--measure); }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.section { margin-top: var(--s6); }
+.section > h2 { margin-bottom: var(--s3); }
+.more { margin-top: var(--s3); font-size: 0.875rem; }
+
+/* ---- Controls --------------------------------------------------------------------------- */
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--s2); height: var(--button-h);
+  padding: 0 var(--s4); border-radius: var(--radius); border: 1px solid transparent;
+  font: 500 1rem/1 var(--sans); white-space: nowrap; cursor: pointer;
+}
+.btn:hover { text-decoration: none; }
+.btn.sm { height: var(--control-h); padding: 0 var(--s3); font-size: 0.875rem; }   /* DLS Small: dense rows only */
+/* DLS CTA link: a link that takes you to another page wears the button's look and a chevron. */
+.btn.cta::after { content: ""; width: 0.375rem; height: 0.375rem; margin-left: 2px; border-right: 1.5px solid currentColor; border-top: 1.5px solid currentColor; transform: rotate(45deg); flex: none; }
+a.btn.cta:hover { text-decoration: underline; text-underline-offset: 3px; }
+.btn.primary { background: var(--primary-bg); color: var(--on-primary); }
+.btn.primary:hover { background: var(--primary-bg-hover); }
+.btn.primary:active { background: var(--primary-bg-pressed); }
+.btn.secondary { background: var(--secondary-bg); color: var(--secondary-text); border-color: var(--border-brand); }
+.btn.secondary:hover { background: var(--secondary-bg-hover); }
+.btn.secondary:active { background: var(--secondary-bg-pressed); }
+/* A choice that holds (the chosen prompt): the Secondary button kept in its Pressed state, where
+   the DLS changes background and text. */
+.btn.secondary.pressed, .btn.secondary.pressed:hover { background: var(--secondary-bg-pressed); color: var(--selected-text); }
+.btn[disabled], .btn[aria-disabled="true"] { background: var(--disabled-bg); color: var(--disabled-text); border-color: transparent; cursor: not-allowed; }
+
+.form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); justify-items: start; }
+/* DLS Text Input: label, then hint text, then the field, then any message; 8 between the hint
+   and the field, the hint tight under its label. */
+.field { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); width: 100%; max-width: 27.5rem; min-width: 0; }
+.field label, .field .label { font-weight: 500; margin: 0; }
+.field > .help { margin-top: calc(-1 * var(--s1)); }
+.field.check { grid-template-columns: auto 1fr; align-items: center; column-gap: var(--s3); row-gap: 0; min-height: 3rem; }
+.field.check .help { grid-column: 2; margin-top: 0; }
+.field input:not([type="checkbox"], [type="radio"]), .field textarea, .find input {
+  font: inherit; color: var(--text-regular); background: var(--surface-foreground); border: 1px solid var(--border-emphasis); border-radius: var(--radius);
+  height: var(--field-h); padding: 0 var(--s4); width: 100%;
+}
+/* DLS Search: the search icon inside the field, at its end. */
+.search-box { position: relative; }
+.search-box input { padding-right: 2.75rem; }
+.search-box .icon { position: absolute; right: var(--s4); top: 50%; translate: 0 -50%; width: 1.25rem; height: 1.25rem; color: var(--text-link); pointer-events: none; }
+.search-box input::-webkit-search-cancel-button { display: none; }
+/* DLS Split Button for uploads: the main action and a chevron for the related ones, a divider
+   between, one 44 Secondary button outline; the menu below on Foreground with a shadow. */
+.upload { position: relative; display: grid; gap: var(--s2); justify-items: start; }
+.file-native { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; }
+.split { position: relative; display: inline-flex; }
+.split > .split-main { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.split-more > summary { list-style: none; width: 2.75rem; padding: 0; margin-left: -1px; border-top-left-radius: 0; border-bottom-left-radius: 0; border-left-color: var(--border-brand); position: relative; }
+.split-more > summary::-webkit-details-marker { display: none; }
+.split-more > summary::before { content: ""; position: absolute; left: -1px; top: 0.625rem; bottom: 0.625rem; width: 1px; background: var(--secondary-text); opacity: .5; }  /* the divider */
+.split-more > summary .icon { width: 1.25rem; height: 1.25rem; transition: rotate 120ms ease-out; }
+.split-more[open] > summary .icon { rotate: 180deg; }
+.split .menu { position: absolute; z-index: 20; top: calc(100% + 0.25rem); left: 0; min-width: 100%; padding: var(--s2) 0; border: 1px solid var(--border-subtle); border-radius: var(--radius); background: var(--surface-foreground); box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / .16); display: grid; }
+.split .menu button { min-height: 2.75rem; padding: 0 var(--s4); border: 0; background: none; text-align: left; font: 1rem/1.5 var(--sans); color: var(--text-regular); white-space: nowrap; cursor: pointer; }
+.split .menu button:hover, .split .menu button:focus-visible { background: var(--gray-tertiary-bg-hover); }
+.upload-names { margin: 0; font-size: 0.875rem; color: var(--text-subtle); overflow-wrap: anywhere; }
+.upload-names.chosen { color: var(--text-regular); }
+
+/* DLS Multi Select: a 48 field showing what is chosen ("Any", the one, or "3 items") opens a panel
+   of 24 px checkboxes on Foreground, 8 px corners and a shadow, over the content below. */
+details.ms { position: relative; }
+details.ms > summary { list-style: none; display: flex; align-items: center; justify-content: space-between; gap: var(--s2); height: var(--field-h); padding: 0 var(--s3) 0 var(--s4); border: 1px solid var(--border-emphasis); border-radius: var(--radius); background: var(--surface-foreground); color: var(--text-regular); cursor: pointer; }
+details.ms > summary::-webkit-details-marker { display: none; }
+details.ms > summary:hover { border-color: var(--text-subtle); }
+details.ms > summary:focus-visible { outline: 2px solid var(--focus); border-color: transparent; }
+details.ms[open] > summary { border-color: var(--focus); }
+details.ms > summary [data-ms-value] { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+details.ms > summary .icon { width: 1.25rem; height: 1.25rem; color: var(--text-link); transition: rotate 120ms ease-out; }
+details.ms[open] > summary .icon { rotate: 180deg; }
+.ms-panel { position: absolute; z-index: 20; top: calc(100% + 0.25rem); left: 0; right: 0; max-height: 20rem; overflow-y: auto; padding: var(--s2) 0; border: 1px solid var(--border-subtle); border-radius: var(--radius); background: var(--surface-foreground); box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / .16); }
+.ms-panel label { display: flex; align-items: center; gap: var(--s3); min-height: 3rem; padding: 0 var(--s4); cursor: pointer; font-weight: 400; }
+.ms-panel label:hover { background: var(--gray-tertiary-bg-hover); }
+.ms-panel input[type="checkbox"] { width: 1.5rem; height: 1.5rem; margin: 0; flex: none; accent-color: var(--primary-bg); }
+/* DLS Dropdown, single select: the same field and panel; each option is a row (its radio hidden,
+   still what the keyboard moves), the chosen one Selected, with a tick at its end. */
+details.ms.single .ms-panel label { position: relative; justify-content: space-between; }
+details.ms.single .ms-panel input[type="radio"] { position: absolute; opacity: 0; pointer-events: none; }
+details.ms.single .ms-panel label:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: -2px; }
+details.ms.single .ms-panel label:has(:checked) { background: var(--selected-bg); color: var(--selected-text); font-weight: 600; }
+details.ms.single .ms-panel label:has(:checked)::after { content: ""; flex: none; width: 1.25rem; height: 1.25rem; background: currentColor; -webkit-mask: var(--i-tick) center / contain no-repeat; mask: var(--i-tick) center / contain no-repeat; }
+.field input[type="file"] { height: auto; padding: 0.3125rem 0.375rem; }
+.field input[type="file"]::file-selector-button { font: 500 0.875rem/1 var(--sans); color: var(--text-emphasis); background: var(--surface-foreground-subtle); border: 1px solid var(--border-regular); border-radius: var(--radius-element); padding: var(--s1) var(--s3); margin-right: var(--s2); cursor: pointer; }
+.field textarea { height: auto; padding: var(--s2) var(--s3); resize: vertical; }
+.field input[type="checkbox"] { width: 1.5rem; height: 1.5rem; accent-color: var(--primary-bg); margin: 0; cursor: pointer; }  /* DLS Checkbox: 24 box */
+.field.check label { cursor: pointer; }
+.field input:hover, .field textarea:hover { border-color: var(--text-subtle); }
+.field input:focus-visible, .field textarea:focus-visible, .find input:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; border-color: transparent; }
+.help { font-size: 0.875rem; color: var(--text-subtle); }
+/* DLS Notification, component level: the status icon and a message in its colour, below the
+   field or form it is about. */
+.form-error { display: flex; align-items: flex-start; gap: var(--s2); margin: 0; color: var(--status-critical-text); max-width: var(--measure); }
+.form-error::before { content: ""; flex: none; width: 1.25rem; height: 1.25rem; margin-top: 1px; background: var(--status-critical); -webkit-mask: var(--i-alert) center / 1.25rem no-repeat; mask: var(--i-alert) center / 1.25rem no-repeat; }
+
+/* DLS Notification, page level: the tone's Subtle background and border, its icon, a bold heading
+   and the message; 16 around. Below the page header, pushing content down; never sticky. */
+.notice { --tone: var(--status-information); --tone-bg: var(--status-information-subtle);
+  position: relative; display: grid; gap: var(--s1); padding: var(--s4) var(--s4) var(--s4) calc(var(--s4) + 1.25rem + var(--s3));
+  margin: 0 0 var(--s5); border: 1px solid var(--tone); border-radius: var(--radius); background: var(--tone-bg); color: var(--text-regular); }
+.notice::before { content: ""; position: absolute; left: var(--s4); top: calc(var(--s4) + 1px); width: 1.25rem; height: 1.25rem; background: var(--tone); -webkit-mask: var(--i-info) center / 1.25rem no-repeat; mask: var(--i-info) center / 1.25rem no-repeat; }
+.notice > strong, .notice > h2 { font-size: 0.875rem; font-weight: 600; color: var(--text-emphasis); }
+.notice p { margin: 0; max-width: var(--measure); }
+.notice.success { --tone: var(--status-success); --tone-bg: var(--status-success-subtle); }
+.notice.success::before { -webkit-mask-image: var(--i-check); mask-image: var(--i-check); }
+.notice.caution { --tone: var(--status-caution); --tone-bg: var(--status-caution-subtle); }
+.notice.critical { --tone: var(--status-critical); --tone-bg: var(--status-critical-subtle); }
+.notice.caution::before, .notice.critical::before { -webkit-mask-image: var(--i-alert); mask-image: var(--i-alert); }
+.notice.slim { padding-top: var(--s3); padding-bottom: var(--s3); }
+.notice.slim::before { top: calc(var(--s3) + 1px); }
+.form-error:focus { outline: none; }
+.copyable { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s1); max-width: 100%; }
+.copyable > .mono { overflow-wrap: anywhere; }
+button.copy {
+  display: inline-flex; align-items: center; gap: var(--s1); font: 500 0.75rem/1 var(--sans); color: var(--text-link);
+  background: transparent; border: 0; border-radius: var(--radius-element); height: 1.5rem; padding: 0 var(--s2); cursor: pointer;
+}
+button.copy:hover { background: var(--tertiary-bg-hover); }
+button.copy:active { background: var(--tertiary-bg-pressed); }
+
+/* ---- Status: a dot beside a plain word ------------------------------------------------- */
+
+.pill { display: inline-flex; align-items: center; gap: var(--s2); font-size: 0.875rem; font-weight: 500; color: var(--text-emphasis); white-space: nowrap; line-height: 1.25rem; }
+.pill::before { content: ""; width: 0.5rem; height: 0.5rem; border-radius: 50%; flex: none; background: var(--status-neutral); }
+.pill.running::before { background: var(--status-information); }
+.pill.done::before { background: var(--status-success); }
+.pill.failed { color: var(--status-critical-text); }
+.pill.failed::before { background: var(--status-critical); }
+.pill.blocked { color: var(--status-caution-text); }
+.pill.blocked::before { background: var(--status-caution); }
+.pill.lost::before { background: transparent; box-shadow: inset 0 0 0 1.5px var(--status-neutral); }
+
+.badges { list-style: none; margin: var(--s2) 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s2); }
+/* DLS Text Badge: a short label on its tone's Subtle background, a matching border, 4 px corners. */
+.badge { display: inline-flex; align-items: center; font-size: 0.75rem; font-weight: 500; color: var(--status-neutral-text); background: var(--status-neutral-subtle); border: 1px solid var(--border-subtle); border-radius: var(--radius-element); padding: 0 0.375rem; line-height: 1.25rem; white-space: nowrap; }
+.badge.cost, .badge.information { color: var(--status-information-text); background: var(--status-information-subtle); border-color: var(--badge-information-border); }
+
+progress { appearance: none; width: 8em; height: 0.375rem; border: 0; border-radius: var(--round); background: var(--graphic-track); vertical-align: middle; }
+progress::-webkit-progress-bar { background: var(--graphic-track); border-radius: 999px; }
+progress::-webkit-progress-value { background: var(--graphic-brand); border-radius: 999px; }
+progress::-moz-progress-bar { background: var(--graphic-brand); border-radius: 999px; }
+.progress-cell { display: grid; gap: var(--s1); font-size: 0.875rem; }
+.progress-fact dd { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+
+/* ---- Cards and tables ------------------------------------------------------------------- */
+
+.panel { background: var(--surface-foreground); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: var(--s5); }
+.panel + .panel { margin-top: var(--s4); }
+
+.table-wrap { overflow-x: auto; background: var(--surface-foreground); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); }
+table { border-collapse: collapse; width: 100%; }
+th { text-align: left; font-size: 0.875rem; line-height: 1.375rem; font-weight: 600; color: var(--text-emphasis); padding: var(--s2) var(--s4); height: 2.25rem; border-bottom: 1px solid var(--border-subtle); background: var(--surface-foreground-subtle); }
+.table-wrap th:first-child { border-top-left-radius: var(--radius-lg); }
+.table-wrap th:last-child { border-top-right-radius: var(--radius-lg); }
+td { padding: var(--s3) var(--s4); border-bottom: 1px solid var(--border-subtle); vertical-align: top; }
+tr:last-child td { border-bottom: 0; }
+.table-wrap tbody tr:hover td { background: var(--gray-tertiary-bg-hover); }
+td a { color: var(--text-link); font-weight: 500; }
+td a:hover { text-decoration: underline; }
+.num { text-align: right; white-space: nowrap; }
+table.compact th { background: transparent; padding: var(--s2) var(--s4) var(--s2) 0; height: auto; }
+table.compact td { padding: var(--s2) var(--s4) var(--s2) 0; }
+td time { white-space: nowrap; }
+.detail { display: block; color: var(--text-subtle); font-size: 0.875rem; margin-top: 2px; }
+.empty { border: 1px dashed var(--border-regular); border-radius: var(--radius-lg); padding: var(--s5); color: var(--text-subtle); }
+.empty p { max-width: var(--measure); }
+.empty h2, .empty h3 { font-size: 1rem; line-height: 1.5rem; font-weight: 600; margin-bottom: var(--s1); }
+.actions-line { margin-top: var(--s2); }
+/* DLS Navigational Tabs: links to filtered views in a container; the selected one on Foreground
+   with its signifier underneath, the rest in Link blue with Tint hover and pressed. */
+.filters { display: flex; flex-wrap: wrap; gap: var(--s1); width: fit-content; max-width: 100%; padding: var(--s1); margin-bottom: var(--s4); background: var(--tabs-bg); border-radius: var(--radius); }
+.filters a { position: relative; height: 2.25rem; display: inline-flex; align-items: center; padding: 0 var(--s4); border-radius: var(--radius-element); color: var(--text-link); font-weight: 500; }
+.filters a:hover { background: var(--tertiary-bg-hover); text-decoration: none; }
+.filters a:active { background: var(--tertiary-bg-pressed); }
+.filters a[aria-current="page"] { background: var(--surface-foreground); color: var(--text-emphasis); }
+.filters a[aria-current="page"]::after { content: ""; position: absolute; left: var(--s2); right: var(--s2); bottom: 0; height: 3px; border-radius: 2px; background: var(--signifier); }
+.find { display: flex; flex-wrap: wrap; align-items: end; gap: var(--s3) var(--s4); margin-bottom: var(--s4); }
+.find .field { width: auto; flex: 1 1 11.25rem; max-width: 16.25rem; }
+.find .field.wide { flex-basis: 17.5rem; max-width: 21.25rem; }
+.find > .btn { margin-bottom: 2px; }  /* a Medium button (44) centred on a 48 field */
+.find-form { margin-bottom: var(--s4); }
+.find-form .find { margin-bottom: var(--s2); }
+/* DLS Multi Select "filled with tags": each filter in use is a neutral tag that removes itself. */
+.chips { list-style: none; margin: 0 0 var(--s4); padding: 0; display: flex; flex-wrap: wrap; gap: var(--s2); }
+.chips li { display: inline-flex; align-items: center; height: 2rem; padding: 0 var(--s1) 0 var(--s3); border: 1px solid var(--border-emphasis); border-radius: var(--round); background: var(--surface-foreground); color: var(--text-regular); font-size: 0.875rem; }
+.chips a { display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; margin-left: var(--s1); border-radius: 50%; color: var(--text-link); }
+.chips a:hover { background: var(--tertiary-bg-hover); text-decoration: none; }
+.chips a:active { background: var(--tertiary-bg-pressed); }
+.chips .icon { width: 0.875rem; height: 0.875rem; }
+.facts-note { margin: 0 0 var(--s4); }
+
+/* DLS Pagination: previous and next chevron buttons, kept in place and disabled at the ends,
+   16 below the content it pages. */
+.pager { display: flex; gap: var(--s2); align-items: center; margin-top: var(--s4); font-size: 0.875rem; color: var(--text-subtle); }
+.pager .range { margin-right: var(--s2); }
+.pager a, .pager [aria-disabled="true"] { display: inline-grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 50%; color: var(--text-link); }
+.pager a:hover { background: var(--tertiary-bg-hover); }
+.pager a:active { background: var(--tertiary-bg-pressed); }
+.pager [aria-disabled="true"] { color: var(--disabled-text); cursor: not-allowed; }
+.pager .icon { width: 1.25rem; height: 1.25rem; }
+.failure, .next { margin-top: var(--s4); padding-top: var(--s4); border-top: 1px solid var(--border-subtle); display: grid; gap: var(--s2); max-width: 80ch; }
+.failure { border-top: 0; padding: var(--s4); border-radius: var(--radius-container-sm); background: var(--status-critical-subtle); }
+.failure .reason, .failure p { color: var(--text-emphasis); }
+.failure h2, .next h2 { font-size: 0.875rem; }
+.failure .reason { color: var(--text-emphasis); overflow-wrap: anywhere; }
+.next .actions { margin: 0; }
+pre.log {
+  margin: 0; max-height: 62vh; overflow: auto; padding: var(--s4); border-radius: var(--radius-lg);
+  background: var(--log-bg); color: var(--log-text); font: 0.75rem/1.65 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere;
+  border: 1px solid var(--border-subtle); scrollbar-color: var(--log-quiet) transparent;
+}
+pre.log[data-finished="false"]:empty::before { content: "Waiting for output…"; color: var(--log-quiet); }
+pre.log::selection { background: var(--selection-bg); color: var(--selection-text); }
+/* DLS Multi-Step Tracker (vertical): every stage of the line, done ones a Success check on a solid
+   line, the current one an Information ring, the ones not reached hollow on a dashed line. */
+.tracker { list-style: none; margin: 0; padding: 0; display: grid; max-width: 51.25rem; }
+.tracker li { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); min-height: 2.5rem; padding: 0 0 var(--s4) var(--s7); }
+.tracker li::before { content: ""; position: absolute; z-index: 1; left: 0; top: 0; width: 1.5rem; height: 1.5rem; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--border-emphasis); background: var(--node-bg, var(--surface-base)); }  /* DLS tracker node: 24 */
+.tracker li:not(:last-child)::after { content: ""; position: absolute; left: 0.6875rem; top: 1.75rem; bottom: 0.25rem; border-left: 2px dashed var(--border-regular); }
+.tracker li.done::before { border: 0; background: var(--status-success) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 8.2 7 10.5l4.5-5' fill='none' stroke='white' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 24px no-repeat; }
+.tracker li.done:not(:last-child)::after { border-left-style: solid; border-left-color: var(--status-success); }
+.tracker li.current::before { border: 2px solid var(--status-information); background: radial-gradient(circle, var(--status-information) 0 0.25rem, var(--node-bg, var(--surface-base)) 0.2812rem); }
+.tracker li.failed::before { border: 0; background: var(--status-critical) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M5.5 5.5l5 5M10.5 5.5l-5 5' fill='none' stroke='white' stroke-width='1.75' stroke-linecap='round'/%3E%3C/svg%3E") center / 24px no-repeat; }
+.tracker li.stopped::before { border: 0; background: var(--status-neutral) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M5.5 5.5l5 5M10.5 5.5l-5 5' fill='none' stroke='white' stroke-width='1.75' stroke-linecap='round'/%3E%3C/svg%3E") center / 24px no-repeat; }
+.tracker .s { font-weight: 500; color: var(--text-emphasis); }
+.tracker .todo .s { font-weight: 400; color: var(--text-subtle); }
+.tracker .failed .s { color: var(--status-critical-text); }
+.tracker .t { color: var(--text-subtle); }
+.tracker .d { color: var(--text-subtle); overflow-wrap: anywhere; }
+.tracker .gap { font-size: 0.75rem; margin-left: var(--s1); }
+/* DLS Accordion, Panel: a group of panels between dividers, the whole header selectable, the
+   heading with its count as subtext, the chevron at the right edge (down closed, up open) on a
+   Tint circle on hover. Closed by default. */
+.fold.group { border-top: 1px solid var(--border-subtle); }
+.fold.group:not(:has(+ .fold.group)) { border-bottom: 1px solid var(--border-subtle); }
+.fold.group + .fold.group { margin-top: 0; }
+.fold.group > summary {
+  position: relative; list-style: none; cursor: pointer; display: flex; align-items: baseline; gap: var(--s2);
+  min-height: 3rem; padding: var(--s3) var(--s7) var(--s3) 0; font-size: 1rem; line-height: 1.5rem; font-weight: 600; color: var(--text-emphasis);
+}
+.fold.group > summary .count { margin: 0; font-size: 0.875rem; font-weight: 400; }
+.fold.group > summary::before {  /* the indicator's circle: Tint on hover and pressed */
+  content: ""; position: absolute; right: 0; top: 0.5rem; width: 2rem; height: 2rem; border-radius: 50%;
+}
+.fold.group > summary::after {  /* the chevron, in Link blue in both themes */
+  content: ""; position: absolute; right: 0.5rem; top: 1rem; width: 1rem; height: 1rem; background: var(--text-link);
+  -webkit-mask: center / 16px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 6l4.5 4.5L12.5 6' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  mask: center / 16px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 6l4.5 4.5L12.5 6' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+.fold.group[open] > summary::after { transform: rotate(180deg); }
+.fold.group > summary:hover::before { background: var(--tertiary-bg-hover); }
+.fold.group > summary:active::before { background: var(--tertiary-bg-pressed); }
+.fold.group > summary:focus-visible { outline-offset: -2px; border-radius: var(--radius); }
+.fold.group > :not(summary) { margin-bottom: var(--s4); }
+
+/* DLS Accordion, Text: a tertiary button that says what it shows, "Show" closed and "Hide" open. */
+.fold:not(.group) { margin-top: var(--s1); }
+.fold:not(.group) > summary, .raw > summary {
+  list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: var(--s1); height: 2rem;
+  padding: 0 var(--s2); margin-left: calc(-1 * var(--s2)); border-radius: var(--radius);
+  font-size: 0.875rem; font-weight: 500; color: var(--text-link);
+}
+.fold > summary::-webkit-details-marker, .raw > summary::-webkit-details-marker { display: none; }
+.fold:not(.group) > summary:hover, .raw > summary:hover { background: var(--tertiary-bg-hover); }
+.fold:not(.group) > summary:active, .raw > summary:active { background: var(--tertiary-bg-pressed); }
+.fold:not(.group) > summary .count { margin: 0; color: inherit; font-weight: 400; }
+details > summary .when-open, details[open] > summary .when-closed { display: none; }
+details[open] > summary .when-open { display: inline; }
+.fold > .items, .fold > .needs { margin-top: var(--s2); }
+.fold > .why { margin-top: var(--s1); }
+/* ---- Narrow windows and phones ---------------------------------------------------------- */
+
+@media (max-width: 1279px) { :root { --margin: var(--s6); } }
+
+@media (max-width: 1023px) {
+  :root { --margin: var(--s5); }
+}
+
+@media (max-width: 799px) {
+  :root { --margin: var(--s4); }
+  :root { --control-h: 2.25rem; }  /* touch targets */
+  /* DLS Data Table: compact padding at the small breakpoint and below. */
+  th { padding: var(--s2) var(--s3); }
+  td { padding: var(--s2) var(--s3); }
+  .shell { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }  /* a short page must not stretch the bar */
+  .rail { border-right: 0; border-bottom: 1px solid var(--border-subtle); position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; padding: var(--s2) var(--s4); }
+  .rail .name { padding: 0; }
+  .menu-toggle { display: inline-flex; margin-left: auto; height: 3rem; width: 3rem; align-items: center; justify-content: center; color: var(--text-emphasis) !important; border-radius: var(--radius); }
+  .menu-toggle:hover { background: var(--gray-tertiary-bg-hover); }
+  .menu-toggle:active { background: var(--gray-tertiary-bg-pressed); }
+  .menu-toggle .icon { width: 1.5rem; height: 1.5rem; }
+  .rail nav { flex-basis: 100%; display: none; padding: var(--s2) 0; }
+  .rail.open nav { display: block; }
+  .rail .foot { display: none; }
+  .rail.open .foot { display: grid; flex-basis: 100%; padding: var(--s2) var(--s3) var(--s3); }
+  main { padding-top: var(--s5); padding-bottom: var(--s6); }
+  h1 { font-size: 1.5rem; line-height: 2rem; }
+  h2 { font-size: 1.25rem; line-height: 1.75rem; }
+  .panel { padding: var(--s4); }
+}
+@media (max-width: 799px) {
+  /* Tables become one labelled block per row. */
+  table.stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  table.stack tr { display: block; padding: var(--s3) 0; border-bottom: 1px solid var(--border-subtle); }
+  .table-wrap table.stack tr { padding: var(--s3) var(--s4); }
+  table.stack tr:last-child { border-bottom: 0; }
+  table.stack td { display: grid; grid-template-columns: 8em 1fr; gap: var(--s3); padding: 2px 0; border: 0; text-align: left; overflow-wrap: anywhere; background: transparent !important; }
+  table.stack td::before { content: attr(data-label); color: var(--text-subtle); font: 0.875rem/1.6 var(--sans); }
+  .find .field { max-width: none; flex: 1 1 40%; }
+  .find .field:first-child { flex-basis: 100%; }
+  .tracker li { grid-template-columns: 1fr; gap: 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .btn, .rail a.area, .filters a, button.copy, .menu-toggle, .fold > summary, .table-wrap td, .switcher > summary { transition: background-color 120ms ease-out, color 120ms ease-out; }
+}
+/* DLS Segmented Control: 2-5 options in a container, one selected: Foreground, a check before
+   its label. Native radios, so arrow keys move the choice and it works without JavaScript. */
+.field.mode { border: 0; margin: 0; padding: 0; min-width: 0; max-width: none; }
+.field.mode legend { padding: 0; margin-bottom: var(--s2); }
+.segmented { justify-self: start; display: inline-flex; flex-wrap: nowrap; gap: var(--s1); overflow-x: auto; padding: var(--s1); max-width: 100%; background: var(--tabs-bg); border-radius: var(--radius); }
+.segmented label { position: relative; display: inline-flex; align-items: center; gap: var(--s2); min-height: 2.75rem; padding: 0 var(--s4); white-space: nowrap; flex: none; border-radius: var(--radius-element); color: var(--text-link); font-weight: 500; cursor: pointer; }
+.segmented input { position: absolute; opacity: 0; pointer-events: none; }
+.segmented .icon { display: none; width: 1.25rem; height: 1.25rem; stroke-width: 2; }
+.segmented label:hover { background: var(--tertiary-bg-hover); }
+.segmented label:active { background: var(--tertiary-bg-pressed); }
+.segmented label:has(:checked) { background: var(--surface-foreground); color: var(--text-emphasis); box-shadow: 0 1px 2px rgb(0 0 0 / .12); }
+.segmented label:has(:checked) .icon { display: block; color: var(--text-link); }
+.segmented label:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: 0; }
+/* DLS Sortable data table: the header is a button; the arrow shows the order. */
+th button[data-sort] { display: inline-flex; align-items: center; gap: var(--s1); padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
+th button[data-sort] .icon { width: 1rem; height: 1rem; opacity: 0; transition: rotate 120ms ease-out; }
+th[aria-sort] button[data-sort] .icon { opacity: 1; color: var(--text-link); }
+th[aria-sort="ascending"] button[data-sort] .icon { rotate: 180deg; }
+@media (max-width: 567px) {
+  .segmented label { padding: 0 0.375rem; gap: var(--s1); }  /* three options fit at 320 px, unwrapped */
+  /* DLS Navigational Tabs, Compact: one row that scrolls sideways when it overflows. */
+  .filters.tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .filters.tabs a { flex: none; padding: 0 var(--s3); }
+}
+@media (max-width: 799px) {
+  td.num, th.num { text-align: left; }
+  td.num > span { justify-content: flex-start; }
+}
+
+/* ---- AILN additions (DESIGN.md "AILN additions") ----------------------------------------- */
+
+/* Store switcher, a DLS Navigation pop-over: a button naming the store, opening a list of links. */
+.switcher { position: relative; margin: 0 0 var(--s4); }
+.switcher > summary {
+  list-style: none;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--s2); width: 100%;
+  min-height: 3rem; padding: var(--s1) var(--s3); border: 1px solid var(--border-subtle); border-radius: var(--radius);
+  background: var(--surface-foreground); color: var(--text-brand-alt); font: inherit; text-align: left; cursor: pointer;
+}
+.switcher > summary:hover { background: var(--tertiary-bg-hover); }
+.switcher > summary:active { background: var(--tertiary-bg-pressed); }
+.switcher .which { font-size: 0.875rem; line-height: 1.375rem; color: var(--text-subtle); }
+.switcher .store { font-weight: 600; overflow-wrap: anywhere; }
+.switcher > summary::-webkit-details-marker { display: none; }
+.switcher > summary .icon { grid-row: 1 / span 2; grid-column: 2; width: 1.25rem; height: 1.25rem; color: var(--text-link); }
+.switcher[open] > summary .icon { rotate: 180deg; }
+.switcher .popover {
+  position: absolute; z-index: 30; top: calc(100% + 0.25rem); left: 0; width: 100%; min-width: 14rem; max-height: 60vh; overflow-y: auto;
+  padding: var(--s2) 0; border: 1px solid var(--border-subtle); border-radius: var(--radius-container-sm);
+  background: var(--surface-foreground); box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / .16);
+}
+.switcher .popover ul { list-style: none; margin: 0; padding: 0; }
+.switcher .popover a { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); min-height: 2.75rem; padding: var(--s2) var(--s4); color: var(--text-regular); overflow-wrap: anywhere; }
+.switcher .popover a:hover { background: var(--gray-tertiary-bg-hover); text-decoration: none; }
+.switcher .popover a:active { background: var(--gray-tertiary-bg-pressed); }
+.switcher .popover a[aria-current="page"] { background: var(--selected-bg); color: var(--selected-text); font-weight: 600; }
+.switcher .popover a[aria-current="page"]::after { content: ""; flex: none; width: 1.25rem; height: 1.25rem; background: currentColor; -webkit-mask: var(--i-tick) center / contain no-repeat; mask: var(--i-tick) center / contain no-repeat; }
+.switcher .popover a:focus-visible { outline-offset: -2px; }
+.switcher .popover .manage { margin-top: var(--s2); padding-top: var(--s2); border-top: 1px solid var(--border-subtle); }
+.switcher .popover .manage a { color: var(--text-link); font-weight: 500; }
+.switcher .none { margin: 0; padding: var(--s2) var(--s4); color: var(--text-subtle); font-size: 0.875rem; }
+
+/* DLS Number Badge beside a navigation label: a count of running runs. */
+.nbadge { margin-left: auto; min-width: 1.25rem; height: 1.25rem; padding: 0 0.375rem; border-radius: var(--round); background: var(--primary-bg); color: var(--on-primary); font: 600 0.75rem/1.25rem var(--sans); text-align: center; }
+
+/* The theme control in the sidebar's foot: a small DLS Segmented Control. */
+.theme { display: grid; gap: var(--s1); }
+.theme .segmented { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; overflow: visible; }
+.theme .segmented label { justify-content: center; min-height: 2rem; padding: 0 var(--s1); font-size: 0.875rem; gap: 2px; }
+.theme .segmented .icon { width: 1rem; height: 1rem; }
+.rail .foot .versions { margin: 0; line-height: 1.375rem; }
+
+/* DLS Select (native): the browser's list, the field drawn as the DLS field with a Link-blue chevron. */
+.field select, select.select {
+  appearance: none; font: inherit; color: var(--text-regular); background: var(--surface-foreground); width: 100%; height: var(--field-h);
+  padding: 0 2.75rem 0 var(--s4); border: 1px solid var(--border-emphasis); border-radius: var(--radius); cursor: pointer;
+}
+.select-box { position: relative; }
+.select-box .icon { position: absolute; right: var(--s4); top: 50%; translate: 0 -50%; width: 1.25rem; height: 1.25rem; color: var(--text-link); pointer-events: none; }
+.field select:hover, select.select:hover { border-color: var(--text-subtle); }
+.field select:focus-visible, select.select:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; border-color: transparent; }
+
+/* The page header: the title, what it is about, and the page's actions. */
+.page-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: var(--s3) var(--s4); margin-bottom: var(--s5); }
+.page-head .about { display: grid; gap: var(--s1); min-width: 0; }
+.page-head .about p { color: var(--text-subtle); max-width: var(--measure); }
+#notices:empty { display: none; }
+.notice .close { position: absolute; right: var(--s2); top: var(--s2); display: inline-grid; place-items: center; width: 2.75rem; height: 2.75rem; border: 0; border-radius: 50%; background: none; color: var(--text-link); cursor: pointer; }
+.notice:has(.close) { padding-right: calc(var(--s4) + 2.75rem); }
+.notice .close:hover { background: var(--tertiary-bg-hover); }
+.notice .close .icon { width: 1.25rem; height: 1.25rem; }
+
+/* Confirmation dialog: modal, Foreground, Container Regular; secondary before primary. */
+dialog.confirm { width: min(35rem, calc(100vw - 2rem)); padding: var(--s5); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); background: var(--surface-foreground); color: var(--text-regular); }
+dialog.confirm::backdrop { background: rgb(0 8 31 / .48); }
+dialog.confirm h2 { font-size: 1.25rem; line-height: 1.75rem; font-weight: 500; margin-bottom: var(--s3); }
+dialog.confirm .actions { justify-content: flex-end; margin-top: var(--s5); }
+.btn.danger { background: var(--danger-bg); color: var(--on-primary); }
+.btn.danger:hover { background: var(--danger-bg-hover); }
+.btn.danger:active { background: var(--danger-bg-pressed); }
+
+/* Error pages. */
+.error-page { max-width: var(--measure); display: grid; gap: var(--s4); }
+
+/* A button busy with its request (DLS Button, Loading): a spinner before the label. */
+.btn[aria-busy="true"]::before { content: ""; width: 1rem; height: 1rem; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; }
+@media (prefers-reduced-motion: no-preference) {
+  .btn[aria-busy="true"]::before { animation: spin 800ms linear infinite; }
+  .switcher > summary .icon { transition: rotate 120ms ease-out; }
+}
+@keyframes spin { to { rotate: 360deg; } }
+
+@media (max-width: 799px) {
+  .switcher { flex-basis: 100%; order: 3; margin: var(--s2) 0 0; }
+  .rail:not(.open) .switcher { display: none; }
+}
+.sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* Field groups (radio groups, checkbox groups): no browser frame; the legend reads as a label. */
+fieldset.field { border: 0; margin: 0; padding: 0; min-width: 0; }
+fieldset.field > legend { padding: 0; margin-bottom: var(--s1); font-weight: 500; }
+fieldset.field > .help { margin-bottom: var(--s1); }
+/* DLS Radio: a 24 px control on a 48 px row. */
+.field input[type="radio"] { width: 1.5rem; height: 1.5rem; margin: 0; accent-color: var(--primary-bg); cursor: pointer; flex: none; }
+.field.check { cursor: pointer; }
+/* DLS Search: the icon sits inside the field at its end (the wrapper holds only the input). */
+.search-input { position: relative; }
+.search-input input { padding-right: 2.75rem; }
+.search-input .icon { position: absolute; right: var(--s4); top: 50%; translate: 0 -50%; width: 1.25rem; height: 1.25rem; color: var(--text-link); pointer-events: none; }
+.search-input input::-webkit-search-cancel-button { display: none; }
+
+/* Disabled buttons don't react to hover or press (after every variant's hover rule). */
+.btn[aria-disabled="true"], .btn[aria-disabled="true"]:hover, .btn[aria-disabled="true"]:active,
+.btn[disabled], .btn[disabled]:hover, .btn[disabled]:active { background: var(--disabled-bg); color: var(--disabled-text); border-color: transparent; }

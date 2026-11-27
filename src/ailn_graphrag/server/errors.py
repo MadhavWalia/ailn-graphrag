@@ -60,11 +60,24 @@ def _mapping() -> list[tuple[type[BaseException], int, str, str | None]]:
     ]
 
 
+def _console(request: Request) -> bool:
+    """A console request (anything outside ``/api``) gets its errors as pages (C06)."""
+    return not request.url.path.startswith("/api/") and hasattr(request.app.state, "console")
+
+
+async def _page(request: Request, status: int, code: str, message: str) -> Any:
+    from ailn_graphrag.console.web import error_response
+
+    return await error_response(request, status, code, message)
+
+
 def install(app: FastAPI) -> None:
     mapping = _mapping()
 
     @app.exception_handler(ApiError)
-    async def api_error(_: Request, exc: ApiError) -> JSONResponse:
+    async def api_error(request: Request, exc: ApiError) -> Any:
+        if _console(request):
+            return await _page(request, exc.status, exc.code, exc.message)
         return JSONResponse(body(exc.code, exc.message, exc.hint), exc.status, headers=exc.headers)
 
     @app.exception_handler(RequestValidationError)
@@ -76,19 +89,23 @@ def install(app: FastAPI) -> None:
         return JSONResponse(body("invalid_request", problems, f"fields: {', '.join(fields)}"), 422)
 
     @app.exception_handler(StarletteHTTPException)
-    async def http_error(_: Request, exc: StarletteHTTPException) -> JSONResponse:
+    async def http_error(request: Request, exc: StarletteHTTPException) -> Any:
         code = {404: "not_found", 405: "method_not_allowed", 413: "too_large"}.get(exc.status_code, "http_error")
+        if _console(request):
+            return await _page(request, exc.status_code, code, str(exc.detail))
         return JSONResponse(body(code, str(exc.detail)), exc.status_code, headers=getattr(exc, "headers", None))
 
-    async def mapped(_: Request, exc: Exception) -> JSONResponse:
+    async def mapped(request: Request, exc: Exception) -> Any:
         for kind, status, code, hint in mapping:
             if isinstance(exc, kind):
+                if _console(request):
+                    return await _page(request, status, code, str(exc))
                 headers = None
                 retry = getattr(exc, "retry_after_sec", None)
                 if status == 503 and retry:
                     headers = {"Retry-After": str(max(1, int(retry)))}
                 return JSONResponse(body(code, str(exc), hint), status, headers=headers)
-        return await unexpected(_, exc)
+        return await unexpected(request, exc)
 
     # One handler per mapped class: Starlette handles these like any HTTP error. A handler on
     # ``Exception`` itself is Starlette's last resort, which sends the response and then re-raises
@@ -97,6 +114,11 @@ def install(app: FastAPI) -> None:
         app.add_exception_handler(kind, mapped)
 
     @app.exception_handler(Exception)
-    async def unexpected(_: Request, exc: Exception) -> JSONResponse:
+    async def unexpected(request: Request, exc: Exception) -> Any:
         logger.error("server: unexpected %s", type(exc).__name__)
+        if _console(request):
+            from ailn_graphrag.console.web import DATABASE_ERRORS
+
+            database = type(exc).__name__ in DATABASE_ERRORS or isinstance(exc, ConnectionError)
+            return await _page(request, 503 if database else 500, "database" if database else "internal_error", "")
         return JSONResponse(body("internal_error", f"unexpected {type(exc).__name__}"), 500)

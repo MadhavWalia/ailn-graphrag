@@ -42,3 +42,6 @@ DESIGN.md
 
 # The documentation site build (zensical build)
 site/
+
+# Browser test screenshots (LDR-0048)
+test-artifacts/

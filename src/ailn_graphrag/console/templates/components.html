@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+{% set title = "Components" %}
+{% set hide_store_in_title = true %}
+{% block lede %}<p>Every shared component in its states. Shown only when the tests enable it.</p>{% endblock %}
+{% block main %}
+<section class="section" aria-labelledby="c-buttons">
+  <h2 id="c-buttons">Buttons</h2>
+  <div class="actions">
+    <button class="btn secondary" type="button">Check the Folder</button>
+    <button class="btn primary" type="button">Start Ingest</button>
+    <button class="btn secondary sm" type="button">Retry Selected</button>
+    <button class="btn primary" type="button" aria-disabled="true">Start Import</button>
+    <button class="btn primary" type="button" aria-busy="true" aria-disabled="true">Starting</button>
+    <a class="btn secondary cta" href="/stores">Manage Stores</a>
+    <button class="btn danger" type="button" data-open-dialog="demo-dialog">Delete Store</button>
+  </div>
+  <div class="actions actions-line">
+    <button class="btn secondary sm" type="button" hx-get="/stores/no-such-store" hx-swap="none" data-test="missing">Load a Missing Store</button>
+    <button class="btn secondary sm" type="button" hx-post="/api/v1/stores" hx-vals='{"name": "never-made"}' hx-swap="none" data-test="write">Create a Test Store</button>
+  </div>
+</section>
+
+<section class="section" aria-labelledby="c-notices">
+  <h2 id="c-notices">Notifications</h2>
+  {% with tone="information", heading="Cancel requested.", message="The run stops after the document in progress." %}{% include "_notice.html" %}{% endwith %}
+  {% with tone="success", heading="41 documents processed.", message="", dismissible=true %}{% include "_notice.html" %}{% endwith %}
+  {% with tone="caution", heading="2 documents were processed with gateway blocks.", message="Review them, or retry them redacted." %}{% include "_notice.html" %}{% endwith %}
+  {% with tone="critical", heading="2 documents failed.", message="See why below, then retry them." %}{% include "_notice.html" %}{% endwith %}
+</section>
+
+<section class="section" aria-labelledby="c-status">
+  <h2 id="c-status">Status and badges</h2>
+  <p class="actions">
+    <span class="pill done">processed</span>
+    <span class="pill running">processing</span>
+    <span class="pill blocked">processed with blocks</span>
+    <span class="pill failed">failed</span>
+    <span class="pill">pending</span>
+    <span class="badge">Import</span>
+    <span class="badge information">mix</span>
+  </p>
+</section>
+
+<section class="section" aria-labelledby="c-tabs">
+  <h2 id="c-tabs">Navigational tabs</h2>
+  <nav class="filters tabs" aria-label="Runs views">
+    <a href="#c-tabs" aria-current="page">All</a><a href="#c-tabs">Running</a><a href="#c-tabs">Finished</a><a href="#c-tabs">Failed</a>
+  </nav>
+</section>
+
+<section class="section" aria-labelledby="c-segmented">
+  <h2 id="c-segmented">Segmented control</h2>
+  <fieldset class="field mode">
+    <legend>Mode</legend>
+    <div class="segmented">
+      {% for v in ("Mix", "Hybrid", "Local", "Global", "Naive") %}
+      <label><input type="radio" name="demo-mode" value="{{ v|lower }}"{% if loop.first %} checked{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-tick"/></svg>{{ v }}</label>
+      {% endfor %}
+    </div>
+  </fieldset>
+</section>
+
+<section class="section" aria-labelledby="c-form">
+  <h2 id="c-form">Form fields</h2>
+  <form class="form" action="#" data-demo>
+    <div class="field">
+      <label for="demo-name">Name</label>
+      <p class="help" id="demo-name-hint">Lowercase letters, numbers and hyphens. It can't be changed later.</p>
+      <input id="demo-name" name="name" aria-describedby="demo-name-hint demo-name-error" aria-invalid="true" value="Help Center" autocomplete="off">
+      <p class="form-error" id="demo-name-error">Use lowercase letters, numbers and hyphens only.</p>
+    </div>
+    <div class="field">
+      <label for="demo-label">Label (optional)</label>
+      <input id="demo-label" name="label">
+    </div>
+    <div class="field">
+      <label for="demo-size">Documents per page</label>
+      <div class="select-box"><select id="demo-size"><option>10</option><option>25</option><option selected>50</option><option>100</option></select><svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg></div>
+    </div>
+    <fieldset class="field">
+      <legend>Redaction</legend>
+      <label class="field check"><input type="radio" name="redact" value="on-block" checked> Only when the gateway blocks</label>
+      <label class="field check"><input type="radio" name="redact" value="always"> Always</label>
+      <label class="field check"><input type="radio" name="redact" value="never"> Never</label>
+    </fieldset>
+    <label class="field check"><input type="checkbox" name="re_embed"> Compute new vectors</label>
+    <div class="field" role="search">
+      <label for="demo-search">Search documents</label>
+      <p class="help" id="demo-search-hint">Part of a title or source ID.</p>
+      <div class="search-input">
+        <input id="demo-search" type="search" placeholder="disputes" aria-describedby="demo-search-hint">
+        <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+      </div>
+    </div>
+  </form>
+</section>
+
+<section class="section" aria-labelledby="c-table">
+  <h2 id="c-table">Table and pagination</h2>
+  <div class="table-wrap">
+    <table class="stack">
+      <caption class="visually-hidden">Documents</caption>
+      <thead><tr><th scope="col" aria-sort="descending">Updated</th><th scope="col">Name</th><th scope="col">Status</th><th scope="col" class="num">Chunks</th></tr></thead>
+      <tbody>
+        <tr><td data-label="Updated">2 minutes ago</td><td data-label="Name"><a href="#c-table">disputes-b4d68dc8.md</a></td><td data-label="Status"><span class="pill done">processed</span></td><td data-label="Chunks" class="num">12</td></tr>
+        <tr><td data-label="Updated">1 hour ago</td><td data-label="Name"><a href="#c-table">a-very-long-document-name-that-has-to-wrap-rather-than-be-cut-off-in-the-table-cell-c90548c6.md</a></td><td data-label="Status"><span class="pill failed">failed</span></td><td data-label="Chunks" class="num">0</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <nav class="pager" aria-label="Pages of documents">
+    <span class="range">Documents 1–50 of 3,412</span>
+    <span aria-disabled="true"><svg class="icon" aria-hidden="true"><use href="#i-prev"/></svg><span class="visually-hidden">Previous page</span></span>
+    <a href="#c-table"><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg><span class="visually-hidden">Next page</span></a>
+  </nav>
+</section>
+
+<section class="section" aria-labelledby="c-accordion">
+  <h2 id="c-accordion">Accordions</h2>
+  <details class="fold group"><summary>Chunks <span class="count">12</span></summary><p>The document's chunks in order.</p></details>
+  <details class="fold group"><summary>Entities <span class="count">8</span></summary><p>The entities it contributed.</p></details>
+  <details class="fold"><summary><span class="when-closed">Show parameters</span><span class="when-open">Hide parameters</span></summary><p>Parameters.</p></details>
+</section>
+
+<section class="section" aria-labelledby="c-empty">
+  <h2 id="c-empty">Empty state</h2>
+  <section class="empty"><h3>No documents match these filters</h3><p>Clear a filter to see more.</p></section>
+</section>
+
+<dialog class="confirm" id="demo-dialog" aria-labelledby="demo-dialog-title">
+  <form method="dialog">
+    <h2 id="demo-dialog-title">Delete the store chc?</h2>
+    <p>This deletes 3,412 documents, 18,903 entities and 41,226 relations. This can't be undone.</p>
+    <div class="actions">
+      <button class="btn secondary" value="cancel">Cancel</button>
+      <button class="btn danger" value="confirm">Delete Store</button>
+    </div>
+  </form>
+</dialog>
+{% endblock %}

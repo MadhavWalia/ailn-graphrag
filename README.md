@@ -148,8 +148,11 @@ itself, so run one ingest per store at a time.
 ## Run the server
 
 ```bash
-.venv/bin/ailn-graphrag serve           # http://127.0.0.1:8621, API docs at /api/docs
+.venv/bin/ailn-graphrag serve           # the console at http://127.0.0.1:8621, API docs at /api/docs
 ```
+
+The console is being built (M3): the shell and the Stores list so far. It needs JavaScript for
+anything that changes data.
 
 It listens on 127.0.0.1 only, with no login (anything that changes data needs the
 `X-AILN-Client` header from scripts, or the console's token). While it runs, the CLI's store
@@ -221,6 +224,7 @@ uv pip install -e . --group docs
 .venv/bin/ruff check . && .venv/bin/ruff format --check .
 ```
 
-The tests in `tests/db/` need the Postgres above (they create and drop their own databases) and are
+The console's browser tests need Chromium once: `.venv/bin/playwright install chromium` (they are
+skipped without it). The tests in `tests/db/` need the Postgres above (they create and drop their own databases) and are
 skipped when it isn't running. Point them elsewhere with
 `AILN_TEST_ADMIN_DATABASE_URL=postgresql://user:password@host:port/postgres`.

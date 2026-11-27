@@ -1,0 +1,19 @@
+<details class="switcher" data-switcher>
+  <summary>
+    <span class="which">Store</span>
+    <span class="store">{{ current_store or "None chosen" }}</span>
+    <svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg>
+  </summary>
+  <nav class="popover" aria-label="Stores">
+    {% if stores %}
+    <ul>
+      {% for s in stores %}
+      <li><a href="/stores/{{ s.name }}"{% if s.name == current_store %} aria-current="page"{% endif %}>{{ s.name }}</a></li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="none">No stores yet.</p>
+    {% endif %}
+    <div class="manage"><a href="/stores">Manage Stores</a></div>
+  </nav>
+</details>

@@ -2,7 +2,7 @@
 
 One process owns the stores (LD-05): the app opens one ``GraphRAG`` in its lifespan, marks runs a
 stopped process left ``running`` as failed, and closes everything (background ingests included) on
-shutdown. Routes live under ``/api/v1``; OpenAPI at ``/api/docs``.
+shutdown. Routes live under ``/api/v1``; OpenAPI at ``/api/docs``; the console (C06) everywhere else.
 """
 
 from __future__ import annotations
@@ -31,6 +31,7 @@ def create_app(
     graphrag: Any = None,
     recover: bool = True,
     extra_hosts: tuple[str, ...] = (),
+    console_gallery: bool = False,
 ) -> FastAPI:
     """The app. ``graphrag`` (tests: one with fake model clients) is opened and closed with the
     app; by default one is built from ``settings`` with the gateway clients."""
@@ -87,6 +88,9 @@ def create_app(
     app.include_router(documents.router, prefix=API)
     app.include_router(graph.router, prefix=API)
     app.include_router(query.router, prefix=API)
+    from ailn_graphrag import console
+
+    console.install(app, gallery=console_gallery)
     # The guard wraps everything, the error handlers included.
     app.add_middleware(LocalOnly, port=settings.port, extra_hosts=extra_hosts)
     return app

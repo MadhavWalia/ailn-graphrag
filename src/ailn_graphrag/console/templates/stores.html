@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% set title = "Stores" %}
+{% set hide_store_in_title = true %}
+{% block lede %}<p>Each store is one knowledge base: its documents, graph and vectors.</p>{% endblock %}
+{% block main %}
+{% if rows %}
+<div class="table-wrap">
+  <table class="stack">
+    <caption class="visually-hidden">Stores</caption>
+    <thead>
+      <tr><th scope="col">Name</th><th scope="col">Label</th><th scope="col" class="num">Documents</th><th scope="col">Embedding Model</th><th scope="col">Last Run</th></tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+      <tr>
+        <td data-label="Name"><a href="/stores/{{ row.record.name }}">{{ row.record.name }}</a></td>
+        <td data-label="Label">{{ row.record.label or "—" }}</td>
+        <td data-label="Documents" class="num">{{ row.documents|number }}</td>
+        <td data-label="Embedding Model">{{ row.record.embedding_model }} <span class="detail">{{ row.record.embedding_dimensions|number }} dimensions</span></td>
+        <td data-label="Last Run">{% if row.last_run_at %}<time datetime="{{ row.last_run_at.isoformat() }}">{{ row.last_run_at|ago }}</time><span class="detail">{{ row.last_run_at|when }}</span>{% else %}Never{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% elif not shell_problem %}
+<section class="empty">
+  <h2>No stores yet</h2>
+  <p>A store holds one knowledge base. Create one with <code class="mono">ailn-graphrag stores create NAME</code>.</p>
+</section>
+{% endif %}
+{% endblock %}
