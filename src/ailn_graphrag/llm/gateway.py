@@ -239,6 +239,16 @@ _FATAL: dict[Failure, type[PermanentModelError]] = {Failure.BLOCKED: ModelBlocke
 class GatewayModelClient:
     """``ModelClient`` over the gateway. Use one instance per process, from one event loop (``ModelLoop``)."""
 
+    # LightRAG deep-copies its fields on every operation (``asdict`` in ``_build_global_config``,
+    # lightrag.py:1837). The real client holds the safechain model and its HTTP client, whose
+    # thread lock can't be copied (on the Mac: "cannot pickle '_thread.RLock' object" for every
+    # document), and a copy would also bring its own rate gate. Copies are this object (LD-33).
+    def __copy__(self):
+        return self
+
+    def __deepcopy__(self, memo):
+        return self
+
     def __init__(
         self,
         settings: GatewaySettings | None = None,

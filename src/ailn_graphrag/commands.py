@@ -39,6 +39,13 @@ def add_commands(commands: Any) -> None:
     delete.add_argument("name")
     delete.add_argument("--yes", action="store_true", help="really delete (without it, only say what would go)")
     delete.set_defaults(handler=_stores_delete)
+    repair = sub.add_parser(
+        "repair", help="Audit a store's recovery anchors; --apply rebuilds them (when LightRAG refuses a purge)"
+    )
+    repair.add_argument("--store", help="store name (default: AILN_DEFAULT_STORE)")
+    repair.add_argument("--apply", action="store_true", help="rebuild the missing anchors (default: audit only)")
+    repair.add_argument("--json", action="store_true", help="the summary as JSON")
+    repair.set_defaults(handler=_stores_repair)
     imp = sub.add_parser("import", help="Copy a LightRAG file store (a folder of JSON files) into a store")
     imp.add_argument("folder", help="LightRAG's working directory (kv_store_*.json, vdb_*.json, the .graphml)")
     imp.add_argument("--store", required=True, help="the store to import into (new or empty)")
@@ -141,6 +148,47 @@ def _stores_delete(args: argparse.Namespace, settings: Settings) -> int:
         return DONE
 
     return _run(settings, work)
+
+
+def _stores_repair(args: argparse.Namespace, settings: Settings) -> int:
+    async def work(rag: Any) -> int:
+        store = await rag.store(args.store)
+        report = await store.repair(apply=args.apply)
+        summary = _repair_summary(report)
+        if args.json:
+            print(json.dumps(summary, indent=2))
+            return DONE
+        for key, value in summary.items():
+            print(f"  {key.replace('_', ' '):<34} {value:>8,}")
+        missing = summary["documents_missing_entity_anchors"] + summary["documents_missing_relation_anchors"]
+        if args.apply:
+            print(f"repaired {summary['repaired_documents']:,} documents' anchors")
+        elif missing or summary["anchorless_documents"]:
+            print("some anchors are missing: run again with --apply to rebuild them, then retry or delete")
+        else:
+            print("every document's anchors are complete")
+        return DONE
+
+    return _run(settings, work)
+
+
+def _repair_summary(report: dict[str, Any]) -> dict[str, int]:
+    """Counts only from LightRAG's audit report (entity names stay out of the output)."""
+
+    def size(key: str) -> int:
+        value = report.get(key)
+        return len(value) if isinstance(value, dict | list | set | tuple) else int(value or 0)
+
+    return {
+        "entities_total": size("entities_total"),
+        "relations_total": size("relations_total"),
+        "documents_missing_entity_anchors": size("missing_entity_anchors"),
+        "documents_missing_relation_anchors": size("missing_relation_anchors"),
+        "orphan_entities": size("orphan_entities"),
+        "orphan_relations": size("orphan_relations"),
+        "anchorless_documents": size("anchorless_docs"),
+        "repaired_documents": size("repaired_docs"),
+    }
 
 
 def _stores_import(args: argparse.Namespace, settings: Settings) -> int:

@@ -318,3 +318,41 @@ def test_error_classes_from_lightrags_messages():
     assert _error_class("x: lightrag.extract: timeout after 3 tries (TimeoutError)") == "model:timeout"
     assert _error_class("chunk 'Card Dispute' could not be parsed") == "lightrag"
     assert _error_class(None) == "lightrag"
+
+
+def test_lightrag_can_copy_its_config_with_the_real_gateway_clients(tmp_path, monkeypatch):
+    """Seen on the Mac: every extraction failed with "cannot pickle '_thread.RLock' object".
+    LightRAG deep-copies its fields on every operation; the real client's model (safechain, with
+    its HTTP client) holds a thread lock. The fakes hold none, so only this test reproduces it."""
+    import copy
+    import threading
+
+    from lightrag import LightRAG
+
+    from ailn_graphrag.llm import EmbeddingSettings, GatewayModelClient, GatewaySettings
+    from ailn_graphrag.llm.embeddings import GatewayEmbeddingClient
+
+    class SafechainLike:
+        def __init__(self):
+            self.lock = threading.RLock()  # what an httpx client holds
+
+    for name, value in {"POSTGRES_USER": "x", "POSTGRES_PASSWORD": "x", "POSTGRES_DATABASE": "x"}.items():
+        monkeypatch.setenv(name, value)  # LightRAG checks they exist; nothing connects here
+    chat = GatewayModelClient(GatewaySettings())
+    chat._model = SafechainLike()  # as after the first call
+    embedder = GatewayEmbeddingClient(EmbeddingSettings())
+    embedder._model = SafechainLike()
+    kwargs = lightrag_model_kwargs(chat, embedder, GatewaySettings(), EmbeddingSettings())
+    rag = LightRAG(
+        working_dir=str(tmp_path),
+        kv_storage="PGKVStorage",
+        vector_storage="PGVectorStorage",
+        graph_storage="PGTableGraphStorage",
+        doc_status_storage="PGDocStatusStorage",
+        **kwargs,
+    )
+    config = rag._build_global_config()  # raised TypeError before the fix
+    assert config["llm_model_func"] is kwargs["llm_model_func"]  # the same object, not a copy
+    assert copy.deepcopy(chat) is chat and copy.copy(chat) is chat and copy.deepcopy(embedder) is embedder
+    llm = kwargs["llm_model_func"]
+    assert copy.deepcopy(llm) is llm and copy.deepcopy(llm).client.gate is chat.gate  # one rate gate

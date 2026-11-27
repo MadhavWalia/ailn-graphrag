@@ -271,3 +271,46 @@ def test_cli_documents(cli, tmp_path):
     assert code == 0 and len(json.loads(out)) == 2
     code, _, err = cli("documents", "show", "doc-missing", "--store", name)
     assert code == 2 and "no document" in err
+
+
+async def test_repair_rebuilds_missing_anchors_so_a_refused_delete_works(registry, loaded):
+    """Seen on the Mac after the CHC import: LightRAG refused to purge two documents ("recovery
+    anchor row(s) missing"); its remedy is audit_kg_integrity(apply=True), here `Store.repair`."""
+    from ailn_graphrag.api import GraphRAG, Store
+
+    store, ids, _ = loaded
+    await registry.pool.execute(
+        "DELETE FROM public.lightrag_full_entities WHERE workspace = $1 AND id = $2", store, ids["disputes"]
+    )
+    await registry.pool.execute(
+        "DELETE FROM public.lightrag_full_relations WHERE workspace = $1 AND id = $2", store, ids["disputes"]
+    )
+    rag = GraphRAG(registry.settings)
+    rag.registry = registry  # the test's registry, with its fakes
+    handle = Store(rag, store)
+
+    from ailn_graphrag.commands import _repair_summary
+
+    audit = _repair_summary(await handle.repair())
+    assert audit["documents_missing_entity_anchors"] >= 1 and audit["repaired_documents"] == 0
+    refused = await Documents(registry).delete(store, [ids["disputes"]])
+    assert refused[0].status != "success"  # LightRAG refuses: no anchors to prove what it owns
+
+    fixed = _repair_summary(await handle.repair(apply=True))
+    assert fixed["repaired_documents"] >= 1
+    assert _repair_summary(await handle.repair())["documents_missing_entity_anchors"] == 0
+    assert (await Documents(registry).delete(store, [ids["disputes"]]))[0].status == "success"
+
+
+def test_cli_stores_repair(cli, tmp_path):
+    import uuid as _uuid
+
+    name = f"c-{_uuid.uuid4().hex[:10]}"
+    (tmp_path / "d").mkdir()
+    (tmp_path / "d" / "a.md").write_text("The CHC handles a Chargeback for the Merchant.\n")
+    assert cli("ingest", str(tmp_path / "d"), "--store", name, "--create")[0] == 0
+    code, out, _ = cli("stores", "repair", "--store", name)
+    assert code == 0 and "every document's anchors are complete" in out and "entities total" in out
+    code, out, _ = cli("stores", "repair", "--store", name, "--json")
+    assert code == 0 and json.loads(out)["documents_missing_entity_anchors"] == 0
+    assert "Chargeback" not in out  # counts only

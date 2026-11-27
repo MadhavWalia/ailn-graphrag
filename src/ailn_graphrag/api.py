@@ -261,6 +261,16 @@ class Store:
     async def wait(self, run_id: str) -> RunReport:
         return await self.rag._ingestor().wait(run_id)
 
+    async def repair(self, *, apply: bool = False) -> dict[str, Any]:
+        """Audit (and with ``apply`` rebuild) the documents' recovery anchors, LightRAG's own repair
+        (``kg_integrity_repair.audit_kg_integrity``): what a delete or a retry needs when LightRAG
+        refuses with "recovery anchor row(s) missing" (LD-34). Under the store's write lock."""
+        from lightrag.tools.kg_integrity_repair import audit_kg_integrity
+
+        opened = await self.rag._registry().open(self.name)
+        async with opened.write_lock:
+            return await audit_kg_integrity(opened.rag, apply=apply)
+
     async def runs(self, limit: int = 50) -> list[RunReport]:
         return await self.rag._ingestor().list_runs(self.name, limit)
 
