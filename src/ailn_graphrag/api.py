@@ -1,0 +1,375 @@
+"""P6 — the Python API: ``GraphRAG`` (the process's stores) and ``Store`` (one of them).
+
+``GraphRAG`` owns what one process needs: the database pool, the store registry, the ingestor and
+the gateway clients (one rate gate per process, cfr LDR-0032). ``Store`` binds ingest, documents,
+the graph and query to one store, so callers never pass the store's name again. Everything is
+async; ``ailn_graphrag.sync`` wraps it for notebooks and scripts (LDR-0039).
+
+    async with GraphRAG.from_env() as rag:
+        store = await rag.store("chc", create=True)
+        run = await store.ingest_paths(["./docs"])
+        answer = await store.answer("how do I dispute a charge?")
+"""
+
+from __future__ import annotations
+
+from collections.abc import AsyncIterator, Iterable, Mapping, Sequence
+from pathlib import Path
+from typing import Any, Self
+
+from ailn_graphrag.config import RedactPolicy, Settings, library_environment, load_settings
+
+from .documents import Chunk as DocumentChunk
+from .documents import (
+    DeleteResult,
+    DocumentDetail,
+    DocumentPage,
+    Documents,
+)
+from .engine import StoreNotFoundError, StoreRecord, StoreRegistry
+from .graph import EntityDetail, Graph, RelationDetail, Subgraph
+from .ingest import Ingestor, IngestPlan, Masker, RunReport, SourceDocument, get_loader, load_files
+from .llm import EmbeddingClient, ModelClient
+from .query import Answer, Query, Retrieval, StreamEvent
+
+
+class GraphRAG:
+    """The stores of one process. Use as ``async with``; ``close`` finishes every store."""
+
+    def __init__(
+        self,
+        settings: Settings,
+        *,
+        chat: ModelClient | None = None,
+        embedder: EmbeddingClient | None = None,
+        masker_factory: Any = None,
+    ) -> None:
+        self.settings = settings
+        self._chat, self._embedder = chat, embedder
+        self._masker_factory = masker_factory
+        self._pool: Any = None
+        self.registry: StoreRegistry | None = None
+        self.ingestor: Ingestor | None = None
+        self.documents: Documents | None = None
+        self.graph: Graph | None = None
+        self.query: Query | None = None
+
+    @classmethod
+    def from_env(cls, **kwargs: Any) -> GraphRAG:
+        """Settings from the environment and ``ailn.toml`` (P1); ``.env`` is the caller's to load."""
+        return cls(load_settings(), **kwargs)
+
+    async def open(self) -> GraphRAG:
+        if self.registry is not None:
+            return self
+        import os
+
+        from .db.pool import create_pool
+
+        os.environ.update(library_environment(self.settings))  # safechain finds the ee-config file here
+        chat, embedder = self._chat, self._embedder
+        if chat is None:
+            from .llm import GatewayModelClient
+
+            chat = GatewayModelClient(self.settings.llm)
+        if embedder is None:
+            from .llm.embeddings import GatewayEmbeddingClient
+
+            embedder = GatewayEmbeddingClient(self.settings.embedding)
+        self._pool = await create_pool(self.settings.database_url)
+        self.registry = StoreRegistry(self.settings, self._pool, chat, embedder)
+        self.ingestor = Ingestor(self.registry, masker_factory=self._masker_factory)
+        self.documents = Documents(self.registry)
+        self.graph = Graph(self.registry)
+        self.query = Query(self.registry)
+        return self
+
+    async def close(self) -> None:
+        """Cancel background ingests, finish every open store, close the pool. Safe to call twice."""
+        if self.registry is None:
+            return
+        try:
+            await self.ingestor.aclose()  # type: ignore[union-attr]
+            await self.registry.close()
+        finally:
+            await self._pool.close()
+            self.registry = self.ingestor = self.documents = self.graph = self.query = None
+            self._pool = None
+
+    async def __aenter__(self) -> Self:
+        return await self.open()
+
+    async def __aexit__(self, *exc: object) -> None:
+        await self.close()
+
+    # --- stores -----------------------------------------------------------------------------------
+
+    async def stores(self) -> list[StoreRecord]:
+        return await self._registry().list()
+
+    async def create_store(self, name: str, label: str = "") -> Store:
+        await self._registry().create(name, label)
+        return Store(self, name)
+
+    async def store(self, name: str | None = None, *, create: bool = False, label: str = "") -> Store:
+        """The store called ``name`` (default: ``AILN_DEFAULT_STORE``); ``create`` makes it if missing."""
+        name = name or self.settings.default_store
+        try:
+            await self._registry().get(name)
+        except StoreNotFoundError:
+            if not create:
+                raise
+            await self._registry().create(name, label)
+        return Store(self, name)
+
+    async def delete_store(self, name: str) -> None:
+        await self._registry().delete(name)
+
+    async def recover_interrupted(self) -> int:
+        """Mark runs a stopped process left ``running`` as failed. Only for the process that owns the
+        stores (the server, or a CLI when no server runs: LD-05)."""
+        return await self._ingestor().recover_interrupted()
+
+    def _registry(self) -> StoreRegistry:
+        if self.registry is None:
+            raise RuntimeError("GraphRAG is not open: use `async with GraphRAG(...)` or `await rag.open()`")
+        return self.registry
+
+    def _ingestor(self) -> Ingestor:
+        self._registry()
+        return self.ingestor  # type: ignore[return-value]
+
+
+class Store:
+    """One store: ingest, documents, graph and query, bound to its name."""
+
+    def __init__(self, rag: GraphRAG, name: str) -> None:
+        self.rag = rag
+        self.name = name
+        self.documents = StoreDocuments(self)
+        self.graph = StoreGraph(self)
+
+    def __repr__(self) -> str:
+        return f"Store({self.name!r})"
+
+    async def record(self) -> StoreRecord:
+        return await self.rag._registry().get(self.name)
+
+    # --- ingest -----------------------------------------------------------------------------------
+
+    async def ingest(
+        self,
+        documents: Iterable[SourceDocument],
+        *,
+        source: str = "python",
+        started_by: str = "python",
+        redact: RedactPolicy | None = None,
+        chunking: str | None = None,
+        prune: str | None = None,
+        background: bool = False,
+    ) -> RunReport | str:
+        """Ingest ``documents``; returns the run report, or with ``background`` the run id."""
+        ingestor = self.rag._ingestor()
+        kwargs = {
+            "source": source,
+            "started_by": started_by,
+            "redact_policy": redact,
+            "chunking": chunking,
+            "prune": prune,
+        }
+        if background:
+            return await ingestor.start(self.name, documents, **kwargs)  # type: ignore[arg-type]
+        return await ingestor.ingest(self.name, documents, **kwargs)  # type: ignore[arg-type]
+
+    async def ingest_paths(
+        self, paths: Sequence[str | Path], *, recursive: bool = True, prune: bool = False, **kwargs: Any
+    ) -> RunReport | str:
+        """Files and folders through LightRAG's parsers. ``prune`` deletes documents under each folder
+        that the folder no longer holds (LDR-0035)."""
+        docs, prefix = _from_paths(paths, recursive)
+        if prune and prefix is None:
+            raise ValueError("prune needs exactly one folder: it deletes what that folder no longer holds")
+        return await self.ingest(docs, source=_describe(paths), prune=prefix if prune else None, **kwargs)
+
+    async def ingest_texts(
+        self,
+        texts: Sequence[str],
+        *,
+        sources: Sequence[str],
+        titles: Sequence[str] | None = None,
+        urls: Sequence[str | None] | None = None,
+        **kwargs: Any,
+    ) -> RunReport | str:
+        """Raw texts, each under its source id (which names it for good, LDR-0032)."""
+        if len(sources) != len(texts) or (titles is not None and len(titles) != len(texts)):
+            raise ValueError("texts, sources and titles must be the same length")
+        docs = [
+            SourceDocument(src, text=text, title=(titles[i] if titles else ""), url=(urls[i] if urls else None))
+            for i, (text, src) in enumerate(zip(texts, sources, strict=True))
+        ]
+        return await self.ingest(docs, source=kwargs.pop("source", f"{len(docs)} texts"), **kwargs)
+
+    async def ingest_loader(self, loader: str, options: Mapping[str, Any], **kwargs: Any) -> RunReport | str:
+        """A named loader (``files``, ``text`` or an installed ``ailn_graphrag.loaders`` plugin)."""
+        docs = list(get_loader(loader)(options))
+        return await self.ingest(docs, source=kwargs.pop("source", f"loader {loader}"), **kwargs)
+
+    async def plan(
+        self, documents: Iterable[SourceDocument], *, redact: RedactPolicy | None = None, prune: str | None = None
+    ) -> IngestPlan:
+        return await self.rag._ingestor().plan(self.name, documents, redact_policy=redact, prune=prune)
+
+    async def plan_paths(
+        self, paths: Sequence[str | Path], *, recursive: bool = True, prune: bool = False, **kwargs: Any
+    ) -> IngestPlan:
+        docs, prefix = _from_paths(paths, recursive)
+        if prune and prefix is None:
+            raise ValueError("prune needs exactly one folder: it deletes what that folder no longer holds")
+        return await self.plan(docs, prune=prefix if prune else None, **kwargs)
+
+    async def run(self, run_id: str) -> RunReport:
+        return await self.rag._ingestor().get_run(run_id)
+
+    async def wait(self, run_id: str) -> RunReport:
+        return await self.rag._ingestor().wait(run_id)
+
+    async def runs(self, limit: int = 50) -> list[RunReport]:
+        return await self.rag._ingestor().list_runs(self.name, limit)
+
+    async def retry_failed(self, *, started_by: str = "python") -> RunReport:
+        return await self.rag._ingestor().retry_failed(self.name, started_by=started_by)  # type: ignore[arg-type]
+
+    async def retry_redacted(self, doc_ids: list[str], *, started_by: str = "python") -> RunReport:
+        return await self.rag._ingestor().retry_redacted(self.name, doc_ids, started_by=started_by)  # type: ignore[arg-type]
+
+    # --- query ------------------------------------------------------------------------------------
+
+    async def retrieve(self, query: str, **params: Any) -> Retrieval:
+        return await self._query().retrieve(self.name, query, **params)
+
+    async def answer(self, query: str, **params: Any) -> Answer:
+        return await self._query().answer(self.name, query, **params)
+
+    async def answer_stream(self, query: str, **params: Any) -> AsyncIterator[StreamEvent]:
+        async for event in self._query().answer_stream(self.name, query, **params):
+            yield event
+
+    async def prompt(self, query: str, *, context_only: bool = False, **params: Any) -> str:
+        return await self._query().prompt(self.name, query, context_only=context_only, **params)
+
+    async def retrieve_many(self, queries: Sequence[str], *, concurrency: int = 16, **params: Any) -> list[Retrieval]:
+        return await self._query().retrieve_many(self.name, queries, concurrency=concurrency, **params)
+
+    def _query(self) -> Query:
+        self.rag._registry()
+        return self.rag.query  # type: ignore[return-value]
+
+
+class StoreDocuments:
+    """``Documents`` bound to one store (C02)."""
+
+    def __init__(self, store: Store) -> None:
+        self._store = store
+
+    def _svc(self) -> Documents:
+        self._store.rag._registry()
+        return self._store.rag.documents  # type: ignore[return-value]
+
+    async def list(self, **kwargs: Any) -> DocumentPage:
+        return await self._svc().list(self._store.name, **kwargs)
+
+    async def counts(self) -> dict[str, int]:
+        return await self._svc().counts(self._store.name)
+
+    async def get(self, doc_id: str) -> DocumentDetail:
+        return await self._svc().get(self._store.name, doc_id)
+
+    async def chunks(self, doc_id: str, *, offset: int = 0, limit: int = 50) -> list[DocumentChunk]:
+        return await self._svc().chunks(self._store.name, doc_id, offset=offset, limit=limit)
+
+    async def content(self, doc_id: str) -> str:
+        return await self._svc().content(self._store.name, doc_id)
+
+    async def delete(self, doc_ids: list[str], **kwargs: Any) -> list[DeleteResult]:
+        return await self._svc().delete(self._store.name, doc_ids, **kwargs)
+
+    async def pipeline_status(self) -> dict[str, Any]:
+        return await self._svc().pipeline_status(self._store.name)
+
+
+class StoreGraph:
+    """``Graph`` bound to one store (C03)."""
+
+    def __init__(self, store: Store) -> None:
+        self._store = store
+
+    def _svc(self) -> Graph:
+        self._store.rag._registry()
+        return self._store.rag.graph  # type: ignore[return-value]
+
+    async def search_labels(self, query: str, limit: int = 50) -> list[str]:
+        return await self._svc().search_labels(self._store.name, query, limit)
+
+    async def popular_labels(self, limit: int = 50) -> list[str]:
+        return await self._svc().popular_labels(self._store.name, limit)
+
+    async def all_labels(self) -> list[str]:
+        return await self._svc().all_labels(self._store.name)
+
+    async def subgraph(self, label: str, *, depth: int = 3, max_nodes: int = 1000) -> Subgraph:
+        return await self._svc().subgraph(self._store.name, label, depth=depth, max_nodes=max_nodes)
+
+    async def entity(self, name: str) -> EntityDetail:
+        return await self._svc().entity(self._store.name, name)
+
+    async def entity_exists(self, name: str) -> bool:
+        return await self._svc().entity_exists(self._store.name, name)
+
+    async def relation(self, source: str, target: str) -> RelationDetail:
+        return await self._svc().relation(self._store.name, source, target)
+
+    async def create_entity(self, name: str, data: dict[str, Any]) -> dict[str, Any]:
+        return await self._svc().create_entity(self._store.name, name, data)
+
+    async def edit_entity(self, name: str, data: dict[str, Any], **kwargs: Any) -> dict[str, Any]:
+        return await self._svc().edit_entity(self._store.name, name, data, **kwargs)
+
+    async def delete_entity(self, name: str) -> str:
+        return await self._svc().delete_entity(self._store.name, name)
+
+    async def create_relation(self, source: str, target: str, data: dict[str, Any]) -> dict[str, Any]:
+        return await self._svc().create_relation(self._store.name, source, target, data)
+
+    async def edit_relation(self, source: str, target: str, data: dict[str, Any]) -> dict[str, Any]:
+        return await self._svc().edit_relation(self._store.name, source, target, data)
+
+    async def delete_relation(self, source: str, target: str) -> str:
+        return await self._svc().delete_relation(self._store.name, source, target)
+
+    async def merge_entities(
+        self, sources: list[str], into: str, target_data: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        return await self._svc().merge_entities(self._store.name, sources, into, target_data)
+
+
+def _from_paths(paths: Sequence[str | Path], recursive: bool) -> tuple[list[SourceDocument], str | None]:
+    """Source documents for files and folders, and the prune prefix when there is one folder."""
+    if not paths:
+        raise ValueError("give at least one file or folder")
+    docs: list[SourceDocument] = []
+    folders = []
+    for p in paths:
+        path = Path(p).expanduser()
+        if path.is_dir():
+            folders.append(path)
+        docs += list(load_files({"path": str(path), "recursive": recursive}))
+    prefix = f"{folders[0].name}/" if len(folders) == 1 and len(paths) == 1 else None
+    return docs, prefix
+
+
+def _describe(paths: Sequence[str | Path]) -> str:
+    names = [Path(p).name or str(p) for p in paths]
+    return names[0] if len(names) == 1 else f"{names[0]} and {len(names) - 1} more"
+
+
+__all__ = ["GraphRAG", "Masker", "Store", "StoreDocuments", "StoreGraph"]

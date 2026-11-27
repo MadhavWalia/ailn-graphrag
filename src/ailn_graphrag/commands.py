@@ -1,0 +1,285 @@
+"""The CLI's store commands: ``stores``, ``ingest``, ``query`` (P6, LDR-0039).
+
+Until the server exists (M2) they open the stores themselves, in this process. Output names
+documents and counts; only ``query`` prints content, and only to stdout, the answer you asked for
+(nothing goes to logs). Exit codes: 0 done; 1 some documents failed, or the query failed; 2 a
+refusal (bad arguments, a missing store, a busy store, an unconfirmed delete).
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import dataclasses
+import json
+import sys
+from typing import Any
+
+from ailn_graphrag.config import Settings
+
+DONE, FAILED, REFUSED = 0, 1, 2
+
+
+def make_graphrag(settings: Settings) -> Any:
+    """The ``GraphRAG`` a command uses; tests replace it to inject fake model clients."""
+    from ailn_graphrag.api import GraphRAG
+
+    return GraphRAG(settings)
+
+
+def add_commands(commands: Any) -> None:
+    stores = commands.add_parser("stores", help="List, create or delete stores")
+    sub = stores.add_subparsers(dest="stores_command", metavar="stores-command", required=True)
+    sub.add_parser("list", help="Every store with its embedding model").set_defaults(handler=_stores_list)
+    create = sub.add_parser("create", help="Create a store (a LightRAG workspace)")
+    create.add_argument("name")
+    create.add_argument("--label", default="")
+    create.set_defaults(handler=_stores_create)
+    delete = sub.add_parser("delete", help="Delete a store and everything in it")
+    delete.add_argument("name")
+    delete.add_argument("--yes", action="store_true", help="really delete (without it, only say what would go)")
+    delete.set_defaults(handler=_stores_delete)
+
+    ingest = commands.add_parser("ingest", help="Ingest files, folders or a loader's documents into a store")
+    ingest.add_argument("paths", nargs="*", help="files and folders (LightRAG's parsers read them)")
+    ingest.add_argument("--store", help="store name (default: AILN_DEFAULT_STORE)")
+    ingest.add_argument("--create", action="store_true", help="create the store if it doesn't exist")
+    ingest.add_argument("--loader", help="a loader instead of paths: files, text, or an installed plugin")
+    ingest.add_argument(
+        "--option", action="append", default=[], metavar="KEY=VALUE", help="a loader option (repeatable)"
+    )
+    ingest.add_argument("--no-recursive", action="store_true", help="only a folder's own files")
+    ingest.add_argument("--prune", action="store_true", help="delete documents the folder no longer holds")
+    ingest.add_argument("--plan", action="store_true", help="say what would happen; change nothing")
+    ingest.add_argument("--redact", choices=["never", "always", "on-block"], help="default: AILN_REDACT")
+    ingest.add_argument("--chunking", choices=["F", "R", "P"], help="for texts: fixed, recursive, paragraph")
+    ingest.add_argument("--retry-failed", action="store_true", help="retry the store's failed documents instead")
+    ingest.add_argument("--json", action="store_true", help="the report as JSON")
+    ingest.set_defaults(handler=_ingest)
+
+    query = commands.add_parser("query", help="Ask a store")
+    query.add_argument("question")
+    query.add_argument("--store", help="store name (default: AILN_DEFAULT_STORE)")
+    query.add_argument("--mode", default="mix", choices=["mix", "hybrid", "local", "global", "naive", "bypass"])
+    out = query.add_mutually_exclusive_group()
+    out.add_argument("--retrieve", action="store_true", help="retrieval only: no answer is generated")
+    out.add_argument("--context", action="store_true", help="the assembled context, no answer")
+    query.add_argument("--top-k", type=int, help="entities and relations to retrieve")
+    query.add_argument("--chunk-top-k", type=int, help="chunks to retrieve")
+    query.add_argument("--no-stream", action="store_true", help="print the answer when it is whole")
+    query.add_argument("--json", action="store_true", help="the result as JSON")
+    query.set_defaults(handler=_query)
+
+
+# --- handlers ---------------------------------------------------------------------------------------
+
+
+def _stores_list(args: argparse.Namespace, settings: Settings) -> int:
+    async def work(rag: Any) -> int:
+        records = await rag.stores()
+        if not records:
+            print("no stores yet: `ailn-graphrag stores create <name>`")
+        for r in records:
+            print(f"{r.name:<24} {r.label or '-':<24} {r.embedding_model} ({r.embedding_dimensions})")
+        return DONE
+
+    return _run(settings, work)
+
+
+def _stores_create(args: argparse.Namespace, settings: Settings) -> int:
+    async def work(rag: Any) -> int:
+        await rag.create_store(args.name, args.label)
+        print(f"created store {args.name!r}")
+        return DONE
+
+    return _run(settings, work)
+
+
+def _stores_delete(args: argparse.Namespace, settings: Settings) -> int:
+    async def work(rag: Any) -> int:
+        store = await rag.store(args.name)
+        counts = await store.documents.counts()
+        total = counts.get("all") or sum(v for k, v in counts.items() if k != "processed_with_blocks")
+        if not args.yes:
+            print(
+                f"would delete store {args.name!r}: {total} documents, its graph, runs and files; "
+                "add --yes to delete it",
+                file=sys.stderr,
+            )
+            return REFUSED
+        await rag.delete_store(args.name)
+        print(f"deleted store {args.name!r} ({total} documents)")
+        return DONE
+
+    return _run(settings, work)
+
+
+def _ingest(args: argparse.Namespace, settings: Settings) -> int:
+    if args.retry_failed and (args.paths or args.loader):
+        return _refuse("--retry-failed takes no paths or loader")
+    if not args.retry_failed and bool(args.paths) == bool(args.loader):
+        return _refuse("give paths, or --loader, but not both")
+    if args.prune and (args.loader or len(args.paths) != 1):
+        return _refuse("--prune needs exactly one folder")
+    options = {}
+    for item in args.option:
+        key, sep, value = item.partition("=")
+        if not sep or not key:
+            return _refuse(f"--option takes KEY=VALUE, got {item!r}")
+        options[key] = value
+
+    async def work(rag: Any) -> int:
+        store = await rag.store(args.store, create=args.create)
+        if args.retry_failed:
+            report = await store.retry_failed(started_by="cli")
+        elif args.plan:
+            if args.loader:
+                from ailn_graphrag.ingest import get_loader
+
+                plan = await store.plan(list(get_loader(args.loader)(options)), redact=args.redact)
+            else:
+                plan = await store.plan_paths(
+                    args.paths, recursive=not args.no_recursive, prune=args.prune, redact=args.redact
+                )
+            return _print_plan(plan, args.json)
+        elif args.loader:
+            report = await store.ingest_loader(
+                args.loader, options, started_by="cli", redact=args.redact, chunking=args.chunking
+            )
+        else:
+            report = await store.ingest_paths(
+                args.paths,
+                recursive=not args.no_recursive,
+                prune=args.prune,
+                started_by="cli",
+                redact=args.redact,
+                chunking=args.chunking,
+            )
+        return _print_report(report, args.json)
+
+    return _run(settings, work)
+
+
+def _query(args: argparse.Namespace, settings: Settings) -> int:
+    params = {"mode": args.mode}
+    if args.top_k is not None:
+        params["top_k"] = args.top_k
+    if args.chunk_top_k is not None:
+        params["chunk_top_k"] = args.chunk_top_k
+
+    async def work(rag: Any) -> int:
+        store = await rag.store(args.store)
+        if args.context:
+            print(await store.prompt(args.question, context_only=True, **params))
+            return DONE
+        if args.retrieve:
+            result = await store.retrieve(args.question, **params)
+            if args.json:
+                _print_json(result)
+            else:
+                _print_retrieval(result)
+            return DONE if result.status == "success" else FAILED
+        if args.json or args.no_stream:
+            answer = await store.answer(args.question, **params)
+            if args.json:
+                _print_json(answer)
+            else:
+                print(answer.text)
+                _print_references(answer.retrieval)
+            return DONE
+        evidence, code = None, DONE
+        async for event in store.answer_stream(args.question, **params):
+            if event.kind == "evidence":
+                evidence = event.data
+            elif event.kind == "delta":
+                sys.stdout.write(event.data)
+                sys.stdout.flush()
+            elif event.kind == "error":
+                print(f"\nailn-graphrag: the answer stopped early ({event.data})", file=sys.stderr)
+                code = FAILED
+        print()
+        if evidence is not None:
+            _print_references(evidence)
+        return code
+
+    return _run(settings, work)
+
+
+# --- helpers ----------------------------------------------------------------------------------------
+
+
+def _run(settings: Settings, work: Any) -> int:
+    """Open the stores, run ``work(rag)``, close them; turn the expected refusals into messages."""
+    from ailn_graphrag.engine import StoreBusyError, StoreExistsError, StoreMismatchError, StoreNotFoundError
+    from ailn_graphrag.query import QueryRejectedError
+
+    async def main() -> int:
+        async with make_graphrag(settings) as rag:
+            return await work(rag)
+
+    try:
+        return asyncio.run(main())
+    except StoreNotFoundError as exc:
+        return _refuse(f"{exc} (create it with `ailn-graphrag stores create`, or pass --create)")
+    except (StoreExistsError, StoreBusyError, StoreMismatchError, QueryRejectedError, FileNotFoundError) as exc:
+        return _refuse(str(exc))
+    except (ValueError, LookupError) as exc:
+        return _refuse(str(exc))
+
+
+def _refuse(message: str) -> int:
+    print(f"ailn-graphrag: {message}", file=sys.stderr)
+    return REFUSED
+
+
+def _print_report(report: Any, as_json: bool) -> int:
+    # A duplicate (the same content under another source) is reported, not failed: LightRAG marks
+    # its record failed, but nothing went wrong.
+    failed = sum(d.outcome == "failed" or (d.status == "failed" and d.outcome != "duplicate") for d in report.documents)
+    if as_json:
+        _print_json(report)
+    else:
+        print(f"run {report.run_id}: {report.status}")
+        for d in report.documents:
+            extra = f" ({d.error_class})" if d.error_class else ""
+            blocks = f", {d.blocks} blocked" if d.blocks else ""
+            redacted = ", redacted" if d.redacted else ""
+            print(f"  {d.outcome:<11} {d.status:<10} {d.name}{blocks}{redacted}{extra}")
+        counts = ", ".join(f"{n} {k}" for k, n in sorted(report.counts().items()))
+        print(f"{len(report.documents)} documents: {counts or 'none'}")
+    return FAILED if failed or report.status != "succeeded" else DONE
+
+
+def _print_plan(plan: Any, as_json: bool) -> int:
+    if as_json:
+        _print_json(plan)
+        return DONE
+    for d in plan.documents:
+        print(f"  {d.outcome:<11} {d.source_id}")
+    counts = ", ".join(f"{n} {k}" for k, n in sorted(plan.counts().items()))
+    print(f"plan for {plan.store!r}: {counts or 'nothing'}; {plan.to_index} to index (nothing changed)")
+    return DONE
+
+
+def _print_retrieval(result: Any) -> None:
+    kw = result.keywords
+    print(f"keywords: high {', '.join(kw['high_level']) or '-'}; low {', '.join(kw['low_level']) or '-'}")
+    print(f"{len(result.entities)} entities, {len(result.relations)} relations, {len(result.chunks)} chunks")
+    for e in result.entities[:20]:
+        print(f"  entity    {e.get('entity_name')}")
+    for r in result.relations[:20]:
+        print(f"  relation  {r.get('src_id')} → {r.get('tgt_id')}")
+    _print_references(result)
+
+
+def _print_references(result: Any) -> None:
+    if result.blocked:
+        print(f"(the gateway blocked {result.blocked} call(s) for this query)", file=sys.stderr)
+    for ref in result.references:
+        doc = ref.document
+        label = doc.title or ref.name
+        print(f"[{ref.reference_id}] {label}" + (f" <{doc.url}>" if doc.url else ""))
+
+
+def _print_json(value: Any) -> None:
+    print(json.dumps(dataclasses.asdict(value), default=str, indent=2, ensure_ascii=False))

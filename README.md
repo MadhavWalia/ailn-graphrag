@@ -4,8 +4,9 @@ LightRAG knowledge graphs as a Python package and a localhost web console: inges
 watch them process, explore and edit the knowledge graph, resolve duplicate entities, and query it,
 through the enterprise model gateway. Built on `lightrag-hku` 1.5.x (tested on 1.5.8).
 
-Status: early development (milestone M0, the skeleton). Configuration, the CLI shell, the model
-gateway client, telemetry, the database schema, `doctor` and `gateway-check` exist; next is the engine (M1).
+Status: early development. The engine and the Python API (milestone M1) are built: stores, ingest
+with runs and the blocked-content ledger, documents, the knowledge graph, and query, from Python or
+the command line. The web console comes next (M2 server, M3 console).
 
 ## Install
 
@@ -124,6 +125,53 @@ The model gateway client reads `AILN_LLM_<FIELD>` and `AILN_EMBEDDING_<FIELD>` t
 and exits non-zero if anything required fails. `gateway-check` needs the enterprise packages and
 `CONFIG_PATH`; `gateway-check --embeddings-load` instead measures the embedding model at an
 ingest's load (about two minutes) and suggests an attempt timeout.
+
+## Use it from the command line
+
+```bash
+.venv/bin/ailn-graphrag stores create chc --label "Help center"
+.venv/bin/ailn-graphrag ingest ./docs --store chc --plan            # what would happen; nothing changes
+.venv/bin/ailn-graphrag ingest ./docs --store chc                   # parse, chunk, extract, embed
+.venv/bin/ailn-graphrag ingest ./docs --store chc --prune           # and delete what ./docs no longer has
+.venv/bin/ailn-graphrag ingest --store chc --loader files --option path=./handbook.pdf   # any installed loader
+.venv/bin/ailn-graphrag query "how do I dispute a charge?" --store chc            # streamed answer
+.venv/bin/ailn-graphrag query "how do I dispute a charge?" --store chc --retrieve # evidence only
+.venv/bin/ailn-graphrag stores delete chc --yes
+```
+
+`ingest` prints one line per document (what happened, LightRAG's status, blocks) and exits 1 when a
+document failed; `--json` gives the whole report. Ingesting the same folder again skips what hasn't
+changed and replaces what has. `--redact never|always|on-block` overrides `AILN_REDACT`. Without
+`--store`, commands use `AILN_DEFAULT_STORE`. Until the server exists the CLI opens the stores
+itself, so run one ingest per store at a time.
+
+## Use it from Python
+
+```python
+from ailn_graphrag import GraphRAG
+
+async with GraphRAG.from_env() as rag:
+    store = await rag.store("chc", create=True)
+    run = await store.ingest_paths(["./docs"])
+    print(run.counts())  # {"processed": 41, "processed with blocks": 1}
+    answer = await store.answer("how do I dispute a charge?")
+    print(answer.text, [r.document.title for r in answer.retrieval.references])
+    hits = await store.retrieve_many(questions)  # one keyword and one embedding call per batch
+    entity = await store.graph.entity("Chargeback")
+    page = await store.documents.list(statuses=["failed"])
+```
+
+In a notebook or a script without `asyncio`, use the blocking twin, which runs its own event loop:
+
+```python
+from ailn_graphrag.sync import GraphRAG
+
+with GraphRAG.from_env() as rag:
+    store = rag.store("chc")
+    for event in store.answer_stream("how do I dispute a charge?"):
+        if event.kind == "delta":
+            print(event.data, end="")
+```
 
 ## Test
 

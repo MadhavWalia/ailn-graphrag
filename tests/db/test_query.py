@@ -163,3 +163,33 @@ async def test_bad_parameters_are_refused(registry, store):
     with pytest.raises(ValueError, match="writes each query's keywords"):
         await q.retrieve_many(store, ["x?"], hl_keywords=["a"])
     assert await q.retrieve_many(store, []) == []
+
+
+async def test_a_stream_can_be_pulled_from_different_tasks(registry, store):
+    """The sync wrappers and web servers pull each event in its own task; the query's scope lives in
+    the producer task, so this works (it broke when the scope spanned the generator's yields)."""
+    stream = Query(registry).answer_stream(store, "how is a chargeback handled?")
+    kinds = []
+    while True:
+        try:
+            event = await asyncio.create_task(stream.__anext__())
+        except StopAsyncIteration:
+            break
+        kinds.append(event.kind)
+    assert kinds[-1] == "done" and "delta" in kinds
+
+
+async def test_closing_a_stream_early_cancels_its_query(registry, store):
+    stream = Query(registry).answer_stream(store, "how is a chargeback handled?")
+    first = await stream.__anext__()
+    assert first.kind == "progress"
+    await stream.aclose()
+    leftover = [t for t in asyncio.all_tasks() if t.get_name() == "ailn query stream" and not t.done()]
+    assert leftover == []
+
+
+async def test_a_streamed_question_too_short_is_refused_before_streaming(registry, store):
+    from ailn_graphrag.query import QueryRejectedError
+
+    with pytest.raises(QueryRejectedError, match="too short"):
+        await Query(registry).answer_stream(store, "hi").__anext__()

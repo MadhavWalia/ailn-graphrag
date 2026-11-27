@@ -46,6 +46,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="measure the embedding model at an ingest's load instead (about two minutes)",
     )
     check.set_defaults(handler=_gateway_check)
+
+    from ailn_graphrag.commands import add_commands
+
+    add_commands(commands)  # stores, ingest, query (P6)
     return parser
 
 

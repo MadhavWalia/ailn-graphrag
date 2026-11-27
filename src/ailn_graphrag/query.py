@@ -136,52 +136,61 @@ class Query:
         """Events: ``progress`` (LightRAG's query stages), then ``evidence`` (a ``Retrieval``), the
         answer as ``delta`` pieces as the gateway sends them (LDR-0038), and ``done`` with the block
         count and timings (``first_piece_sec``, ``total_sec``, as the WebUI shows). Errors end with
-        ``error`` carrying the error's type only; a cut answer's pieces stay sent."""
+        ``error`` carrying the error's type only; a cut answer's pieces stay sent.
+
+        The query runs in one producer task that owns the query's scope; this generator only reads
+        its queue, so a consumer may pull each event from a different task (the sync wrappers, a web
+        server) without breaking the scope (LDR-0039). Closing the generator cancels the query."""
         opened = await self.registry.open(store)
+        param = _param(params, stream=True, include_references=True)
+        _validate(query, param.mode)  # refused before the stream starts, as retrieve and answer are
         events: asyncio.Queue[StreamEvent] = asyncio.Queue()
-        started = time.monotonic()
-        first: float | None = None
 
-        async def progress(stage: Any) -> None:
-            await events.put(StreamEvent("progress", str(getattr(stage, "value", stage))))
+        async def produce() -> None:
+            started, first = time.monotonic(), None
 
-        with run_scope(_scope_id()) as scope:
-            call = asyncio.create_task(
-                opened.rag.aquery_llm(
-                    query,
-                    param=_param(params, stream=True, include_references=True),
-                    system_prompt=system_prompt,
-                    progress_callback=progress,
-                )
-            )
-            try:
-                while not call.done() or not events.empty():
-                    getter = asyncio.create_task(events.get())
-                    done, _ = await asyncio.wait({getter, call}, return_when=asyncio.FIRST_COMPLETED)
-                    if getter in done:
-                        yield getter.result()
-                    else:
-                        getter.cancel()
-                result = call.result()
-                llm = result.get("llm_response") or {}
-                yield StreamEvent("evidence", await self._retrieval(store, query, result, len(scope.blocks)))
-                iterator = llm.get("response_iterator")
-                pieces = iterator if iterator is not None else _one(llm.get("content"))
-                async for piece in pieces:
-                    if piece:
-                        first = first if first is not None else time.monotonic() - started
-                        yield StreamEvent("delta", piece)
-                yield StreamEvent(
-                    "done",
-                    {
-                        "blocked": len(scope.finish()),
-                        "first_piece_sec": None if first is None else round(first, 3),
-                        "total_sec": round(time.monotonic() - started, 3),
-                    },
-                )
-            except Exception as exc:  # noqa: BLE001 - reported to the stream, type only (no content)
-                call.cancel()
-                yield StreamEvent("error", type(exc).__name__)
+            async def progress(stage: Any) -> None:
+                await events.put(StreamEvent("progress", str(getattr(stage, "value", stage))))
+
+            with run_scope(_scope_id()) as scope:
+                try:
+                    with _rejections():
+                        result = await opened.rag.aquery_llm(
+                            query, param=param, system_prompt=system_prompt, progress_callback=progress
+                        )
+                    llm = result.get("llm_response") or {}
+                    await events.put(
+                        StreamEvent("evidence", await self._retrieval(store, query, result, len(scope.blocks)))
+                    )
+                    iterator = llm.get("response_iterator")
+                    async for piece in iterator if iterator is not None else _one(llm.get("content")):
+                        if piece:
+                            first = first if first is not None else time.monotonic() - started
+                            await events.put(StreamEvent("delta", piece))
+                    await events.put(
+                        StreamEvent(
+                            "done",
+                            {
+                                "blocked": len(scope.finish()),
+                                "first_piece_sec": None if first is None else round(first, 3),
+                                "total_sec": round(time.monotonic() - started, 3),
+                            },
+                        )
+                    )
+                except Exception as exc:  # noqa: BLE001 - reported to the stream, type only (no content)
+                    await events.put(StreamEvent("error", type(exc).__name__))
+
+        producer = asyncio.create_task(produce(), name="ailn query stream")
+        try:
+            while True:
+                event = await events.get()
+                yield event
+                if event.kind in ("done", "error"):
+                    return
+        finally:
+            if not producer.done():
+                producer.cancel()
+                await asyncio.gather(producer, return_exceptions=True)
 
     async def prompt(self, store: str, query: str, *, context_only: bool = False, **params: Any) -> str:
         """The assembled context (``context_only``) or the whole prompt, without the answering call."""
@@ -303,6 +312,16 @@ def _rejections() -> Iterator[None]:
         yield
     except QueryValidationError as exc:
         raise QueryRejectedError(str(exc)) from None
+
+
+def _validate(query: str, mode: str) -> None:
+    """LightRAG's own checks, which ``aquery_llm`` runs first (``query_validation.py``)."""
+    from lightrag.query_validation import validate_query_not_empty, validate_rag_query
+
+    with _rejections():
+        validate_query_not_empty(query)
+        if mode != "bypass":
+            validate_rag_query(query)
 
 
 async def _one(text: Any) -> AsyncIterator[str]:
