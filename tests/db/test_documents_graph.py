@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import uuid
 
 import pytest
@@ -223,3 +224,50 @@ async def test_graph_edits_wait_for_the_stores_write_lock(registry, loaded):
         assert not task.done() and not await graph.entity_exists(store, "Late Fee")
     await task
     assert await graph.entity_exists(store, "Late Fee")
+
+
+async def test_a_refused_document_says_why_and_a_retry_reports_unfinished_ones(registry, loaded):
+    """Seen on the Mac: a retry's failures read "message withheld" and its report missed the
+    documents LightRAG resumed alongside the failed ones."""
+    store, ids, ingestor = loaded
+    report = await ingestor.ingest(
+        store, [SourceDocument("long-one", text="TOOLONG the CHC and the Merchant.")], source="t", redact_policy="never"
+    )
+    (doc,) = report.documents
+    assert (doc.status, doc.error_class) == ("failed", "model:rejected:400")
+    detail = await Documents(registry).get(store, doc.doc_id)
+    assert "rejected (HTTP 400" in detail.error
+
+    await registry.pool.execute(
+        "UPDATE public.lightrag_doc_status SET status = 'pending' WHERE workspace = $1 AND id = $2",
+        store,
+        ids["article"],
+    )
+    retry = await ingestor.retry_failed(store)
+    by_id = {d.doc_id: d for d in retry.documents}
+    assert set(by_id) == {doc.doc_id, ids["article"]}  # the failed one and the unfinished one
+    assert by_id[ids["article"]].status == "processed" and by_id[doc.doc_id].status == "failed"
+
+
+def test_cli_documents(cli, tmp_path):
+    import uuid as _uuid
+
+    name = f"c-{_uuid.uuid4().hex[:10]}"
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "ok.md").write_text("The CHC handles a Chargeback.\n")
+    (tmp_path / "docs" / "long.md").write_text("TOOLONG the Merchant.\n")
+    assert cli("ingest", str(tmp_path / "docs"), "--store", name, "--create")[0] == 1  # one failed
+
+    code, out, _ = cli("documents", "list", "--store", name)
+    assert code == 0 and "processed" in out and "failed" in out and "2 of 2 documents" in out
+    code, out, _ = cli("documents", "list", "--store", name, "--status", "failed")
+    # LightRAG's own message: the failing chunk, then AILN's content-free gateway error.
+    assert code == 0 and "-chunk-000: lightrag.extract: rejected (HTTP 400, BadRequestError" in out
+    assert "1 of 1 documents" in out
+    long_name = next(line.split()[-1] for line in out.splitlines() if line.startswith("failed"))
+    code, out, _ = cli("documents", "show", long_name, "--store", name)
+    assert code == 0 and "status   failed" in out and "error    " in out and "rejected (HTTP 400" in out
+    code, out, _ = cli("documents", "list", "--store", name, "--json")
+    assert code == 0 and len(json.loads(out)) == 2
+    code, _, err = cli("documents", "show", "doc-missing", "--store", name)
+    assert code == 2 and "no document" in err

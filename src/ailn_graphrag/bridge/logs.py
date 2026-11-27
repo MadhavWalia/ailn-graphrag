@@ -8,6 +8,7 @@ carry ids, counts and storage names; others are reduced to their source location
 from __future__ import annotations
 
 import logging
+import re
 
 SAFE_PREFIXES = (
     "Aborting pipeline batch",
@@ -18,9 +19,31 @@ SAFE_PREFIXES = (
 )
 
 
+# AILN's own gateway errors, worded without content by design (llm/gateway.py): the program, the
+# failure kind, the tries, the HTTP status, the exception type and a fixed error kind. LightRAG
+# repeats them in "Failed to extract …: <error>"; the error alone may pass (seen on the Mac: a
+# retry's every failure read "message withheld", hiding a gateway refusal).
+MODEL_ERROR = re.compile(
+    r"(lightrag(?:\.[a-z_]+)?): (rate_limited|timeout|transient|auth|blocked|rejected|bug)"
+    r"(?: after \d+ tries)? \((?:HTTP \d{3}, )?[A-Za-z_]+(?:: [a-z_]+)?\)"
+)
+
+
+def model_error(message: str) -> str | None:
+    """The content-free AILN gateway error inside ``message``, if there is one."""
+    found = MODEL_ERROR.search(message)
+    return found.group(0) if found else None
+
+
 class NoTextInLightRagLogs(logging.Filter):
     def filter(self, record: logging.LogRecord) -> bool:
-        if not record.getMessage().lstrip("[] ").startswith(SAFE_PREFIXES):
+        message = record.getMessage()
+        if message.lstrip("[] ").startswith(SAFE_PREFIXES):
+            return True
+        known = model_error(message)
+        if known is not None:
+            record.msg, record.args = "%s (%s:%d)", (known, record.filename, record.lineno)
+        else:
             record.msg, record.args = "message withheld (%s:%d)", (record.filename, record.lineno)
         return True
 

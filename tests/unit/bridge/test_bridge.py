@@ -274,3 +274,47 @@ def test_lightrag_stays_quiet_when_quietened_before_its_first_import(tmp_path):
     )
     result = subprocess.run([sys.executable, "-c", code], check=False, cwd=tmp_path, capture_output=True, text=True)
     assert result.returncode == 0, result.stderr[-1500:]
+
+
+@pytest.mark.parametrize(
+    "message, kept",
+    [
+        (
+            "Failed to extract entities and relationships: lightrag.extract: rejected (HTTP 400, BadRequestError: context_length_exceeded)",
+            "lightrag.extract: rejected (HTTP 400, BadRequestError: context_length_exceeded)",
+        ),
+        (
+            "Failed to extract entities and relationships: lightrag.extract: rate_limited after 9 tries (HTTP 429, RateLimitError)",
+            "lightrag.extract: rate_limited after 9 tries (HTTP 429, RateLimitError)",
+        ),
+        (
+            "Failed to extract entities and relationships: lightrag: timeout (TimeoutError)",
+            "lightrag: timeout (TimeoutError)",
+        ),
+        ("Failed to extract entities and relationships: Invalid entity 'Card Dispute' in chunk text", None),
+        ("Merging the Chargeback description failed: rejected (HTTP 400)", None),
+    ],
+)
+def test_only_ailns_content_free_gateway_errors_pass_the_log_filter(message, kept):
+    from ailn_graphrag.bridge.logs import model_error
+
+    assert model_error(message) == kept
+    record = logging.LogRecord("lightrag", logging.ERROR, "lightrag.py", 4718, message, None, None)
+    NoTextInLightRagLogs().filter(record)
+    shown = record.getMessage()
+    assert shown == (f"{kept} (lightrag.py:4718)" if kept else "message withheld (lightrag.py:4718)")
+    assert "Card Dispute" not in shown and "Chargeback" not in shown
+
+
+def test_error_classes_from_lightrags_messages():
+    from ailn_graphrag.ingest.runs import _error_class
+
+    assert (
+        _error_class(
+            "Failed to extract entities and relationships: lightrag.extract: rejected (HTTP 400, BadRequestError)"
+        )
+        == "model:rejected:400"
+    )
+    assert _error_class("x: lightrag.extract: timeout after 3 tries (TimeoutError)") == "model:timeout"
+    assert _error_class("chunk 'Card Dispute' could not be parsed") == "lightrag"
+    assert _error_class(None) == "lightrag"

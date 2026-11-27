@@ -19,6 +19,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import shutil
 import uuid
 from collections.abc import Callable, Iterable, Mapping
@@ -215,15 +216,18 @@ class Ingestor:
 
     async def retry_failed(self, store: str, *, started_by: StartedBy = "python") -> RunReport:
         """Process every failed document of the store again, as a new run (C02 "Retry"). LightRAG
-        retries all of a workspace's failed documents at once (LD-28); its duplicate records are
-        not reported (there is nothing behind them to process)."""
+        retries all of a workspace's failed documents at once (LD-28), and in the same pass resumes
+        any unfinished (pending … processing) ones, so those are reported too (seen on the Mac after
+        an import: 51 failed and 24 unfinished). Duplicate records are not reported."""
         from lightrag.base import DocStatus
 
         run_id, _ = await self._create_run(store, "retry failed", started_by, None, None, None)
         opened = await self.registry.open(store)
         try:
             async with opened.write_lock:
-                failed = await opened.rag.doc_status.get_docs_by_statuses([DocStatus.FAILED])
+                failed = await opened.rag.doc_status.get_docs_by_statuses(
+                    [DocStatus.FAILED, DocStatus.PENDING, DocStatus.PARSING, DocStatus.ANALYZING, DocStatus.PROCESSING]
+                )
                 chosen = {
                     doc_id: status
                     for doc_id, status in failed.items()
@@ -532,7 +536,7 @@ class Ingestor:
                         if dup:
                             outcome, error_class = "duplicate", dup_class
                         elif status_value == "failed":
-                            error_class = error_class or "lightrag"
+                            error_class = error_class or _error_class(getattr(status, "error_msg", None))
                 if outcome == "duplicate" and await opened.rag.doc_status.get_by_id(item.doc_id) is None:
                     # LightRAG kept another document with this content: the catalog row has nothing behind it.
                     await conn.execute("DELETE FROM ailn.document WHERE store = $1 AND doc_id = $2", store, item.doc_id)
@@ -662,10 +666,25 @@ def _check_prune(prune: str | None) -> None:
 class _HeldStatus:
     status: Any
     chunks_count: int | None
+    error_msg: str | None = None
 
 
 def _as_status(row: dict[str, Any]) -> _HeldStatus:
-    return _HeldStatus(row.get("status"), row.get("chunks_count"))
+    return _HeldStatus(row.get("status"), row.get("chunks_count"), row.get("error_msg"))
+
+
+def _error_class(error_msg: str | None) -> str:
+    """``model:<failure>[:<http status>]`` when LightRAG's message carries AILN's gateway error
+    (content-free by design), else ``lightrag``: the message itself stays in LightRAG's doc status."""
+    from ailn_graphrag.bridge.logs import model_error
+
+    known = model_error(error_msg or "")
+    if known is None:
+        return "lightrag"
+    _, failure = known.split(": ", 1)
+    kind = failure.split(" ", 1)[0]
+    status = re.search(r"HTTP (\d{3})", known)
+    return f"model:{kind}" + (f":{status.group(1)}" if status else "")
 
 
 def _status(value: Any) -> str:

@@ -231,6 +231,12 @@ class Importer:
             statuses[status] = statuses.get(status, 0) + 1
         with_vectors = {r.get("__id__") for r in source.vectors["chunks"].records}
         without = sum(1 for c in source.kv["text_chunks"] if c not in with_vectors)
+        unfinished = sum(n for s, n in statuses.items() if s in ("pending", "parsing", "analyzing", "processing"))
+        if unfinished:
+            warnings.append(
+                f"{unfinished:,} documents were unfinished (pending or processing) in the folder; after the "
+                "import, `ailn-graphrag ingest --store <store> --retry-failed` processes them with the failed ones"
+            )
         if statuses.get("failed"):
             warnings.append(
                 f"{statuses['failed']:,} documents are failed in the folder and stay failed; after the import, "

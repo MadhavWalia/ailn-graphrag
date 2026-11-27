@@ -13,11 +13,12 @@ import json
 import re
 from collections.abc import Sequence
 
-from ailn_graphrag.llm import ModelBlockedError, ModelRequest
+from ailn_graphrag.llm import ModelBlockedError, ModelRequest, PermanentModelError
 
 FENCE = re.compile(r"---Input Text---\n```\n(.*?)\n```", re.DOTALL)
 NAMES = ("CHC", "Customer Help Center", "Chargeback", "Card Dispute", "Merchant")
 BLOCK_MARK = "BLOCKME"
+TOO_LONG_MARK = "TOOLONG"  # the gateway refuses the call (HTTP 400), as for an oversized prompt
 
 
 def _text(request: ModelRequest) -> str:
@@ -55,6 +56,10 @@ def lightrag_responder(names: Sequence[str] = NAMES):
             chunk = fenced.group(1)
             if BLOCK_MARK in chunk:
                 raise ModelBlockedError("fake content filter")
+            if TOO_LONG_MARK in chunk:  # a gateway refusal, worded as AILN's client words it
+                raise PermanentModelError(
+                    "lightrag.extract: rejected (HTTP 400, BadRequestError: context_length_exceeded)"
+                )
             found = sorted(set(pattern.findall(chunk)))
             rows = [f"entity<|#|>{n}<|#|>Concept<|#|>{n} as described in the text." for n in found]
             rows += [

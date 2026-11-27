@@ -66,6 +66,26 @@ def add_commands(commands: Any) -> None:
     ingest.add_argument("--json", action="store_true", help="the report as JSON")
     ingest.set_defaults(handler=_ingest)
 
+    documents = commands.add_parser("documents", help="A store's documents: list them, show one and why it failed")
+    dsub = documents.add_subparsers(dest="documents_command", metavar="documents-command", required=True)
+    dlist = dsub.add_parser("list", help="Documents with their status, chunks, blocks and (failed) errors")
+    dlist.add_argument("--store", help="store name (default: AILN_DEFAULT_STORE)")
+    dlist.add_argument(
+        "--status",
+        action="append",
+        choices=["pending", "parsing", "analyzing", "processing", "processed", "failed", "processed_with_blocks"],
+        help="only these statuses (repeatable)",
+    )
+    dlist.add_argument("--search", help="text in the title or source")
+    dlist.add_argument("--limit", type=int, default=50, help="how many (10–200)")
+    dlist.add_argument("--json", action="store_true", help="as JSON")
+    dlist.set_defaults(handler=_documents_list)
+    dshow = dsub.add_parser("show", help="One document: catalog, status, error, entities, blocks")
+    dshow.add_argument("document", help="its doc id (doc-…) or its name")
+    dshow.add_argument("--store", help="store name (default: AILN_DEFAULT_STORE)")
+    dshow.add_argument("--json", action="store_true", help="as JSON")
+    dshow.set_defaults(handler=_documents_show)
+
     query = commands.add_parser("query", help="Ask a store")
     query.add_argument("question")
     query.add_argument("--store", help="store name (default: AILN_DEFAULT_STORE)")
@@ -159,6 +179,74 @@ def _stores_import(args: argparse.Namespace, settings: Settings) -> int:
         return _run(settings, work)
     except (ImportRefusedError, NotALightRagStoreError) as exc:
         return _refuse(str(exc))
+
+
+def _documents_list(args: argparse.Namespace, settings: Settings) -> int:
+    """LightRAG's error for a failed document is shown here, on your terminal (C02: shown, never
+    logged); it can quote the document."""
+
+    async def work(rag: Any) -> int:
+        store = await rag.store(args.store)
+        page = await store.documents.list(
+            statuses=args.status, text=args.search, page_size=max(10, min(args.limit, 200))
+        )
+        docs = page.documents[: args.limit]
+        errors = {}
+        for d in docs:
+            if d.status == "failed":
+                errors[d.doc_id] = (await store.documents.get(d.doc_id)).error
+        if args.json:
+            print(
+                json.dumps(
+                    [{**dataclasses.asdict(d), "error": errors.get(d.doc_id)} for d in docs],
+                    default=str,
+                    indent=2,
+                    ensure_ascii=False,
+                )
+            )
+            return DONE
+        for d in docs:
+            blocks = f", {d.blocks} blocked" if d.blocks else ""
+            print(f"{d.status:<11} {d.chunks if d.chunks is not None else '-':>4} chunks{blocks}  {d.name}")
+            if d.doc_id in errors:
+                print(f"            error: {_one_line(errors[d.doc_id])}")
+        print(f"{len(docs)} of {page.total:,} documents")
+        return DONE
+
+    return _run(settings, work)
+
+
+def _documents_show(args: argparse.Namespace, settings: Settings) -> int:
+    from ailn_graphrag.engine import lightrag_api
+
+    doc_id = args.document if args.document.startswith(("doc-", "dup-")) else lightrag_api.doc_id_for(args.document)
+
+    async def work(rag: Any) -> int:
+        store = await rag.store(args.store)
+        detail = await store.documents.get(doc_id)
+        if args.json:
+            _print_json(detail)
+            return DONE
+        i = detail.info
+        print(f"{i.name}  ({i.doc_id})")
+        print(f"  status   {i.status}" + (f", {i.blocks} blocked" if i.blocks else ""))
+        print(f"  source   {i.source_id or '-'}  title {i.title or '-'}" + (f"  <{i.url}>" if i.url else ""))
+        print(
+            f"  chunks   {i.chunks if i.chunks is not None else '-'}   run {i.run_id or '-'}   updated {i.updated_at}"
+        )
+        if detail.error:
+            print(f"  error    {detail.error}")
+        print(f"  entities {len(detail.entities)}   relations {len(detail.relations)}")
+        for b in detail.blocks:
+            print(f"  block    {b.kind} on {b.chunk_id or 'an unknown chunk'}")
+        return DONE
+
+    return _run(settings, work)
+
+
+def _one_line(text: str | None, width: int = 300) -> str:
+    flat = " ".join((text or "-").split())
+    return flat if len(flat) <= width else flat[: width - 1] + "…"
 
 
 def _ingest(args: argparse.Namespace, settings: Settings) -> int:
