@@ -1,0 +1,18 @@
+# Guide
+
+- [Command line](cli.md): every `ailn-graphrag` command.
+- [Ingest documents](ingest.md): loaders, runs, redaction, blocks, updates and removals.
+- [Query a store](query.md): answers, retrieval, the evidence, batches.
+- [The knowledge graph](graph.md): reading and editing entities and relations.
+- [Import a LightRAG store](import-lightrag.md): bring a folder-based LightRAG store into Postgres.
+- [Run the server](server.md): the HTTP API on your machine, and the CLI through it.
+- [Troubleshooting](troubleshooting.md): failed documents, refusals, ports.
+
+```mermaid
+flowchart LR
+    ingest["Ingest"] --> store[("Store")]
+    import["Import a LightRAG folder"] --> store
+    store --> query["Query"]
+    store --> kg["Graph"]
+    server["Server"] -. "same operations over HTTP" .-> store
+```

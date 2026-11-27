@@ -109,7 +109,7 @@ class PlannedDocument:
 
 @dataclass
 class IngestPlan:
-    """What an ingest would do, with nothing written and no model called (LDR-0035)."""
+    """What an ingest would do, with nothing written and no model called."""
 
     store: str
     documents: list[PlannedDocument]

@@ -28,7 +28,7 @@ data/
 .idea/
 
 # Design and reference material kept locally, not in the repo (LDR-0025)
-reference/
+/reference/
 lld/
 CLAUDE.md
 
@@ -39,3 +39,6 @@ DESIGN.md
 
 # Browser automation output (screenshots, snapshots); never committed
 .playwright-mcp/
+
+# The documentation site build (zensical build)
+site/

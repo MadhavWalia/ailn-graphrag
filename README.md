@@ -203,6 +203,17 @@ with GraphRAG.from_env() as rag:
             print(event.data, end="")
 ```
 
+## Documentation
+
+The user documentation (guide, Python and HTTP reference, architecture) is a Zensical site in
+`docs/`:
+
+```bash
+uv pip install -e . --group docs
+.venv/bin/zensical serve              # http://localhost:8000
+.venv/bin/zensical build --strict     # into site/
+```
+
 ## Test
 
 ```bash

@@ -57,10 +57,11 @@ class GraphRAG:
 
     @classmethod
     def from_env(cls, **kwargs: Any) -> GraphRAG:
-        """Settings from the environment and ``ailn.toml`` (P1); ``.env`` is the caller's to load."""
+        """Settings from the environment and ``ailn.toml``; ``.env`` is the caller's to load."""
         return cls(load_settings(), **kwargs)
 
     async def open(self) -> GraphRAG:
+        """Connect to Postgres and the gateway, and start the services. ``async with`` calls it."""
         if self.registry is not None:
             return self
         import os
@@ -111,9 +112,11 @@ class GraphRAG:
     # --- stores -----------------------------------------------------------------------------------
 
     async def stores(self) -> list[StoreRecord]:
+        """Every store's record."""
         return await self._registry().list()
 
     async def create_store(self, name: str, label: str = "") -> Store:
+        """Create a store (``a-z``, ``0-9``, ``-``) and return it; refused if it exists."""
         await self._registry().create(name, label)
         return Store(self, name)
 
@@ -129,6 +132,7 @@ class GraphRAG:
         return Store(self, name)
 
     async def delete_store(self, name: str) -> None:
+        """Delete a store and everything in it, for good."""
         await self._registry().delete(name)
 
     async def clear_store(self, name: str, *, delete_llm_cache: bool = False) -> None:
@@ -136,6 +140,7 @@ class GraphRAG:
         await self._registry().clear(name, delete_llm_cache=delete_llm_cache)
 
     async def relabel_store(self, name: str, label: str) -> StoreRecord:
+        """Change a store's label."""
         return await self._registry().update_label(name, label)
 
     async def store_summaries(self) -> list[dict[str, Any]]:
@@ -152,7 +157,7 @@ class GraphRAG:
         ]
 
     async def plan_import(self, folder: str | Path, store: str, *, re_embed: bool = False) -> Any:
-        """What importing a LightRAG file store into ``store`` would do (LDR-0040); writes nothing."""
+        """What importing a LightRAG file store into ``store`` would do; writes nothing."""
         from .lightrag_import import Importer
 
         return await Importer(self._registry()).plan(folder, store, re_embed=re_embed)
@@ -170,7 +175,7 @@ class GraphRAG:
     ) -> Any:
         """Copy a LightRAG file store (JSON, nano-vectordb, GraphML) into ``store``: a new or empty
         store, or an earlier unfinished import of the same folder, which this continues. Documents
-        get AILN's unique names; no LLM call; vectors reused when their size matches (LDR-0040).
+        get AILN's unique names; no LLM call; vectors reused when their size matches.
         ``progress(ImportProgress)`` is called as it goes."""
         from .lightrag_import import Importer
 
@@ -220,7 +225,7 @@ class GraphRAG:
 
     async def recover_interrupted(self) -> int:
         """Mark runs a stopped process left ``running`` as failed. Only for the process that owns the
-        stores (the server, or a CLI when no server runs: LD-05)."""
+        stores (the server, or a CLI when no server runs)."""
         return await self._ingestor().recover_interrupted()
 
     def _registry(self) -> StoreRegistry:
@@ -240,12 +245,15 @@ class Store:
         self.rag = rag
         self.name = name
         self.documents = StoreDocuments(self)
+        """The store's documents."""
         self.graph = StoreGraph(self)
+        """The store's knowledge graph."""
 
     def __repr__(self) -> str:
         return f"Store({self.name!r})"
 
     async def record(self) -> StoreRecord:
+        """The store's record: label, embedding model, when it was created."""
         return await self.rag._registry().get(self.name)
 
     # --- ingest -----------------------------------------------------------------------------------
@@ -278,7 +286,7 @@ class Store:
         self, paths: Sequence[str | Path], *, recursive: bool = True, prune: bool = False, **kwargs: Any
     ) -> RunReport | str:
         """Files and folders through LightRAG's parsers. ``prune`` deletes documents under each folder
-        that the folder no longer holds (LDR-0035)."""
+        that the folder no longer holds."""
         docs, prefix = _from_paths(paths, recursive)
         if prune and prefix is None:
             raise ValueError("prune needs exactly one folder: it deletes what that folder no longer holds")
@@ -293,7 +301,7 @@ class Store:
         urls: Sequence[str | None] | None = None,
         **kwargs: Any,
     ) -> RunReport | str:
-        """Raw texts, each under its source id (which names it for good, LDR-0032)."""
+        """Raw texts, each under its source id (which names it for good)."""
         if len(sources) != len(texts) or (titles is not None and len(titles) != len(texts)):
             raise ValueError("texts, sources and titles must be the same length")
         docs = [
@@ -310,20 +318,24 @@ class Store:
     async def plan(
         self, documents: Iterable[SourceDocument], *, redact: RedactPolicy | None = None, prune: str | None = None
     ) -> IngestPlan:
+        """What an ingest of these documents would do to each one; nothing changes."""
         return await self.rag._ingestor().plan(self.name, documents, redact_policy=redact, prune=prune)
 
     async def plan_paths(
         self, paths: Sequence[str | Path], *, recursive: bool = True, prune: bool = False, **kwargs: Any
     ) -> IngestPlan:
+        """What an ingest of these files and folders would do; nothing changes."""
         docs, prefix = _from_paths(paths, recursive)
         if prune and prefix is None:
             raise ValueError("prune needs exactly one folder: it deletes what that folder no longer holds")
         return await self.plan(docs, prune=prefix if prune else None, **kwargs)
 
     async def run(self, run_id: str) -> RunReport:
+        """A run's report, finished or not."""
         return await self.rag._ingestor().get_run(run_id)
 
     async def wait(self, run_id: str) -> RunReport:
+        """Wait for a background run to finish and return its report."""
         return await self.rag._ingestor().wait(run_id)
 
     async def plan_loader(
@@ -340,7 +352,7 @@ class Store:
     async def repair(self, *, apply: bool = False) -> dict[str, Any]:
         """Audit (and with ``apply`` rebuild) the documents' recovery anchors, LightRAG's own repair
         (``kg_integrity_repair.audit_kg_integrity``): what a delete or a retry needs when LightRAG
-        refuses with "recovery anchor row(s) missing" (LD-34). Under the store's write lock."""
+        refuses with "recovery anchor row(s) missing". Under the store's write lock."""
         from lightrag.tools.kg_integrity_repair import audit_kg_integrity
 
         opened = await self.rag._registry().open(self.name)
@@ -348,14 +360,17 @@ class Store:
             return await audit_kg_integrity(opened.rag, apply=apply)
 
     async def runs(self, limit: int = 50) -> list[RunReport]:
+        """The store's recent runs, newest first."""
         return await self.rag._ingestor().list_runs(self.name, limit)
 
     async def retry_failed(self, *, started_by: str = "python", background: bool = False) -> RunReport | str:
+        """Retry the store's failed and unfinished documents, as a new run."""
         return await self.rag._ingestor().retry_failed(self.name, started_by=started_by, background=background)  # type: ignore[arg-type]
 
     async def retry_redacted(
         self, doc_ids: list[str], *, started_by: str = "python", background: bool = False
     ) -> RunReport | str:
+        """Retry the given documents with their text redacted, as a new run."""
         return await self.rag._ingestor().retry_redacted(
             self.name,
             doc_ids,
@@ -366,12 +381,17 @@ class Store:
     # --- query ------------------------------------------------------------------------------------
 
     async def retrieve(self, query: str, **params: Any) -> Retrieval:
+        """The evidence for a question (keywords, entities, relations, chunks, references), without an answer.
+
+        ``params`` are LightRAG's query parameters (``mode``, ``top_k``, ``chunk_top_k``, ...)."""
         return await self._query().retrieve(self.name, query, **params)
 
     async def answer(self, query: str, **params: Any) -> Answer:
+        """An answer to a question, with the evidence it was built from."""
         return await self._query().answer(self.name, query, **params)
 
     async def answer_stream(self, query: str, **params: Any) -> AsyncIterator[StreamEvent]:
+        """An answer as events: ``progress``, ``evidence``, ``delta`` pieces, then ``done`` or ``error``."""
         from contextlib import aclosing
 
         # aclosing: closing this generator (a client that left) closes the query's stream at once,
@@ -381,9 +401,11 @@ class Store:
                 yield event
 
     async def prompt(self, query: str, *, context_only: bool = False, **params: Any) -> str:
+        """The prompt LightRAG would send, or with ``context_only`` the assembled context; no model call for the answer."""
         return await self._query().prompt(self.name, query, context_only=context_only, **params)
 
     async def retrieve_many(self, queries: Sequence[str], *, concurrency: int = 16, **params: Any) -> list[Retrieval]:
+        """The evidence for many questions: one keyword call and one embedding call for the batch, then concurrent searches."""
         return await self._query().retrieve_many(self.name, queries, concurrency=concurrency, **params)
 
     def _query(self) -> Query:
@@ -392,7 +414,7 @@ class Store:
 
 
 class StoreDocuments:
-    """``Documents`` bound to one store (C02)."""
+    """``Documents`` bound to one store."""
 
     def __init__(self, store: Store) -> None:
         self._store = store
@@ -402,29 +424,36 @@ class StoreDocuments:
         return self._store.rag.documents  # type: ignore[return-value]
 
     async def list(self, **kwargs: Any) -> DocumentPage:
+        """A page of documents, filtered by ``statuses`` and ``search``, sorted and paged."""
         return await self._svc().list(self._store.name, **kwargs)
 
     async def counts(self) -> dict[str, int]:
+        """Document counts per status, plus ``processed_with_blocks``."""
         return await self._svc().counts(self._store.name)
 
     async def get(self, doc_id: str) -> DocumentDetail:
+        """One document: catalog, status, error if it failed, entities, relations and blocks."""
         return await self._svc().get(self._store.name, doc_id)
 
     async def chunks(self, doc_id: str, *, offset: int = 0, limit: int = 50) -> list[DocumentChunk]:
+        """A document's chunks in order."""
         return await self._svc().chunks(self._store.name, doc_id, offset=offset, limit=limit)
 
     async def content(self, doc_id: str) -> str:
+        """A document's full text."""
         return await self._svc().content(self._store.name, doc_id)
 
     async def delete(self, doc_ids: list[str], **kwargs: Any) -> list[DeleteResult]:
+        """Delete documents, with their chunks and their part of the graph; one result per id."""
         return await self._svc().delete(self._store.name, doc_ids, **kwargs)
 
     async def pipeline_status(self) -> dict[str, Any]:
+        """LightRAG's pipeline status for this store."""
         return await self._svc().pipeline_status(self._store.name)
 
 
 class StoreGraph:
-    """``Graph`` bound to one store (C03)."""
+    """``Graph`` bound to one store."""
 
     def __init__(self, store: Store) -> None:
         self._store = store
@@ -434,47 +463,61 @@ class StoreGraph:
         return self._store.rag.graph  # type: ignore[return-value]
 
     async def search_labels(self, query: str, limit: int = 50) -> list[str]:
+        """Entity names matching a text."""
         return await self._svc().search_labels(self._store.name, query, limit)
 
     async def popular_labels(self, limit: int = 50) -> list[str]:
+        """The most connected entity names."""
         return await self._svc().popular_labels(self._store.name, limit)
 
     async def all_labels(self) -> list[str]:
+        """Every entity name."""
         return await self._svc().all_labels(self._store.name)
 
     async def subgraph(self, label: str, *, depth: int = 3, max_nodes: int = 1000) -> Subgraph:
+        """The graph around an entity, ``depth`` hops out, at most ``max_nodes``; ``"*"`` for the whole graph."""
         return await self._svc().subgraph(self._store.name, label, depth=depth, max_nodes=max_nodes)
 
     async def entity(self, name: str) -> EntityDetail:
+        """An entity: type, description, neighbours and the documents behind it."""
         return await self._svc().entity(self._store.name, name)
 
     async def entity_exists(self, name: str) -> bool:
+        """Whether an entity exists."""
         return await self._svc().entity_exists(self._store.name, name)
 
     async def relation(self, source: str, target: str) -> RelationDetail:
+        """The relation between two entities, with the documents behind it."""
         return await self._svc().relation(self._store.name, source, target)
 
     async def create_entity(self, name: str, data: dict[str, Any]) -> dict[str, Any]:
+        """Create an entity (``entity_type``, ``description``, ...)."""
         return await self._svc().create_entity(self._store.name, name, data)
 
     async def edit_entity(self, name: str, data: dict[str, Any], **kwargs: Any) -> dict[str, Any]:
+        """Change an entity; a new ``entity_name`` renames it (``allow_rename``, ``allow_merge``)."""
         return await self._svc().edit_entity(self._store.name, name, data, **kwargs)
 
     async def delete_entity(self, name: str) -> str:
+        """Delete an entity and its relations."""
         return await self._svc().delete_entity(self._store.name, name)
 
     async def create_relation(self, source: str, target: str, data: dict[str, Any]) -> dict[str, Any]:
+        """Create a relation (``description``, ``keywords``, ``weight``)."""
         return await self._svc().create_relation(self._store.name, source, target, data)
 
     async def edit_relation(self, source: str, target: str, data: dict[str, Any]) -> dict[str, Any]:
+        """Change a relation."""
         return await self._svc().edit_relation(self._store.name, source, target, data)
 
     async def delete_relation(self, source: str, target: str) -> str:
+        """Delete a relation."""
         return await self._svc().delete_relation(self._store.name, source, target)
 
     async def merge_entities(
         self, sources: list[str], into: str, target_data: dict[str, Any] | None = None
     ) -> dict[str, Any]:
+        """Merge entities into one (``into``), moving their relations; ``target_data`` sets its fields."""
         return await self._svc().merge_entities(self._store.name, sources, into, target_data)
 
 

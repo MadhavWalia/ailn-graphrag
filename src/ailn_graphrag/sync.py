@@ -104,13 +104,16 @@ class GraphRAG(_Sync):
 
     @classmethod
     def from_env(cls, **kwargs: Any) -> GraphRAG:
+        """Settings from the environment, ``ailn.toml`` and the defaults."""
         return cls(load_settings(), **kwargs)
 
     def open(self) -> GraphRAG:
+        """Connect and start the services. ``with`` calls it."""
         self._loop.run(self._target.open())
         return self
 
     def close(self) -> None:
+        """Finish every store and stop the event loop."""
         try:
             self._loop.run(self._target.close())
         finally:
