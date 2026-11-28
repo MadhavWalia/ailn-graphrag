@@ -1,0 +1,49 @@
+{# The Table view: the loaded subgraph as two DLS tables, each sorted and paged on its own; the
+   canvas's accessible equal and the no-WebGL fallback. #}
+{% from "_pager.html" import pager %}
+<section class="graph-tables" aria-labelledby="ent-title">
+  <h2 id="ent-title" class="table-title">Entities <span class="count">{{ epg.total|number }}</span></h2>
+  <p class="help" id="ent-hint">Relations in view counts only the relations loaded here; an entity's panel gives its total in the store.</p>
+  <div class="table-wrap">
+    <table class="stack" aria-describedby="ent-hint">
+      <caption class="visually-hidden">Entities in view</caption>
+      <thead><tr>
+        {% for key, label, num in (("name", "Name", False), ("type", "Type", False), ("relations", "Relations in View", True)) %}
+        <th scope="col"{% if num %} class="num{% if p.esort == key %} sorted{% endif %}"{% elif p.esort == key %} class="sorted"{% endif %}{% if p.esort == key %} aria-sort="{{ 'descending' if p.edir == 'desc' else 'ascending' }}"{% endif %}><a class="sort" href="{{ sort_link(key) }}">{{ label }}<svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg></a></th>
+        {% endfor %}
+      </tr></thead>
+      <tbody>{% for n in table_nodes %}
+        <tr{% if p.sel == n.id %} class="selected" aria-current="true"{% endif %}><td data-label="Name" class="wrap"><a href="{{ link(sel=n.id, rsrc=None, rtgt=None) }}" data-select-node="{{ n.id }}">{{ n.id }}</a></td>
+          <td data-label="Type"><span class="swatch cat-{{ n.slot }}" aria-hidden="true"></span>{{ n.type }}</td>
+          <td data-label="Relations in View" class="num">{{ n.degree|number }}</td></tr>
+      {% endfor %}</tbody>
+    </table>
+  </div>
+  {% if epg.total > per_page[0] %}{{ pager("entities", epg, entity_link, per_page, "ent-pager") }}{% endif %}
+
+  <h2 class="table-title" id="rel-title">Relations <span class="count">{{ rpg.total|number }}</span></h2>
+  {% if rpg.total %}
+  <div class="table-wrap">
+    <table class="stack">
+      <caption class="visually-hidden">Relations in view</caption>
+      <thead><tr>
+        {% for key, label, num in (("from", "From", False), ("to", "To", False)) %}
+        <th scope="col"{% if p.rsort == key %} class="sorted" aria-sort="{{ 'descending' if p.rdir == 'desc' else 'ascending' }}"{% endif %}><a class="sort" href="{{ relation_sort_link(key) }}">{{ label }}<svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg></a></th>
+        {% endfor %}
+        <th scope="col">Keywords</th>
+        <th scope="col" class="num{% if p.rsort == 'weight' %} sorted{% endif %}"{% if p.rsort == "weight" %} aria-sort="{{ 'descending' if p.rdir == 'desc' else 'ascending' }}"{% endif %}><a class="sort" href="{{ relation_sort_link('weight') }}">Weight<svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg></a></th>
+        <th scope="col"><span class="visually-hidden">Details</span></th>
+      </tr></thead>
+      <tbody>{% for e in table_edges %}
+        <tr{% if p.rsrc == e.source and p.rtgt == e.target %} class="selected" aria-current="true"{% endif %}>
+          <td data-label="From" class="wrap"><a href="{{ link(sel=e.source, rsrc=None, rtgt=None) }}" data-select-node="{{ e.source }}">{{ e.source }}</a></td>
+          <td data-label="To" class="wrap"><a href="{{ link(sel=e.target, rsrc=None, rtgt=None) }}" data-select-node="{{ e.target }}">{{ e.target }}</a></td>
+          <td data-label="Keywords" class="wrap">{{ e.keywords or "—" }}</td>
+          <td data-label="Weight" class="num">{{ e.weight if e.weight is not none else "—" }}</td>
+          <td data-label="Details"><a href="{{ link(sel=None, rsrc=e.source, rtgt=e.target) }}" data-select-edge data-src="{{ e.source }}" data-tgt="{{ e.target }}">View<span class="visually-hidden"> the relation {{ e.source }} to {{ e.target }}</span></a></td></tr>
+      {% endfor %}</tbody>
+    </table>
+  </div>
+  {% if rpg.total > per_page[0] %}{{ pager("relations", rpg, relation_link, per_page, "rel-pager") }}{% endif %}
+  {% else %}<p class="muted">No relations in view.</p>{% endif %}
+</section>

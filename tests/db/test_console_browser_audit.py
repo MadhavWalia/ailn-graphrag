@@ -81,6 +81,9 @@ def test_every_page_passes_the_measured_audit(chromium, site):
         f"/stores/{s}/runs",
         f"/stores/{s}/runs/{rid}",
         f"/stores/{s}/query",
+        f"/stores/{s}/graph",
+        f"/stores/{s}/graph?label=*",
+        f"/stores/{s}/graph?label=*&view=table",
         "/nope",
     ]
     out = {}

@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+{% set title = "Graph" %}
+{% block lede %}<p>{% if summary.entities %}{{ summary.entities|number }} entit{{ "y" if summary.entities == 1 else "ies" }} and {{ summary.relations|number }} relation{{ "" if summary.relations == 1 else "s" }} in {{ store }}, as LightRAG extracted them.{% else %}The entities in {{ store }} and the relations between them.{% endif %}</p>{% endblock %}
+{% macro start_list() -%}
+<ol class="start-list" aria-label="Most connected entities">
+  {% for name, degree in starts %}<li><a href="/stores/{{ store }}/graph?{{ {'label': name, 'depth': p.depth, 'max': p.max}|urlencode }}{% if p.view == 'table' %}&view=table{% endif %}">{{ name }}</a> <span class="muted">{{ degree|number }} relation{{ "" if degree == 1 else "s" }}</span></li>{% endfor %}
+</ol>
+<p class="actions-line"><a class="btn secondary cta" href="/stores/{{ store }}/graph?label=*&depth={{ p.depth }}&max={{ p.max }}{% if p.view == 'table' %}&view=table{% endif %}">Show the Whole Graph</a></p>
+{%- endmacro %}
+{% block main %}
+{% if not summary.entities %}
+<section class="empty" aria-labelledby="empty-title">
+  <h2 id="empty-title">No entities yet</h2>
+  <p>The graph fills in as documents are processed: each one adds the entities it names and how they relate.</p>
+  <p class="actions-line"><a class="btn primary cta" href="/stores/{{ store }}/ingest">Ingest Documents</a></p>
+</section>
+{% else %}
+{# The control bar: a GET form, so every view is a URL (Back, refresh, links). #}
+<div class="graph-bar-wrap">
+<form class="graph-bar" id="graph-bar" method="get" action="/stores/{{ store }}/graph" novalidate data-graph-bar>
+  <div class="field graph-start">
+    <label for="graph-label">Start from</label>
+    <p class="help" id="graph-label-hint">An entity's name, or * for every entity.</p>
+    <div class="search-input combo" data-combo>
+      <input id="graph-label" type="text" name="label" value="{{ p.label }}" placeholder="Search entities by name" autocomplete="off" spellcheck="false"
+        role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="graph-suggest" aria-describedby="graph-label-hint">
+      <button type="button" class="search-clear" data-clear aria-label="Clear the start"{% if not p.label %} hidden{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+      <span class="search-busy" data-busy hidden aria-hidden="true"></span>
+      <svg class="icon search-icon" aria-hidden="true"><use href="#i-search"/></svg>
+      <ul class="menu combo-list" id="graph-suggest" role="listbox" aria-label="Entities" hidden></ul>
+    </div>
+  </div>
+  <div class="field stepper-field">
+    <label for="graph-depth">Depth</label>
+    <p class="help" id="graph-depth-hint">1 to 5 hops.</p>
+    <div class="stepper" data-stepper data-min="1" data-max="5">
+      <input id="graph-depth" name="depth" value="{{ p.depth }}" inputmode="numeric" autocomplete="off" role="spinbutton"
+        aria-valuemin="1" aria-valuemax="5" aria-valuenow="{{ p.depth }}" aria-describedby="graph-depth-hint graph-depth-error">
+      <button type="button" class="step" data-step="-1" aria-label="Decrease depth"{% if p.depth <= 1 %} disabled{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-minus"/></svg></button>
+      <span class="step-divider" aria-hidden="true"></span>
+      <button type="button" class="step" data-step="1" aria-label="Increase depth"{% if p.depth >= 5 %} disabled{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
+    </div>
+    <p class="form-error" id="graph-depth-error" hidden></p>
+  </div>
+  <div class="field pick-field-wrap">
+    <span class="label" id="graph-max-label">Max entities</span>
+    <p class="help" id="graph-max-hint">Most shown at once.</p>
+    <details class="menu-pop composer-menu choose" data-choose>
+      <summary class="pick-field" aria-labelledby="graph-max-label graph-max-value" aria-describedby="graph-max-hint"><span id="graph-max-value" data-choice-label>{{ p.max|number }}</span><svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg></summary>
+      <div class="menu menu-choices" role="radiogroup" aria-labelledby="graph-max-label">
+        {% for n in max_options %}<label><input type="radio" name="max" value="{{ n }}"{% if n == p.max %} checked{% endif %}><span><strong>{{ n|number }}</strong></span><svg class="icon tick" aria-hidden="true"><use href="#i-tick"/></svg></label>{% endfor %}
+      </div>
+    </details>
+  </div>
+  <div class="graph-bar-actions"><button class="btn primary" type="submit">{{ "Show Tables" if p.view == "table" else "Show Graph" }}</button></div>
+  {% if data and not p.webgl_off %}{# DLS segmented_control2: no disabled segment; the notice says why #}
+  <fieldset class="field graph-view">
+    <legend class="visually-hidden">View</legend>
+    <div class="segmented" role="radiogroup" aria-label="View">
+      <label><input type="radio" name="view" value="graph"{% if p.view == "graph" %} checked{% endif %} data-view><svg class="icon" aria-hidden="true"><use href="#i-tick"/></svg>Graph</label>
+      <label><input type="radio" name="view" value="table"{% if p.view == "table" %} checked{% endif %} data-view><svg class="icon" aria-hidden="true"><use href="#i-tick"/></svg>Table</label>
+    </div>
+  </fieldset>
+  {% endif %}
+</form>
+</div>
+
+{% if not p.label %}
+<section class="graph-start-empty" aria-labelledby="start-title">
+  <h2 id="start-title">Choose where to start</h2>
+  <p>Start from one entity to see what is connected to it, or look at the whole graph. The most connected:</p>
+  {{ start_list() }}
+</section>
+{% elif missing %}
+<div class="notice caution" role="status">
+  <strong>No entity named “{{ missing }}”.</strong>
+  {% if suggestions %}<p>Did you mean one of these?</p>
+  <ul class="start-list compact">{% for name in suggestions %}<li><a href="/stores/{{ store }}/graph?{{ {'label': name, 'depth': p.depth, 'max': p.max}|urlencode }}">{{ name }}</a></li>{% endfor %}</ul>
+  {% else %}<p>Nothing in {{ store }} has a similar name. Check the spelling, or start from the most connected entities below.</p>{% endif %}
+</div>
+<section class="graph-start-empty" aria-labelledby="start-title">
+  <h2 id="start-title">Or start from</h2>
+  {{ start_list() }}
+</section>
+{% else %}
+{% if data.truncated %}
+<div class="notice caution"><strong>{% if p.label == "*" %}Showing {{ data.nodes|length|number }} of {{ summary.entities|number }} entities.{% else %}Showing {{ data.nodes|length|number }} entities around {{ p.label }}, not all of them.{% endif %}</strong><p>Raise Max entities, or start from one entity to see its whole neighbourhood.</p></div>
+{% endif %}
+{% if p.webgl_off %}
+<div class="notice information"><strong>This browser can't draw the graph.</strong><p>WebGL isn't available, so the graph is shown as tables. Everything the drawing shows is here.</p></div>
+{% endif %}
+{% if not data.nodes %}
+<section class="empty"><h2>Nothing to show</h2><p>{{ p.label }} has no relations within {{ p.depth }} hop{{ "" if p.depth == 1 else "s" }}.</p></section>
+{% else %}
+<div class="graph-info">
+  <p class="graph-status" id="graph-status">Depth {{ p.depth }} · {{ data.nodes|length|number }} entit{{ "y" if data.nodes|length == 1 else "ies" }} · {{ data.edges|length|number }} relation{{ "" if data.edges|length == 1 else "s" }}{% if data.truncated %} · not all shown{% endif %}</p>
+  <div class="graph-legend">
+    <h2 class="visually-hidden" id="legend-title">Entity types</h2>
+    <ul class="legend" aria-labelledby="legend-title">
+      {% for row in legend %}<li><span class="swatch cat-{{ row.slot }}" aria-hidden="true"></span>{{ row.type }} <span class="count">{{ row.count|number }}</span></li>{% endfor %}
+    </ul>
+  </div>
+</div>
+<div class="graph-layout{% if data.truncated or p.webgl_off %} has-notice{% endif %}" data-graph data-store="{{ store }}" data-label="{{ p.label }}" data-view="{{ p.view }}" data-bundle="{{ console.asset('vendor/graph/graph-bundle.js') }}">
+  <div class="graph-main">
+    {% if p.view == "graph" %}
+    <div class="graph-canvas" id="graph-canvas" role="img" aria-label="Graph of {{ data.nodes|length|number }} entities and {{ data.edges|length|number }} relations{% if p.label != '*' %} around {{ p.label }}{% endif %}.">
+      <p class="graph-loading" data-graph-loading>Drawing the graph…</p>
+      <span class="graph-ring" data-ring hidden aria-hidden="true"></span>
+    </div>
+    <p class="graph-picked" data-picked hidden><span data-picked-name></span> is selected. <a href="#graph-panel">See its details below</a>.</p>
+    <p class="help graph-keys">To move through the graph with a keyboard or a screen reader, use the <a href="{{ link(view='table') }}">Table view</a>.</p>
+    {% else %}
+    {% include "_graph_table.html" %}
+    {% endif %}
+  </div>
+  <aside class="graph-panel" id="graph-panel" aria-labelledby="panel-title" tabindex="-1">
+    {% if selected %}{% include "_graph_entity.html" %}
+    {% elif relation_asked %}{% with src = relation_asked[0], tgt = relation_asked[1] %}{% include "_graph_relation.html" %}{% endwith %}
+    {% else %}
+    <h2 id="panel-title">Details</h2>
+    <p class="muted">{% if p.view == "graph" %}Select an entity or a relation in the graph to see what LightRAG knows about it.{% else %}Choose an entity or a relation in the tables to see what LightRAG knows about it.{% endif %}</p>
+    {% endif %}
+  </aside>
+</div>
+<p class="visually-hidden" id="graph-announce" role="status" aria-live="polite"></p>
+<script type="application/json" id="graph-data">{{ data|tojson }}</script>
+{% endif %}
+{% endif %}
+{% endif %}
+{% endblock %}
+{% block scripts %}<script type="module" src="{{ console.asset('graph.js') }}"></script>{% endblock %}

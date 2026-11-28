@@ -60,6 +60,12 @@ async def all_labels(request: Request, store: str) -> list[str]:
     return await (await _graph(request, store)).all_labels()
 
 
+@router.get("/summary")
+async def summary(request: Request, store: str) -> Any:
+    """Entity and relation counts, and entity types with their counts, most frequent first."""
+    return await (await _graph(request, store)).summary()
+
+
 @router.get("")
 async def subgraph(
     request: Request,

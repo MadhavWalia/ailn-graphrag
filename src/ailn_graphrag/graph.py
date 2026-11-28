@@ -53,6 +53,16 @@ class Subgraph:
 
 
 @dataclass
+class GraphSummary:
+    """A store's graph at a glance: entity and relation counts, and entity types with their counts,
+    most frequent first (the order the console colours them in)."""
+
+    entities: int
+    relations: int
+    types: list[tuple[str, int]]
+
+
+@dataclass
 class SourceDocument:
     doc_id: str
     name: str
@@ -112,6 +122,43 @@ class Graph:
             [Edge(e.id, e.source, e.target, e.type, dict(e.properties)) for e in kg.edges],
             bool(kg.is_truncated),
         )
+
+    async def summary(self, store: str) -> GraphSummary:
+        """Counts and entity types from LightRAG's graph tables (PGTableGraphStorage), by SQL: no
+        graph walk, so it stays cheap on large stores."""
+        g = await self._graph(store)
+        ws, ns = g.workspace, g.namespace
+        entities = await self.pool.fetchval(
+            "SELECT count(*) FROM lightrag_graph_nodes WHERE workspace = $1 AND namespace = $2", ws, ns
+        )
+        relations = await self.pool.fetchval(
+            "SELECT count(*) FROM lightrag_graph_edges WHERE workspace = $1 AND namespace = $2", ws, ns
+        )
+        rows = await self.pool.fetch(
+            "SELECT COALESCE(NULLIF(properties->>'entity_type', ''), 'UNKNOWN') AS type, count(*) AS n"
+            " FROM lightrag_graph_nodes WHERE workspace = $1 AND namespace = $2"
+            " GROUP BY 1 ORDER BY n DESC, 1 ASC",
+            ws,
+            ns,
+        )
+        return GraphSummary(int(entities or 0), int(relations or 0), [(r["type"], int(r["n"])) for r in rows])
+
+    async def top_entities(self, store: str, limit: int = 7) -> list[tuple[str, int]]:
+        """The most connected entities with their relation counts (LightRAG's popular-labels
+        ranking: degree, then name), by SQL on its graph tables."""
+        g = await self._graph(store)
+        rows = await self.pool.fetch(
+            "SELECT n.id, COALESCE(d.degree, 0) AS degree FROM lightrag_graph_nodes n"
+            " LEFT JOIN (SELECT id, count(*) AS degree FROM ("
+            "   SELECT src_id AS id FROM lightrag_graph_edges WHERE workspace = $1 AND namespace = $2"
+            "   UNION ALL SELECT tgt_id FROM lightrag_graph_edges WHERE workspace = $1 AND namespace = $2"
+            " ) e GROUP BY id) d ON d.id = n.id"
+            ' WHERE n.workspace = $1 AND n.namespace = $2 ORDER BY degree DESC, n.id COLLATE "C" LIMIT $3',
+            g.workspace,
+            g.namespace,
+            limit,
+        )
+        return [(r["id"], int(r["degree"])) for r in rows]
 
     async def entity_exists(self, store: str, name: str) -> bool:
         return await (await self._graph(store)).has_node(name)

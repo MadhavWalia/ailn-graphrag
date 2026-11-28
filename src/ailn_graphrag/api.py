@@ -27,7 +27,7 @@ from .documents import (
     Documents,
 )
 from .engine import StoreNotFoundError, StoreRecord, StoreRegistry
-from .graph import EntityDetail, Graph, RelationDetail, Subgraph
+from .graph import EntityDetail, Graph, GraphSummary, RelationDetail, Subgraph
 from .ingest import Ingestor, IngestPlan, Masker, RunReport, SourceDocument, get_loader, load_files
 from .llm import EmbeddingClient, ModelClient
 from .query import Answer, Query, Retrieval, StreamEvent
@@ -495,6 +495,14 @@ class StoreGraph:
     async def subgraph(self, label: str, *, depth: int = 3, max_nodes: int = 1000) -> Subgraph:
         """The graph around an entity, ``depth`` hops out, at most ``max_nodes``; ``"*"`` for the whole graph."""
         return await self._svc().subgraph(self._store.name, label, depth=depth, max_nodes=max_nodes)
+
+    async def top_entities(self, limit: int = 7) -> list[tuple[str, int]]:
+        """The most connected entities with their relation counts."""
+        return await self._svc().top_entities(self._store.name, limit)
+
+    async def summary(self) -> GraphSummary:
+        """Entity and relation counts, and entity types by frequency (cheap: SQL counts)."""
+        return await self._svc().summary(self._store.name)
 
     async def entity(self, name: str) -> EntityDetail:
         """An entity: type, description, neighbours and the documents behind it."""

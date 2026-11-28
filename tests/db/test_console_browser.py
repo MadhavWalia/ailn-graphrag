@@ -18,12 +18,25 @@ WIDTHS = {"phone": 390, "desktop": 1440}
 AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]
 
 
+def _gl_driver(text: str) -> bool:
+    """Headless Chromium draws WebGL in software and logs its driver's performance notes ("GPU stall
+    due to ReadPixels", from sigma's picking): the test browser's, not the console's."""
+    return "GL Driver Message" in text
+
+
 class Watch:
     """Console errors and warnings, and failed requests, on one page."""
 
     def __init__(self, page) -> None:
         self.problems: list[str] = []
-        page.on("console", lambda m: m.type in ("error", "warning") and self.problems.append(f"{m.type}: {m.text}"))
+        page.on(
+            "console",
+            lambda m: (
+                m.type in ("error", "warning")
+                and not _gl_driver(m.text)
+                and self.problems.append(f"{m.type}: {m.text}")
+            ),
+        )
         page.on("pageerror", lambda e: self.problems.append(f"pageerror: {e}"))
         # A navigation aborts open requests (an SSE stream): that is not a failure.
         page.on(

@@ -61,6 +61,7 @@ AREAS: list[Area] = [
     Area("documents", "Documents", "documents", "/documents"),
     Area("ingest", "Ingest", "ingest", "/ingest"),
     Area("runs", "Runs", "runs", "/runs"),
+    Area("graph", "Graph", "graph", "/graph"),
     Area("query", "Query", "query", "/query"),
     Area("stores", "Stores", "stores", "/stores", store_scoped=False),
 ]
@@ -92,6 +93,7 @@ def install(app: FastAPI, *, gallery: bool = False) -> None:
         f"script-src 'self' 'sha256-{snippet_hash}'; "
         "style-src 'self'; style-src-attr 'unsafe-inline'; "
         "img-src 'self' data:; connect-src 'self'; font-src 'self'; "
+        "worker-src 'self' blob:; "  # the graph layout's worker (ForceAtlas2) runs from a blob of the bundle
         "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
     )
     app.state.console = Console(
@@ -108,11 +110,12 @@ def install(app: FastAPI, *, gallery: bool = False) -> None:
             response.headers.setdefault("Referrer-Policy", "same-origin")
         return response
 
-    from . import documents, ingest, pages, query, runs, stores
+    from . import documents, graph, ingest, pages, query, runs, stores
 
     app.include_router(stores.router)  # before pages: /stores/new and /stores/import beat /stores/{store}
     app.include_router(ingest.router)
     app.include_router(documents.router)
+    app.include_router(graph.router)
     app.include_router(query.router)
     app.include_router(runs.router)
     app.include_router(pages.router)
