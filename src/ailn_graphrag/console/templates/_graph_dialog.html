@@ -64,10 +64,10 @@
     {% elif kind in ("relation", "new-relation") %}
     {% if kind == "relation" %}
     <input type="hidden" name="source" value="{{ form.source or relation.source }}"><input type="hidden" name="target" value="{{ form.target or relation.target }}">
-    <p>{{ form.source or relation.source }} <span aria-hidden="true">→</span><span class="visually-hidden"> to </span> {{ form.target or relation.target }}</p>
+    <p>{{ form.source or relation.source }} <span aria-hidden="true">–</span><span class="visually-hidden"> and </span> {{ form.target or relation.target }}</p>
     {% else %}
-    {{ f.text("ge-source", "source", "From", form.source, "An entity's name.", errors.source, extra='maxlength="300" data-focus') }}
-    {{ f.text("ge-target", "target", "To", form.target, "An entity's name.", errors.target, extra='maxlength="300"') }}
+    {{ f.text("ge-source", "source", "Entity", form.source, "An entity's name.", errors.source, extra='maxlength="300" data-focus') }}
+    {{ f.text("ge-target", "target", "Related entity", form.target, "An entity's name. Relations have no direction.", errors.target, extra='maxlength="300"') }}
     {% endif %}
     {{ f.text("ge-keywords", "keywords", "Keywords", form.keywords, "Separated by commas, such as part of, owns.", errors.keywords, optional=True, extra='maxlength="500"' ~ (' data-focus' if kind == "relation" else '')) }}
     {{ textarea("ge-description", "description", "Description", form.description, errors.description) }}
@@ -79,7 +79,7 @@
 
     {% elif kind == "delete-relation" %}
     <input type="hidden" name="source" value="{{ relation.source }}"><input type="hidden" name="target" value="{{ relation.target }}">
-    <p>This deletes the relation {{ relation.source }} → {{ relation.target }}. Both entities stay. This can't be undone.</p>
+    <p>This deletes the relation between {{ relation.source }} and {{ relation.target }}. Both entities stay. This can't be undone.</p>
     <div class="actions paired">
       <button class="btn danger" type="submit" data-focus>Delete Relation</button>
       <button class="btn secondary" type="button" data-close-dialog>Cancel</button>

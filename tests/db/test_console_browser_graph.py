@@ -39,10 +39,11 @@ def test_start_draw_and_select(chromium, site, graph_store, width, scheme):
     page.locator("#graph-panel .panel-name", has_text="Hub 1").wait_for()
     assert page.locator("[data-ring]").is_visible()  # a ring marks the selected entity on the canvas
     # A relation in the panel's list selects that relation; focus stays, the change is announced.
-    page.locator("#graph-panel").get_by_role("link", name="To Hub 2").click()
-    page.locator("#graph-panel .panel-name", has_text="→").wait_for()
+    page.locator("#graph-panel [data-fold=relations] > summary").click()
+    page.locator("#graph-panel").get_by_role("link", name="Hub 2", exact=True).click()
+    page.locator("#graph-panel .panel-name", has_text="–").wait_for()
     assert "rsrc=Hub" in page.url
-    assert page.locator("#graph-announce").inner_text() == "Showing the relation from Hub 1 to Hub 2."
+    assert page.locator("#graph-announce").inner_text() == "Showing the relation between Hub 1 and Hub 2."
     assert "Table view" in page.locator(".graph-keys").inner_text()  # the keyboard route is said
     _shot(page, f"graph-{width}-{scheme}")
     assert watch.problems == []
@@ -64,9 +65,9 @@ def test_table_view_and_relation_panel(chromium, site, graph_store):
     # A relation: its own View link; From and To select their entities.
     view = page.locator(".graph-tables a[data-select-edge]").first
     view.click()
-    page.locator("#graph-panel .panel-name", has_text="→").wait_for()
+    page.locator("#graph-panel .panel-name", has_text="–").wait_for()
     assert "Weight" in page.locator("#graph-panel").inner_text() and "rsrc=" in page.url
-    assert page.locator("#graph-announce").inner_text().startswith("Showing the relation from")
+    assert page.locator("#graph-announce").inner_text().startswith("Showing the relation between")
     assert _axe(page) == []
     assert watch.problems == []
     page.context.close()

@@ -46,8 +46,8 @@
     <div class="table-wrap"><table class="stack"><caption class="visually-hidden">Entities looked at</caption><thead><tr><th scope="col">Entity</th><th scope="col">Type</th></tr></thead>
       <tbody>{% for n in nodes %}<tr><td data-label="Entity" class="wrap">{{ n.id }}</td><td data-label="Type">{{ (n.properties or {}).get("entity_type") or "—" }}</td></tr>{% endfor %}</tbody></table></div>
     {% if edges %}
-    <div class="table-wrap"><table class="stack"><caption class="visually-hidden">Relations looked at</caption><thead><tr><th scope="col">From</th><th scope="col">To</th></tr></thead>
-      <tbody>{% for e in edges %}<tr><td data-label="From" class="wrap">{{ e.source }}</td><td data-label="To" class="wrap">{{ e.target }}</td></tr>{% endfor %}</tbody></table></div>
+    <div class="table-wrap"><table class="stack"><caption class="visually-hidden">Relations looked at</caption><thead><tr><th scope="col">Entity</th><th scope="col">Related Entity</th></tr></thead>
+      <tbody>{% for e in edges %}<tr><td data-label="Entity" class="wrap">{{ e.source }}</td><td data-label="Related Entity" class="wrap">{{ e.target }}</td></tr>{% endfor %}</tbody></table></div>
     {% endif %}
     </div>
     {% if hub %}<p class="actions-line"><a class="btn secondary cta" href="/stores/{{ store }}/graph?{{ {'label': hub, 'depth': 1}|urlencode }}">Open in Graph</a></p>{% endif %}
@@ -59,8 +59,8 @@
     {% else %}<p class="muted">None.</p>{% endif %}
   </details>
   <details class="fold group"><summary>Relations used <span class="count">{{ relations|length }}</span></summary>
-    {% if relations %}<div class="table-wrap"><table class="stack"><caption class="visually-hidden">Relations used</caption><thead><tr><th scope="col">From</th><th scope="col">To</th><th scope="col">Keywords</th><th scope="col">Description</th><th scope="col" class="num">Weight</th></tr></thead>
-      <tbody>{% for r in relations %}<tr><td data-label="From" class="wrap">{{ r.src_id }}</td><td data-label="To" class="wrap">{{ r.tgt_id }}</td><td data-label="Keywords">{{ r.keywords or "—" }}</td><td data-label="Description" class="wrap">{{ r.description or "—" }}</td><td data-label="Weight" class="num">{{ r.weight if r.weight is not none else "—" }}</td></tr>{% endfor %}</tbody></table></div>
+    {% if relations %}<div class="table-wrap"><table class="stack"><caption class="visually-hidden">Relations used</caption><thead><tr><th scope="col">Entity</th><th scope="col">Related Entity</th><th scope="col">Keywords</th><th scope="col">Description</th><th scope="col" class="num">Weight</th></tr></thead>
+      <tbody>{% for r in relations %}<tr><td data-label="Entity" class="wrap">{{ r.src_id }}</td><td data-label="Related Entity" class="wrap">{{ r.tgt_id }}</td><td data-label="Keywords">{{ r.keywords or "—" }}</td><td data-label="Description" class="wrap">{{ r.description or "—" }}</td><td data-label="Weight" class="num">{{ r.weight if r.weight is not none else "—" }}</td></tr>{% endfor %}</tbody></table></div>
     {% else %}<p class="muted">None.</p>{% endif %}
   </details>
   <details class="fold group"><summary>Chunks used <span class="count">{{ chunks|length }}</span></summary>

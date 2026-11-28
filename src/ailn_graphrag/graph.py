@@ -187,8 +187,10 @@ class Graph:
         return [(r["id"], int(r["degree"])) for r in rows]
 
     async def relations_of(self, store: str, name: str, limit: int = 200) -> list[dict[str, Any]]:
-        """An entity's relations, strongest first: the other end, the direction, keywords,
-        description and weight (SQL on LightRAG's edge table; one read for the panel)."""
+        """An entity's relations, strongest first: the other end, keywords, description and weight
+        (SQL on LightRAG's edge table; one read for the panel). Relations have no direction:
+        LightRAG stores each with its ends in code-point order (LD-37), so ``source`` and ``target``
+        are only that order."""
         g = await self._graph(store)
         rows = await self.pool.fetch(
             "SELECT src_id, tgt_id, properties FROM lightrag_graph_edges"
@@ -202,13 +204,11 @@ class Graph:
         out = []
         for r in rows:
             props = r["properties"] if isinstance(r["properties"], dict) else json.loads(r["properties"] or "{}")
-            outgoing = r["src_id"] == name
             out.append(
                 {
-                    "other": r["tgt_id"] if outgoing else r["src_id"],
+                    "other": r["tgt_id"] if r["src_id"] == name else r["src_id"],
                     "source": r["src_id"],
                     "target": r["tgt_id"],
-                    "outgoing": outgoing,
                     "keywords": (props.get("keywords") or "").strip(),
                     "description": (props.get("description") or "").split("<SEP>")[0].strip(),
                     "weight": props.get("weight"),
@@ -240,7 +240,7 @@ class Graph:
     async def relation(self, store: str, source: str, target: str) -> RelationDetail:
         edge = await (await self._graph(store)).get_edge(source, target)
         if edge is None:
-            raise RelationNotFoundError(f"no relation {source!r} → {target!r} in store {store!r}")
+            raise RelationNotFoundError(f"no relation between {source!r} and {target!r} in store {store!r}")
         weight = edge.get("weight")
         return RelationDetail(
             source=source,
@@ -305,7 +305,7 @@ class Graph:
         status = str(getattr(result, "status", "fail"))
         if status == "not_found":
             raise (EntityNotFoundError if len(args) == 1 else RelationNotFoundError)(
-                f"nothing to delete: {' → '.join(args)!s} in store {store!r}"
+                f"nothing to delete: {' and '.join(args)!s} in store {store!r}"
             )
         if status != "success":
             raise GraphEditError(f"LightRAG could not delete it ({status})")

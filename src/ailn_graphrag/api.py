@@ -507,7 +507,7 @@ class StoreGraph:
         return await self._svc().subgraph(self._store.name, label, depth=depth, max_nodes=max_nodes)
 
     async def relations_of(self, name: str, limit: int = 200) -> list[dict[str, Any]]:
-        """An entity's relations (other end, direction, keywords, description, weight), strongest first."""
+        """An entity's relations (other end, keywords, description, weight), strongest first. Undirected."""
         return await self._svc().relations_of(self._store.name, name, limit)
 
     async def entity_chunks(self, name: str, limit: int = 20) -> list[dict[str, Any]]:

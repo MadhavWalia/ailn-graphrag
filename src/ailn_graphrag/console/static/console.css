@@ -456,10 +456,10 @@ pre.log::selection { background: var(--selection-bg); color: var(--selection-tex
 .fold.group:not(:has(+ .fold.group)) { border-bottom: 1px solid var(--border-subtle); }
 .fold.group + .fold.group { margin-top: 0; }
 .fold.group > summary {
-  position: relative; list-style: none; cursor: pointer; display: flex; align-items: baseline; gap: var(--s2);
+  position: relative; list-style: none; cursor: pointer; display: flex; flex-direction: column; align-items: flex-start; gap: 0;
   min-height: 3rem; padding: var(--s3) var(--s7) var(--s3) 0; font-size: 1rem; line-height: 1.5rem; font-weight: 600; color: var(--text-emphasis);
 }
-.fold.group > summary .count { margin: 0; font-size: 0.875rem; font-weight: 400; }
+.fold.group > summary .count { margin: 0; font-size: 0.875rem; line-height: 1.25rem; font-weight: 400; color: var(--text-subtle); }  /* DLS: subtext under the heading */
 .fold.group > summary::before {  /* the indicator's circle: Tint on hover and pressed */
   content: ""; position: absolute; right: 0; top: 0.5rem; width: 2rem; height: 2rem; border-radius: 50%;
 }
@@ -468,7 +468,7 @@ pre.log::selection { background: var(--selection-bg); color: var(--selection-tex
   -webkit-mask: center / 16px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 6l4.5 4.5L12.5 6' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   mask: center / 16px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 6l4.5 4.5L12.5 6' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
-.fold.group[open] > summary::after { transform: rotate(180deg); }
+.fold.group[open] > summary::after { -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 10l4.5-4.5L12.5 10' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 10l4.5-4.5L12.5 10' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }  /* DLS: an up chevron, not a rotated one */
 .fold.group > summary:hover::before { background: var(--tertiary-bg-hover); }
 .fold.group > summary:active::before { background: var(--tertiary-bg-pressed); }
 .fold.group > summary:focus-visible { outline-offset: -2px; border-radius: var(--radius); }
@@ -1056,24 +1056,30 @@ a.cite:hover { background: var(--tertiary-bg-hover); text-decoration: none; }
 
 /* Categorical colours for entity types (DESIGN.md, "Categorical palette"): eight slots by the
    type's rank in the store, validated with the dataviz validator (CVD separation, normal-vision
-   floor, 3:1 on the canvas) in both themes. Slot 0 is "Other": a darker neutral, never the faded
-   state. Colour never carries identity alone: the legend, the panel and the Table view name the type.
+   floor, 3:1 on the canvas) in both themes: vivid hues at an even lightness, no yellow (it turns
+   olive at 3:1). Slot 0 is "Other": a quiet mid grey, distinct from the faded state. Edges are a
+   faint ink so the nodes carry the picture; each node has a ring of the canvas surface. Colour never carries identity alone: the legend, the panel and the Table view name the type.
    The canvas's own greys are semantic tokens. */
 :root {
-  --cat-1: #257de0; --cat-2: #d5561a; --cat-3: #00896d; --cat-4: #a87300;
-  --cat-5: #d4357c; --cat-6: #008a17; --cat-7: #6a4ce2; --cat-8: #e0393a; --cat-0: var(--gray-700);
-  --graph-edge: var(--border-emphasis); --graph-edge-active: var(--text-subtle); --graph-label: var(--text-emphasis);
-  --graph-fade: var(--border-subtle); --graph-ring: var(--focus);
+  --cat-1: #3190fe; --cat-2: #5ea403; --cat-3: #7140fe; --cat-4: #e47608;
+  --cat-5: #db019d; --cat-6: #805304; --cat-7: #0bb4ad; --cat-8: #c6020f; --cat-0: var(--gray-500);
+  --graph-edge: rgba(16, 27, 61, 0.14); --graph-edge-active: rgba(16, 27, 61, 0.62); --graph-label: var(--text-emphasis);
+  --graph-fade: rgba(16, 27, 61, 0.07); --graph-fade-node: #e3e6ee; --graph-ring: var(--focus);
+  --graph-node-ring: var(--surface-foreground); --graph-halo: rgba(255, 255, 255, 0.8);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --cat-1: #338ced; --cat-2: #e76624; --cat-3: #00a888; --cat-4: #d28e05;
-    --cat-5: #e24d8b; --cat-6: #0aac23; --cat-7: #9887ef; --cat-8: #eb6263; --cat-0: var(--gray-400);
+    --cat-1: #499afe; --cat-2: #62a805; --cat-3: #7856fe; --cat-4: #e47707;
+    --cat-5: #f323b0; --cat-6: #9b5a05; --cat-7: #11b5ad; --cat-8: #e10512; --cat-0: var(--gray-500);
+    --graph-edge: rgba(214, 224, 255, 0.13); --graph-edge-active: rgba(214, 224, 255, 0.6);
+    --graph-fade: rgba(214, 224, 255, 0.05); --graph-fade-node: #24304f; --graph-halo: rgba(16, 27, 61, 0.8); --graph-halo: rgba(16, 27, 61, 0.8);
   }
 }
 :root[data-theme="dark"] {
-  --cat-1: #338ced; --cat-2: #e76624; --cat-3: #00a888; --cat-4: #d28e05;
-  --cat-5: #e24d8b; --cat-6: #0aac23; --cat-7: #9887ef; --cat-8: #eb6263; --cat-0: var(--gray-400);
+  --cat-1: #499afe; --cat-2: #62a805; --cat-3: #7856fe; --cat-4: #e47707;
+  --cat-5: #f323b0; --cat-6: #9b5a05; --cat-7: #11b5ad; --cat-8: #e10512; --cat-0: var(--gray-500);
+  --graph-edge: rgba(214, 224, 255, 0.13); --graph-edge-active: rgba(214, 224, 255, 0.6);
+  --graph-fade: rgba(214, 224, 255, 0.05); --graph-fade-node: #24304f; --graph-halo: rgba(16, 27, 61, 0.8);
 }
 .swatch { display: inline-block; width: 0.75rem; height: 0.75rem; border-radius: 50%; margin-right: var(--s2); flex: none; vertical-align: -1px; }
 .cat-0 { background: var(--cat-0); } .cat-1 { background: var(--cat-1); } .cat-2 { background: var(--cat-2); }
@@ -1394,4 +1400,8 @@ details:not([open]) > .menu { display: none; }
 .layout-choice[aria-pressed="true"] .tick { visibility: visible; }
 .path-list li { overflow-wrap: anywhere; }
 .path-via { color: var(--text-subtle); }
-.panel-chunks .entity-chunks { margin-top: var(--s2); max-height: 20rem; overflow-y: auto; }
+[data-fold="source"] .entity-chunks { margin-top: var(--s2); max-height: 20rem; overflow-y: auto; }
+
+/* The entity panel's accordions: Overview, Documents, Relations. */
+.panel-folds { display: block; }
+.panel-folds .fold.group > :not(summary) { margin-bottom: var(--s3); }

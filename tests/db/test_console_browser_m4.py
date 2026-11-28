@@ -118,7 +118,7 @@ def test_graph_edit_dialog(chromium, site):
     page.locator("#graph-find").fill("Hub 1")
     page.locator("#graph-find").press("Enter")
     page.locator("#graph-panel .panel-name", has_text="Hub 1").wait_for()
-    page.locator("#graph-panel .panel-chunks > summary").click()
+    page.locator("#graph-panel [data-fold=source] > summary").click()
     page.locator("#graph-panel [data-chunks]", has_text="graph edit").wait_for()
     page.locator("#graph-panel").get_by_role("button", name="Delete Entity").click()
     dialog.wait_for()

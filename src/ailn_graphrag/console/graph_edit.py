@@ -203,15 +203,17 @@ async def apply(request: Request, store: str, kind: str) -> Response:
             fields = {"keywords": form.get("keywords", ""), "description": form["description"], "weight": weight}
             if kind == "relation":
                 await graph.edit_relation(src, tgt, fields)
-                heading = f"The relation {src} → {tgt} saved."
+                heading = f"The relation between {src} and {tgt} saved."
             else:
                 await graph.create_relation(src, tgt, fields)
-                heading = f"The relation {src} → {tgt} created."
+                heading = f"The relation between {src} and {tgt} created."
             return _redirect(request, _back(request, store, rsrc=src, rtgt=tgt), "success", heading)
         if kind == "delete-relation":
             src, tgt = form.get("source", ""), form.get("target", "")
             await graph.delete_relation(src, tgt)
-            return _redirect(request, _back(request, store, sel=src), "success", f"The relation {src} → {tgt} deleted.")
+            return _redirect(
+                request, _back(request, store, sel=src), "success", f"The relation between {src} and {tgt} deleted."
+            )
         if kind == "merge":
             a, b = form.get("a", ""), form.get("b", "")
             if not b:

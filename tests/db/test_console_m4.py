@@ -66,6 +66,7 @@ def test_fragment_compare_and_filter(console, graph_store):
     assert names == ["Gamma"] and "Clear Filter" in table
     page = unescape(console.get(f"/stores/{graph_store}/graph?label=*&sel=Beta").text)
     assert 'Relations <span class="count">2' in page and "Edit Entity" in page and 'data-expand="Beta"' in page
+    assert 'data-fold="relations"' in page and 'data-fold="overview" open' in page and "→" not in page
 
 
 def test_entity_edits(console, graph_store):

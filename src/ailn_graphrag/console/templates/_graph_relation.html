@@ -1,6 +1,6 @@
 {# A relation's details in the Graph page's panel. #}
 {% if relation %}
-<h2 id="panel-title" class="panel-name">{{ relation.source }} <span class="arrow" aria-hidden="true">→</span><span class="visually-hidden"> to </span> {{ relation.target }}</h2>
+<h2 id="panel-title" class="panel-name">{{ relation.source }} <span class="arrow" aria-hidden="true">–</span><span class="visually-hidden"> and </span> {{ relation.target }}</h2>
 {% set kws = (relation.keywords or "").split(",") | map("trim") | reject("equalto", "") | list %}
 {% if kws %}<p class="panel-meta">{% for k in kws %}<span class="badge">{{ k }}</span> {% endfor %}</p>{% endif %}
 {% if relation.description %}<div class="panel-description">{% for part in relation.description.split("<SEP>") %}<p>{{ part }}</p>{% endfor %}</div>{% else %}<p class="muted">No description.</p>{% endif %}
@@ -17,5 +17,5 @@
 <ul class="panel-list"><li><a href="/stores/{{ store }}/graph?{{ {'label': relation.source}|urlencode }}" data-select-node="{{ relation.source }}">{{ relation.source }}</a></li><li><a href="/stores/{{ store }}/graph?{{ {'label': relation.target}|urlencode }}" data-select-node="{{ relation.target }}">{{ relation.target }}</a></li></ul>
 {% else %}
 <h2 id="panel-title">Details</h2>
-<div class="notice caution"><strong>The relation {{ src }} → {{ tgt }} isn't in {{ store }} any more.</strong><p>Show the graph again to see the current one.</p></div>
+<div class="notice caution"><strong>The relation between {{ src }} and {{ tgt }} isn't in {{ store }} any more.</strong><p>Show the graph again to see the current one.</p></div>
 {% endif %}

@@ -67,7 +67,9 @@ legend names them and hides or shows a type.
 
 **On the canvas:**
 
-- click an entity or a relation for its details;
+- click an entity or a relation for its details. An entity's details open on its **Overview**
+  (the description); **Source text** (the chunks it was extracted from), **Documents** and
+  **Relations** are accordions below it. Relations have no direction in LightRAG, so none is shown;
 - double-click an entity to load its neighbours;
 - Shift+click a second entity to compare the two (their direct relations, shared neighbours and
   the shortest path in view);

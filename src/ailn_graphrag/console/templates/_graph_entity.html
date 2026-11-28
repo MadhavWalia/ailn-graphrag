@@ -2,14 +2,6 @@
 {% if selected %}{% set e = selected.entity %}
 <h2 id="panel-title" class="panel-name">{{ e.name }}</h2>
 <p class="panel-meta"><span class="badge type-badge"><span class="swatch cat-{{ selected.slot }}" aria-hidden="true"></span>{{ selected.type }}</span></p>
-{% if e.description %}<div class="panel-description">{% for part in e.description.split("<SEP>") %}<p>{{ part }}</p>{% endfor %}</div>{% else %}<p class="muted">No description.</p>{% endif %}
-<details class="fold panel-chunks" hx-get="/stores/{{ store }}/graph/entity-chunks?{{ {'name': e.name}|urlencode }}" hx-trigger="toggle once" hx-target="find [data-chunks]">
-  <summary><span class="when-closed">Show the text it came from</span><span class="when-open">Hide the text it came from</span> <span class="count">{{ e.chunk_ids|length|number }} chunk{{ "" if e.chunk_ids|length == 1 else "s" }}</span></summary>
-  <div data-chunks><p class="muted">Loading the chunks…</p></div>
-</details>
-<h3 class="panel-h">Documents <span class="count">{{ e.documents|length|number }}</span></h3>
-{% if e.documents %}<ul class="panel-list">{% for d in e.documents %}<li>{% if d.title is not none %}<a href="/stores/{{ store }}/documents/{{ d.doc_id }}">{{ d.title or d.name }}</a>{% elif d.name == "manual_creation" %}<span class="muted">Added by a graph edit</span>{% else %}{{ d.name }} <span class="muted">(not in the catalog)</span>{% endif %}</li>{% endfor %}</ul>
-{% else %}<p class="muted">None recorded.</p>{% endif %}
 {% set qs = {'name': e.name}|urlencode %}
 <div class="panel-actions" role="group" aria-label="In this view">
   <button class="btn-text" type="button" data-expand="{{ e.name }}">Expand</button>
@@ -29,10 +21,31 @@
     </div>
   </details>
 </div>
-<h3 class="panel-h">Relations <span class="count">{{ selected.relations|length|number }}{% if selected.relations|length >= 200 %}+{% endif %}</span></h3>
-{% if selected.relations %}<ul class="panel-list rel-list">{% for r in selected.relations[:50] %}<li><a href="#" data-select-edge data-src="{{ r.source }}" data-tgt="{{ r.target }}"><span class="visually-hidden">{{ "To" if r.outgoing else "From" }} </span><span aria-hidden="true">{{ "→" if r.outgoing else "←" }}</span> {{ r.other }}</a>{% if r.keywords %} <span class="muted">{{ r.keywords }}</span>{% endif %}</li>{% endfor %}</ul>
-{% if selected.relations|length > 50 %}<p><a href="/stores/{{ store }}/graph?{{ {'label': e.name, 'depth': 1, 'max': 5000, 'view': 'table'}|urlencode }}">Show all in the Table view</a></p>{% endif %}
-{% else %}<p class="muted">No relations.</p>{% endif %}
+{# DLS Accordion, Panel, never nested: Overview (always open on a new entity), Source text (loaded
+   when opened), Documents, Relations; which of the others are open is kept as you move between
+   entities (graph.js). Relations are undirected in LightRAG, so the list has no arrows. #}
+<div class="panel-folds">
+  <details class="fold group" data-fold="overview" open>
+    <summary>Overview</summary>
+    {% if e.description %}<div class="panel-description">{% for part in e.description.split("<SEP>") %}<p>{{ part }}</p>{% endfor %}</div>{% else %}<p class="muted">No description.</p>{% endif %}
+  </details>
+  <details class="fold group" data-fold="source" hx-get="/stores/{{ store }}/graph/entity-chunks?{{ {'name': e.name}|urlencode }}" hx-trigger="toggle once" hx-target="find [data-chunks]">
+    <summary>Source text <span class="count">{{ e.chunk_ids|length|number }} chunk{{ "" if e.chunk_ids|length == 1 else "s" }}</span></summary>
+    <div data-chunks><p class="muted">Loading the chunks…</p></div>
+  </details>
+  <details class="fold group" data-fold="documents">
+    <summary>Documents <span class="count">{{ e.documents|length|number }}</span></summary>
+    {% if e.documents %}<ul class="panel-list">{% for d in e.documents %}<li>{% if d.title is not none %}<a href="/stores/{{ store }}/documents/{{ d.doc_id }}">{{ d.title or d.name }}</a>{% elif d.name == "manual_creation" %}<span class="muted">Added by a graph edit</span>{% else %}{{ d.name }} <span class="muted">(not in the catalog)</span>{% endif %}</li>{% endfor %}</ul>
+    {% else %}<p class="muted">None recorded.</p>{% endif %}
+  </details>
+  <details class="fold group" data-fold="relations">
+    <summary>Relations <span class="count">{{ selected.relations|length|number }}{% if selected.relations|length >= 200 %}+{% endif %}</span></summary>
+    {% if selected.relations %}
+    <ul class="panel-list rel-list">{% for r in selected.relations[:50] %}<li><a href="#" data-select-edge data-src="{{ r.source }}" data-tgt="{{ r.target }}">{{ r.other }}</a>{% if r.keywords %} <span class="muted">{{ r.keywords }}</span>{% endif %}</li>{% endfor %}</ul>
+    {% if selected.relations|length > 50 %}<p><span class="muted">The 50 strongest.</span> <a href="/stores/{{ store }}/graph?{{ {'label': e.name, 'depth': 1, 'max': 5000, 'view': 'table'}|urlencode }}">Show all in the Table view</a></p>{% endif %}
+    {% else %}<p class="muted">No relations.</p>{% endif %}
+  </details>
+</div>
 {% else %}
 <h2 id="panel-title">Details</h2>
 <div class="notice caution"><strong>“{{ name }}” isn't in {{ store }} any more.</strong><p>It may have been renamed, merged or deleted. Show the graph again to see the current one.</p></div>

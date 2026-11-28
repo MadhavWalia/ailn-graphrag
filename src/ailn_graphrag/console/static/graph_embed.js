@@ -9,18 +9,18 @@ export async function drawEmbed(box) {
   const canvas = box.querySelector(".embed-canvas");
   const details = box.querySelector("[data-embed-details]");
   try {
-    const { Sigma, Graph, circular, forceAtlas2, noverlap } = await import(box.dataset.bundle);
+    const { Sigma, Graph, circular, forceAtlas2, noverlap, layerBorder } = await import(box.dataset.bundle);
     const data = JSON.parse(box.querySelector("[data-embed-data]").textContent);
     const graph = new Graph({ type: "undirected", multi: false, allowSelfLoops: false });
     const top = Math.max(1, ...data.nodes.map((n) => n.degree));
-    for (const n of data.nodes) graph.addNode(n.id, { label: n.id, slot: n.slot, type: n.type, size: 4 + 10 * Math.sqrt(n.degree / top) });
+    for (const n of data.nodes) graph.addNode(n.id, { label: n.id, slot: n.slot, type: n.type, size: 3.5 + 9 * Math.sqrt(n.degree / top) });
     for (const e of data.edges) {
       if (graph.hasNode(e.source) && graph.hasNode(e.target) && !graph.hasEdge(e.source, e.target)) graph.addEdge(e.source, e.target, { keywords: e.keywords });
     }
     const tokens = () => {
       const s = getComputedStyle(document.documentElement);
       const v = (k) => s.getPropertyValue(k).trim();
-      return { slots: Array.from({ length: 9 }, (_, i) => v(`--cat-${i}`)), edge: v("--graph-edge"), edgeActive: v("--graph-edge-active"), label: v("--graph-label"), fade: v("--graph-fade") };
+      return { slots: Array.from({ length: 9 }, (_, i) => v(`--cat-${i}`)), edge: v("--graph-edge"), edgeActive: v("--graph-edge-active"), label: v("--graph-label"), fade: v("--graph-fade"), fadeNode: v("--graph-fade-node"), ring: v("--graph-node-ring") };
     };
     let c = tokens();
     const paint = () => graph.updateEachNodeAttributes((_n, a) => ({ ...a, color: c.slots[a.slot] || c.slots[0] }));
@@ -33,16 +33,25 @@ export async function drawEmbed(box) {
       customNodeState: { isActive: false },
       customEdgeState: { isActive: false },
       customGraphState: { hasActiveSubgraph: false },
-      primitives: { depthLayers: ["edges", "nodes", "activeEdges", "activeNodes"] },
+      primitives: {
+        depthLayers: ["edges", "nodes", "activeEdges", "activeNodes"],
+        nodes: {
+          variables: { ringColor: { type: "color", default: "#ffffff" } },
+          layers: [layerBorder({ borders: [
+            { size: 1.5, mode: "pixels", color: { attribute: "ringColor" } },
+            { size: 0, color: { attribute: "color" }, fill: true },
+          ] })],
+        },
+      },
       settings: { itemSizesReference: "screen", autoRescaleContent: "nodes", labelRenderedSizeThreshold: 9, labelDensity: 0.6 },
       styles: {
         nodes: [
-          { color: { attribute: "color" }, size: { attribute: "size" }, label: { attribute: "label" }, labelColor: () => c.label, labelSize: 12 },
-          { when: (_a, st, g) => g.hasActiveSubgraph && !st.isActive, then: { color: () => c.fade, label: "" } },
+          { color: { attribute: "color" }, ringColor: () => c.ring, size: { attribute: "size" }, label: { attribute: "label" }, labelColor: () => c.label, labelSize: 12 },
+          { when: (_a, st, g) => g.hasActiveSubgraph && !st.isActive, then: { color: () => c.fadeNode, label: "" } },
           { whenState: "isActive", then: { depth: "activeNodes", labelVisibility: "visible" } },
         ],
         edges: [
-          { color: () => c.edge, size: 1 },
+          { color: () => c.edge, size: 0.8 },
           { when: (_a, st, g) => g.hasActiveSubgraph && !st.isActive, then: { color: () => c.fade } },
           { whenState: "isActive", then: { depth: "activeEdges", color: () => c.edgeActive } },
         ],
@@ -64,7 +73,7 @@ export async function drawEmbed(box) {
       ul.className = "panel-list rel-list";
       graph.forEachEdge(name, (_e, a, s, t) => {
         const li = document.createElement("li");
-        li.textContent = `${s === name ? "→" : "←"} ${s === name ? t : s}`;
+        li.textContent = s === name ? t : s;  // relations are undirected (LD-37)
         if (a.keywords) { const k = document.createElement("span"); k.className = "muted"; k.textContent = ` ${a.keywords}`; li.append(k); }
         ul.append(li);
       });

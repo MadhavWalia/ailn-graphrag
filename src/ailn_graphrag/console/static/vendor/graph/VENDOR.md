@@ -3,10 +3,11 @@
 `graph-bundle.js`: one ES module from `scripts/graph_entry.mjs`, built with esbuild 0.28.2
 (standalone binary) by `python scripts/vendor_graph.py`. Licences: `LICENSES.md`.
 
-SHA-256 of `graph-bundle.js`: `51e6c1b6cba63eeda4f79ca74297c491208b13bcc297cde951587dc1a8c14f49` (488,223 bytes)
+SHA-256 of `graph-bundle.js`: `4c2fc2c02a59231e9ad9563d30a93ab4e9911afb91d0c49a1429d742c971dcde` (493,910 bytes)
 
 | Package | Version | Licence | npm integrity |
 |---|---|---|---|
+| @sigma/node-border | 4.0.0 | MIT | `sha512-4/HuHrflTRqJvnL…` |
 | @yomguithereal/helpers | 1.1.1 | MIT | `sha512-UYvAq/XCA7xoh1j…` |
 | events | 3.3.0 | MIT | `sha512-mQw+2fkQbALzQ7V…` |
 | graphology | 0.26.0 | MIT | `sha512-8SSImzgUUYC89Z0…` |

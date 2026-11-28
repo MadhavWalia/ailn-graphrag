@@ -37,6 +37,7 @@ TOP = {
     "graphology-layout-forceatlas2": "0.10.1",
     "graphology-layout-noverlap": "0.4.2",
     "graphology-shortest-path": "2.1.0",
+    "@sigma/node-border": "4.0.0",  # the surface ring that separates overlapping nodes
 }
 ESBUILD = "0.28.2"
 SKIP = {"graphology-types"}  # TypeScript types only (peer dependencies)

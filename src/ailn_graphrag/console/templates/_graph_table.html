@@ -27,7 +27,7 @@
     <table class="stack">
       <caption class="visually-hidden">Relations in view</caption>
       <thead><tr>
-        {% for key, label, num in (("from", "From", False), ("to", "To", False)) %}
+        {% for key, label, num in (("from", "Entity", False), ("to", "Related Entity", False)) %}
         <th scope="col"{% if p.rsort == key %} class="sorted" aria-sort="{{ 'descending' if p.rdir == 'desc' else 'ascending' }}"{% endif %}><a class="sort" href="{{ relation_sort_link(key) }}">{{ label }}<svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg></a></th>
         {% endfor %}
         <th scope="col">Keywords</th>
@@ -36,8 +36,8 @@
       </tr></thead>
       <tbody>{% for e in table_edges %}
         <tr{% if p.rsrc == e.source and p.rtgt == e.target %} class="selected" aria-current="true"{% endif %}>
-          <td data-label="From" class="wrap"><a href="{{ link(sel=e.source, rsrc=None, rtgt=None) }}" data-select-node="{{ e.source }}">{{ e.source }}</a></td>
-          <td data-label="To" class="wrap"><a href="{{ link(sel=e.target, rsrc=None, rtgt=None) }}" data-select-node="{{ e.target }}">{{ e.target }}</a></td>
+          <td data-label="Entity" class="wrap"><a href="{{ link(sel=e.source, rsrc=None, rtgt=None) }}" data-select-node="{{ e.source }}">{{ e.source }}</a></td>
+          <td data-label="Related Entity" class="wrap"><a href="{{ link(sel=e.target, rsrc=None, rtgt=None) }}" data-select-node="{{ e.target }}">{{ e.target }}</a></td>
           <td data-label="Keywords" class="wrap">{{ e.keywords or "—" }}</td>
           <td data-label="Weight" class="num">{{ e.weight if e.weight is not none else "—" }}</td>
           <td data-label="Details"><a href="{{ link(sel=None, rsrc=e.source, rtgt=e.target) }}" data-select-edge data-src="{{ e.source }}" data-tgt="{{ e.target }}">View<span class="visually-hidden"> the relation {{ e.source }} to {{ e.target }}</span></a></td></tr>

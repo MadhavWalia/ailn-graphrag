@@ -174,6 +174,20 @@ const setURL = (changes) => {
   for (const [key, value] of Object.entries(changes)) if (value) url.searchParams.set(key, value);
   history.replaceState(null, "", url);
 };
+// Which of the panel's accordions are open: kept while you move between entities (this tab only).
+const FOLDS_KEY = "ailn.graph.folds";
+const readFolds = () => { try { return JSON.parse(sessionStorage.getItem(FOLDS_KEY)); } catch { return null; } };
+const applyFolds = () => {
+  const open = readFolds();
+  if (!open || !panel) return;
+  for (const d of panel.querySelectorAll("details[data-fold]")) d.open = d.dataset.fold === "overview" || open.includes(d.dataset.fold);
+};
+panel?.addEventListener("toggle", (e) => {
+  if (!e.target.matches?.("details[data-fold]")) return;
+  const open = [...panel.querySelectorAll("details[data-fold]")].filter((d) => d.open).map((d) => d.dataset.fold);
+  try { sessionStorage.setItem(FOLDS_KEY, JSON.stringify(open)); } catch { /* storage off: the defaults */ }
+}, true);
+applyFolds();
 const failed = (heading, message) =>
   `<h2 id="panel-title">Details</h2><div class="notice critical"><strong>${heading}</strong><p>${message}</p></div>`;
 async function load(url) {
@@ -184,6 +198,7 @@ async function load(url) {
     const html = await response.text();
     if (ticket !== shown) return false;
     panel.innerHTML = response.ok ? html : failed("We couldn't load the details.", "Select it again, or reload the page.");
+    applyFolds();
     window.htmx?.process(panel);  // its Edit, Delete, menus and Chunks are htmx controls
     return response.ok;
   } catch {
@@ -202,7 +217,7 @@ async function showEntity(name, { say = true } = {}) {
 async function showRelation(src, tgt) {
   setURL({ rsrc: src, rtgt: tgt });
   if (await load(`/stores/${encodeURIComponent(store)}/graph/relation?src=${encodeURIComponent(src)}&tgt=${encodeURIComponent(tgt)}`)) {
-    announce(`Showing the relation from ${src} to ${tgt}.`);
+    announce(`Showing the relation between ${src} and ${tgt}.`);
   }
 }
 function clearPanel() {
@@ -297,7 +312,9 @@ async function draw() {
     }
     graph.forEachNode((n) => graph.setNodeAttribute(n, "degree", graph.degree(n)));
     const top = Math.max(1, ...graph.mapNodes((n) => graph.degree(n)));
-    graph.forEachNode((n) => graph.setNodeAttribute(n, "size", 4 + 12 * Math.sqrt(graph.degree(n) / top)));
+    graph.forEachNode((n) => graph.setNodeAttribute(n, "size", 3.5 + 10.5 * Math.sqrt(graph.degree(n) / top)));
+    const hubs = new Set(graph.nodes().sort((a, b) => graph.degree(b) - graph.degree(a)).slice(0, 8).filter((n) => graph.degree(n) > 2));
+    graph.forEachNode((n) => graph.setNodeAttribute(n, "hub", hubs.has(n)));
     void maxDegree;
     return added;
   };
@@ -310,6 +327,7 @@ async function draw() {
     return {
       slots: Array.from({ length: 9 }, (_, i) => v(`--cat-${i}`)),
       edge: v("--graph-edge"), edgeActive: v("--graph-edge-active"), label: v("--graph-label"), fade: v("--graph-fade"),
+      fadeNode: v("--graph-fade-node"), ring: v("--graph-node-ring"), halo: v("--graph-halo"),
       font: getComputedStyle(document.body).fontFamily,
     };
   };
@@ -355,7 +373,17 @@ async function draw() {
     customNodeState: { isActive: false, isSelected: false, isOnPath: false },
     customEdgeState: { isActive: false, isOnPath: false },
     customGraphState: { hasActiveSubgraph: false },
-    primitives: { depthLayers: ["edges", "nodes", "activeEdges", "activeNodes", "topNodes"] },
+    primitives: {
+      depthLayers: ["edges", "nodes", "activeEdges", "activeNodes", "topNodes"],
+      // A ring of the canvas surface round each node, so overlapping nodes stay separate (dataviz).
+      nodes: {
+        variables: { ringColor: { type: "color", default: "#ffffff" } },
+        layers: [lib.layerBorder({ borders: [
+          { size: 1.5, mode: "pixels", color: { attribute: "ringColor" } },
+          { size: 0, color: { attribute: "color" }, fill: true },
+        ] })],
+      },
+    },
     settings: {
       enableEdgeEvents: true, labelRenderedSizeThreshold: 10, labelDensity: 0.5, labelGridCellSize: 120, zIndex: true,
       itemSizesReference: "screen", autoRescaleContent: "nodes", minCameraRatio: 0.05, maxCameraRatio: 4,
@@ -366,25 +394,29 @@ async function draw() {
       nodes: [
         {
           color: { attribute: "color" },
+          ringColor: () => colours.ring,
           size: { attribute: "size" },
           label: { attribute: "label" },
           labelColor: () => colours.label,
           labelFont: () => colours.font,
+          labelBackgroundColor: () => colours.halo,  // a halo of the canvas, so labels read over dots
+          labelBackgroundPadding: 2,
           labelSize: 13,
         },
         { when: (a) => hiddenSlots.has(a.slot), then: { visibility: "hidden" } },
-        { when: (_a, state, g) => g.hasActiveSubgraph && !state.isActive, then: { color: () => colours.fade, label: "" } },
+        { when: (a) => a.hub, then: { labelVisibility: "visible" } },  // the biggest hubs are always named
+        { when: (_a, state, g) => g.hasActiveSubgraph && !state.isActive, then: { color: () => colours.fadeNode, label: "" } },
         { whenState: "isActive", then: { depth: "activeNodes" } },
         { whenState: "isOnPath", then: { depth: "topNodes", labelVisibility: "visible" } },
         { whenState: "isHovered", then: { depth: "topNodes", labelVisibility: "visible" } },
         { whenState: "isSelected", then: { depth: "topNodes", labelVisibility: "visible" } },
       ],
       edges: [
-        { color: () => colours.edge, size: (a) => Math.min(4, 0.5 + Math.log2(1 + a.weight)), label: { attribute: "label" }, labelColor: () => colours.label, labelSize: 11 },
+        { color: () => colours.edge, size: (a) => Math.min(2.5, 0.6 + 0.45 * Math.log2(1 + a.weight)), label: { attribute: "label" }, labelColor: () => colours.label, labelSize: 11 },
         { when: (a) => a.hidden, then: { visibility: "hidden" } },
         { when: (_a, state, gs) => gs.hasActiveSubgraph && !state.isActive, then: { color: () => colours.fade, label: "" } },
         { when: (_a, state, gs) => settings.hideEdges && gs.hasActiveSubgraph && !state.isActive, then: { visibility: "hidden" } },
-        { whenState: "isActive", then: { depth: "activeEdges", color: () => colours.edgeActive } },
+        { whenState: "isActive", then: { depth: "activeEdges", color: () => colours.edgeActive, size: (a) => Math.min(3, 1 + 0.5 * Math.log2(1 + a.weight)) } },
         { whenState: "isOnPath", then: { depth: "activeEdges", color: () => colours.label, size: 3 } },
         { whenState: "isHovered", then: { color: () => colours.edgeActive } },
       ],
@@ -632,7 +664,8 @@ async function draw() {
     for (const [k, v] of Object.entries(target)) target2[k] = v;
     graph.forEachNode((n) => { if (!target2[n]) target2[n] = saved[n]; });
     // moveTo saves positions; a focus is temporary, so keep the saved ones.
-    const keep = localStorage.getItem(posKey);
+    let keep = null;
+    try { keep = localStorage.getItem(posKey); } catch { /* storage off: no saved positions */ }
     moveTo(target2);
     setTimeout(() => { try { if (keep) localStorage.setItem(posKey, keep); } catch {} }, reduced ? 0 : 500);
     const end = document.createElement("button");

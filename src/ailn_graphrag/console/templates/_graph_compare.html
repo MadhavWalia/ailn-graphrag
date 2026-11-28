@@ -8,7 +8,7 @@
 <div data-paths><p class="muted">Finding the path…</p></div>
 <p data-load-more-line hidden><button class="btn secondary sm" type="button" data-load-more data-a="{{ a }}" data-b="{{ b }}">Load More Around Both</button></p>
 <h3 class="panel-h">Direct relations <span class="count">{{ direct|length }}</span></h3>
-{% if direct %}<ul class="panel-list rel-list">{% for r in direct %}<li><a href="#" data-select-edge data-src="{{ r.source }}" data-tgt="{{ r.target }}">{{ r.source }} → {{ r.target }}</a>{% if r.keywords %} <span class="muted">{{ r.keywords }}</span>{% endif %}</li>{% endfor %}</ul>
+{% if direct %}<ul class="panel-list rel-list">{% for r in direct %}<li><a href="#" data-select-edge data-src="{{ r.source }}" data-tgt="{{ r.target }}">{{ r.source }} – {{ r.target }}</a>{% if r.keywords %} <span class="muted">{{ r.keywords }}</span>{% endif %}</li>{% endfor %}</ul>
 {% else %}<p class="muted">None: they aren't related directly.</p>{% endif %}
 <h3 class="panel-h">Shared neighbours <span class="count">{{ shared|length }}</span></h3>
 {% if shared %}<ul class="panel-list">{% for n in shared[:50] %}<li><a href="/stores/{{ store }}/graph?{{ {'label': n}|urlencode }}" data-select-node="{{ n }}">{{ n }}</a></li>{% endfor %}</ul>

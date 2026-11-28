@@ -143,7 +143,7 @@ def test_table_sorting_paging_and_relation_selection(console, store):
     first_weight = re.search(r'data-label="Weight" class="num">([^<]+)<', weights).group(1)
     assert float(first_weight) == 2.0 and 'aria-sort="descending"' in weights.split('id="rel-title"')[1]
     to = unescape(console.get(base + "&rsort=to&rdir=desc").text)
-    assert re.search(r'data-label="To" class="wrap"><a [^>]*>([^<]+)</a>', to).group(1) == "Leaf 2.4"
+    assert re.search(r'data-label="Related Entity" class="wrap"><a [^>]*>([^<]+)</a>', to).group(1) == "Leaf 2.4"
     chosen = unescape(console.get(base + "&rsrc=Hub 0&rtgt=Leaf 0.1").text)
     assert 'class="panel-name">Hub 0' in chosen and 'class="selected" aria-current="true"' in chosen
 

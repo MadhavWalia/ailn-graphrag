@@ -555,7 +555,7 @@ def _print_retrieval(result: Any) -> None:
     for e in result.entities[:20]:
         print(f"  entity    {e.get('entity_name')}")
     for r in result.relations[:20]:
-        print(f"  relation  {r.get('src_id')} → {r.get('tgt_id')}")
+        print(f"  relation  {r.get('src_id')} – {r.get('tgt_id')}")
     _print_references(result)
 
 

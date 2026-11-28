@@ -61,7 +61,7 @@
   <details class="fold group"><summary>Entities <span class="count">{{ d.entities|length|number }}</span></summary>
     {% if d.entities %}<ul class="term-list">{% for e in d.entities %}<li><a href="/stores/{{ store }}/graph?{{ {'label': e, 'depth': 1}|urlencode }}">{{ e }}<span class="visually-hidden"> (show in the graph)</span></a></li>{% endfor %}</ul>{% else %}<p class="muted">None: entities appear once LightRAG has processed the document.</p>{% endif %}</details>
   <details class="fold group"><summary>Relations <span class="count">{{ d.relations|length|number }}</span></summary>
-    {% if d.relations %}<ul class="term-list">{% for a, b in d.relations %}<li>{{ a }} <span aria-hidden="true">→</span><span class="visually-hidden"> to </span> {{ b }}</li>{% endfor %}</ul>{% else %}<p class="muted">None.</p>{% endif %}</details>
+    {% if d.relations %}<ul class="term-list">{% for a, b in d.relations %}<li>{{ a }} <span aria-hidden="true">–</span><span class="visually-hidden"> and </span> {{ b }}</li>{% endfor %}</ul>{% else %}<p class="muted">None.</p>{% endif %}</details>
   <details class="fold group"><summary>Gateway blocks <span class="count">{{ d.blocks|length|number }}</span></summary>
     {% if d.blocks %}<div class="table-wrap"><table class="stack"><caption class="visually-hidden">Gateway blocks</caption><thead><tr><th scope="col">Call</th><th scope="col">Chunk</th><th scope="col">When</th></tr></thead>
       <tbody>{% for b in d.blocks %}<tr><td data-label="Call">{{ b.kind }}</td><td data-label="Chunk" class="wrap mono">{{ b.chunk_id or "—" }}</td><td data-label="When">{{ b.blocked_at|when if b.blocked_at else "—" }}</td></tr>{% endfor %}</tbody></table></div>
