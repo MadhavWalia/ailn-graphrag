@@ -238,14 +238,32 @@ class Documents:
     async def pipeline_status(self, store: str) -> dict[str, Any]:
         """LightRAG's pipeline state for the store: busy, job, batch progress, latest message,
         and the last ``history`` messages (counts and file names; LightRAG writes no content there)."""
-        from lightrag.kg.shared_storage import get_namespace_data
+        from lightrag.kg.shared_storage import describe_recovery_fence, get_namespace_data
 
         opened = await self.registry.open(store)
         state = await get_namespace_data("pipeline_status", workspace=opened.rag.workspace)
         out = {k: state.get(k) for k in PIPELINE_FIELDS}
+        out.update(describe_recovery_fence(state))  # fenced?, its kind and message (no PIDs or tokens)
         out["history"] = list(state.get("history_messages") or [])[-50:]
         out["write_locked"] = opened.write_lock.locked()
         return out
+
+    async def reset_pipeline(self, store: str) -> dict[str, Any]:
+        """Clear the store's ``recovery_required`` fence as LightRAG's force reset does (LDR-0056).
+        Refused while an AILN run of the store is running."""
+        from ailn_graphrag.engine import lightrag_api
+
+        opened = await self.registry._exclusive(store)
+        async with opened.write_lock:  # no run can start while the fence comes down
+            return await lightrag_api.force_reset_recovery(opened.rag)
+
+    async def cancel_pipeline(self, store: str) -> bool:
+        """Ask LightRAG's running pipeline to stop at its next checkpoint (its own cancel). False
+        when it isn't busy."""
+        from ailn_graphrag.engine import lightrag_api
+
+        opened = await self.registry.open(store)
+        return await lightrag_api.request_cancel(opened.rag)
 
     # --- helpers ----------------------------------------------------------------------------------
 

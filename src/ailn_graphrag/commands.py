@@ -13,6 +13,7 @@ import asyncio
 import dataclasses
 import json
 import sys
+from pathlib import Path
 from typing import Any
 
 from ailn_graphrag.config import Settings
@@ -58,6 +59,12 @@ def add_commands(commands: Any) -> None:
     repair.add_argument("--apply", action="store_true", help="rebuild the missing anchors (default: audit only)")
     repair.add_argument("--json", action="store_true", help="the summary as JSON")
     repair.set_defaults(handler=_stores_repair)
+    reset = sub.add_parser(
+        "reset", help="Clear LightRAG's recovery fence (a store whose writes are stopped), as its force reset does"
+    )
+    reset.add_argument("--store", help="store name (default: AILN_DEFAULT_STORE)")
+    reset.add_argument("--yes", action="store_true", help="really reset (without it, only say why it's fenced)")
+    reset.set_defaults(handler=_stores_reset)
     imp = sub.add_parser("import", help="Copy a LightRAG file store (a folder of JSON files) into a store")
     imp.add_argument("folder", help="LightRAG's working directory (kv_store_*.json, vdb_*.json, the .graphml)")
     imp.add_argument("--store", required=True, help="the store to import into (new or empty)")
@@ -104,6 +111,54 @@ def add_commands(commands: Any) -> None:
     dshow.add_argument("--store", help="store name (default: AILN_DEFAULT_STORE)")
     dshow.add_argument("--json", action="store_true", help="as JSON")
     dshow.set_defaults(handler=_documents_show)
+
+    aliases = commands.add_parser("aliases", help="Names that mean an entity, renamed to it at ingest (C05)")
+    asub = aliases.add_subparsers(dest="aliases_command", metavar="aliases-command", required=True)
+    alist = asub.add_parser("list", help="Every alias of the store")
+    alist.add_argument("--store", help="store name (default: AILN_DEFAULT_STORE)")
+    alist.add_argument("--json", action="store_true", help="as JSON")
+    alist.set_defaults(handler=_aliases_list)
+    aadd = asub.add_parser("add", help="Map ALIAS to CANONICAL from the next ingest")
+    aadd.add_argument("alias")
+    aadd.add_argument("canonical")
+    aadd.add_argument("--store", help="store name (default: AILN_DEFAULT_STORE)")
+    aadd.set_defaults(handler=_aliases_add)
+    arm = asub.add_parser("remove", help="Stop mapping ALIAS")
+    arm.add_argument("alias")
+    arm.add_argument("--store", help="store name (default: AILN_DEFAULT_STORE)")
+    arm.set_defaults(handler=_aliases_remove)
+    aimp = asub.add_parser("import", help="Import a glossary: CSV canonical,alias[,type] or YAML")
+    aimp.add_argument("file")
+    aimp.add_argument("--store", help="store name (default: AILN_DEFAULT_STORE)")
+    aimp.add_argument("--apply", action="store_true", help="import (without it, only say what would change)")
+    aimp.add_argument("--json", action="store_true", help="the plan as JSON")
+    aimp.set_defaults(handler=_aliases_import)
+
+    resolve = commands.add_parser("resolve", help="Find duplicate entities; review them in the console (C05)")
+    resolve.add_argument("--store", help="store name (default: AILN_DEFAULT_STORE)")
+    resolve.add_argument(
+        "--source", action="append", choices=["alias", "acronym", "name", "meaning"], help="only these (repeatable)"
+    )
+    resolve.add_argument("--judge", action="store_true", help="ask the model about each group (one call per group)")
+    resolve.add_argument("--judge-max", type=int, default=200, help="the most groups judged (default 200)")
+    resolve.add_argument("--json", action="store_true", help="the job and its groups as JSON")
+    resolve.set_defaults(handler=_resolve)
+
+    legend = commands.add_parser("legend", help="The entity types extraction uses, and their colours (C05)")
+    lsub = legend.add_subparsers(dest="legend_command", metavar="legend-command", required=True)
+    lshow = lsub.add_parser("show", help="The legend and the types the graph holds")
+    lshow.add_argument("--store", help="store name (default: AILN_DEFAULT_STORE)")
+    lshow.set_defaults(handler=_legend_show)
+    lset = lsub.add_parser("set", help="Replace the legend from a YAML file: - {name, description, slot}")
+    lset.add_argument("file", help="a YAML list; 'lightrag' for LightRAG's own types; 'none' to remove it")
+    lset.add_argument("--store", help="store name (default: AILN_DEFAULT_STORE)")
+    lset.set_defaults(handler=_legend_set)
+    lmap = lsub.add_parser("map", help="Retype existing entities: OLD type to NEW legend type")
+    lmap.add_argument("old")
+    lmap.add_argument("new")
+    lmap.add_argument("--store", help="store name (default: AILN_DEFAULT_STORE)")
+    lmap.add_argument("--apply", action="store_true", help="retype them (without it, only count them)")
+    lmap.set_defaults(handler=_legend_map)
 
     query = commands.add_parser("query", help="Ask a store")
     query.add_argument("question")
@@ -216,6 +271,183 @@ def _stores_repair(args: argparse.Namespace, settings: Settings) -> int:
             print("some anchors are missing: run again with --apply to rebuild them, then retry or delete")
         else:
             print("every document's anchors are complete")
+        return DONE
+
+    return _run(settings, work)
+
+
+def _stores_reset(args: argparse.Namespace, settings: Settings) -> int:
+    async def work(rag: Any) -> int:
+        store = await rag.store(args.store)
+        state = await store.documents.pipeline_status()
+        if not state.get("recovery_required"):
+            print(f"store {store.name!r} isn't fenced: nothing to reset")
+            return DONE
+        if not args.yes:
+            print(
+                f"store {store.name!r} is fenced ({state.get('recovery_kind')}): {state.get('recovery_message')}\n"
+                "the reset repairs nothing: run `stores repair` first, then add --yes to reset",
+                file=sys.stderr,
+            )
+            return REFUSED
+        result = await store.documents.reset_pipeline()
+        print(f"reset store {store.name!r}: {result['cancelled_manual_retries']} queued retries cancelled")
+        return DONE
+
+    return _run(settings, work)
+
+
+def _aliases_list(args: argparse.Namespace, settings: Settings) -> int:
+    async def work(rag: Any) -> int:
+        rows = await (await rag.store(args.store)).aliases.list()
+        if args.json:
+            print(
+                json.dumps([{"alias": r.alias, "canonical": r.canonical, "source": r.source} for r in rows], indent=2)
+            )
+            return DONE
+        for r in rows:
+            print(f"  {r.alias}  →  {r.canonical}  ({r.source})")
+        print(f"{len(rows)} alias{'' if len(rows) == 1 else 'es'}")
+        return DONE
+
+    return _run(settings, work)
+
+
+def _aliases_add(args: argparse.Namespace, settings: Settings) -> int:
+    async def work(rag: Any) -> int:
+        await (await rag.store(args.store)).aliases.add(args.alias, args.canonical, created_by="cli")
+        print(f"{args.alias} now means {args.canonical} from the next ingest")
+        return DONE
+
+    return _run(settings, work)
+
+
+def _aliases_remove(args: argparse.Namespace, settings: Settings) -> int:
+    async def work(rag: Any) -> int:
+        if not await (await rag.store(args.store)).aliases.remove(args.alias):
+            return _refuse(f"{args.alias!r} isn't an alias")
+        print(f"{args.alias} is no longer an alias")
+        return DONE
+
+    return _run(settings, work)
+
+
+def _aliases_import(args: argparse.Namespace, settings: Settings) -> int:
+    async def work(rag: Any) -> int:
+        store = await rag.store(args.store)
+        plan = await store.aliases.import_glossary(Path(args.file), apply=args.apply, created_by="cli")
+        if args.json:
+            print(
+                json.dumps(
+                    {
+                        "added": plan.added,
+                        "unchanged": plan.unchanged,
+                        "refused": plan.refused,
+                        "types": plan.types,
+                        "applied": plan.applied,
+                    },
+                    indent=2,
+                )
+            )
+        else:
+            verb = "added" if plan.applied else "would add"
+            print(f"{verb} {len(plan.added)}, {len(plan.unchanged)} already there, {len(plan.refused)} refused")
+            for alias, canonical, reason in plan.refused:
+                print(f"  refused  {alias} → {canonical}: {reason}")
+            if plan.types:
+                print(f"{'set' if plan.applied else 'would set'} the type of {len(plan.types)} existing entities")
+            if not plan.applied:
+                print("add --apply to import")
+        return DONE
+
+    return _run(settings, work)
+
+
+def _resolve(args: argparse.Namespace, settings: Settings) -> int:
+    async def work(rag: Any) -> int:
+        store = await rag.store(args.store)
+        job = await store.resolution.start(
+            sources=args.source or ("alias", "acronym", "name", "meaning"),
+            judge=args.judge,
+            judge_max=args.judge_max,
+            started_by="cli",
+            wait=True,
+        )
+        groups, total = await store.resolution.candidates(job.job_id, limit=200)
+        if args.json:
+            print(
+                json.dumps(
+                    {
+                        "job_id": job.job_id,
+                        "status": job.status,
+                        "counts": job.counts,
+                        "groups": [{"names": g.names, "score": g.score} for g in groups],
+                    },
+                    indent=2,
+                    default=str,
+                )
+            )
+            return DONE if job.status == "succeeded" else FAILED
+        if job.status != "succeeded":
+            print(f"search {job.job_id}: {job.status} ({job.error})", file=sys.stderr)
+            return FAILED
+        for g in groups[:50]:
+            sources = ", ".join(sorted({e["source"] for e in g.evidence}))
+            print(f"  {g.score:.2f}  {'  ·  '.join(g.names)}  ({sources})")
+        print(f"{total} group{'' if total == 1 else 's'} to review (search {job.job_id}); review them in the console")
+        return DONE
+
+    return _run(settings, work)
+
+
+def _legend_show(args: argparse.Namespace, settings: Settings) -> int:
+    async def work(rag: Any) -> int:
+        store = await rag.store(args.store)
+        types = await store.legend.get()
+        if not types:
+            print("no legend: LightRAG's default types apply")
+        for t in types:
+            print(f"  {t.slot or '-'}  {t.name}: {t.description}")
+        for row in await store.legend.types_in_graph():
+            mark = "" if row["in_legend"] else "  (not in the legend)"
+            print(f"  {row['count']:>8,}  {row['type'] or '(none)'}{mark}")
+        return DONE
+
+    return _run(settings, work)
+
+
+def _legend_set(args: argparse.Namespace, settings: Settings) -> int:
+    async def work(rag: Any) -> int:
+        import yaml
+
+        from ailn_graphrag.entity.legend import default_types
+
+        store = await rag.store(args.store)
+        if args.file == "lightrag":
+            rows: list[Any] = default_types()
+        elif args.file == "none":
+            rows = []
+        else:
+            data = yaml.safe_load(Path(args.file).read_text(encoding="utf-8")) or []
+            if not isinstance(data, list):
+                return _refuse("a legend file is a YAML list of {name, description, slot}")
+            rows = [
+                {"name": str(d.get("name", "")), "description": str(d.get("description") or ""), "slot": d.get("slot")}
+                for d in data
+            ]
+        types = await store.legend.set(rows)
+        print(f"the legend has {len(types)} types; new extractions use it from the next chunk")
+        return DONE
+
+    return _run(settings, work)
+
+
+def _legend_map(args: argparse.Namespace, settings: Settings) -> int:
+    async def work(rag: Any) -> int:
+        store = await rag.store(args.store)
+        counts = await store.legend.map_types({args.old: args.new}, apply=args.apply)
+        n = sum(counts.values())
+        print(f"{'retyped' if args.apply else 'would retype'} {n:,} entities from {args.old} to {args.new}")
         return DONE
 
     return _run(settings, work)

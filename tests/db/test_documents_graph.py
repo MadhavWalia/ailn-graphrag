@@ -146,6 +146,9 @@ async def test_pipeline_status_is_a_safe_subset(registry, loaded):
         "cancellation_requested",
         "history",
         "write_locked",
+        "recovery_required",  # LightRAG's safe projection of its fence (LDR-0056): no PIDs or tokens
+        "recovery_kind",
+        "recovery_message",
     }
 
 

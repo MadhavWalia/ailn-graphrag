@@ -109,6 +109,9 @@ class StoreRegistry:
         self.embedder = embedder
         self._open: dict[str, OpenStore] = {}
         self._opening = asyncio.Lock()
+        # Each store's aliases ({alias: canonical}), read by the extraction hook for every chunk
+        # (C05); loaded when the store opens and reloaded after every change.
+        self._aliases: dict[str, dict[str, str]] = {}
 
     # --- records ----------------------------------------------------------------------------------
 
@@ -161,6 +164,7 @@ class StoreRegistry:
             working_dir.mkdir(parents=True, exist_ok=True)
             input_dir.mkdir(parents=True, exist_ok=True)
             stats = EmbeddingStats()
+            await self.reload_aliases(name)
             rag = LightRAG(
                 working_dir=str(working_dir),
                 workspace=name,
@@ -171,11 +175,17 @@ class StoreRegistry:
                 enable_llm_cache=False,
                 enable_llm_cache_for_entity_extract=True,
                 **lightrag_model_kwargs(
-                    self.chat, self.embedder, self.settings.llm, self.settings.embedding, embedding_stats=stats
+                    self.chat,
+                    self.embedder,
+                    self.settings.llm,
+                    self.settings.embedding,
+                    aliases=lambda store=name: self._aliases.get(store, {}),
+                    embedding_stats=stats,
                 ),
             )
             await rag.initialize_storages()
             self._open[name] = OpenStore(record, rag, input_dir, embedding_stats=stats)
+            await self.apply_legend(name)
             return self._open[name]
 
     async def update_label(self, name: str, label: str) -> StoreRecord:
@@ -197,6 +207,9 @@ class StoreRegistry:
         async with store.write_lock:
             await _drop_storages(name, store.rag, drop_cache=delete_llm_cache)
         await self.pool.execute("DELETE FROM ailn.document WHERE store = $1", name)
+        # The graph's history goes with the graph; aliases and the legend are the store's settings.
+        await self.pool.execute("DELETE FROM ailn.merge_log WHERE store = $1", name)
+        await self.pool.execute("DELETE FROM ailn.resolution_job WHERE store = $1", name)
         await asyncio.to_thread(shutil.rmtree, store.input_dir, True)
         store.input_dir.mkdir(parents=True, exist_ok=True)
 
@@ -238,6 +251,30 @@ class StoreRegistry:
         if store.write_lock.locked():
             raise StoreBusyError(f"store {name!r} is being written to")
         return store
+
+    async def apply_legend(self, name: str) -> None:
+        """Give the open store's LightRAG its legend as ``entity_types_guidance`` (or LightRAG's
+        default when it has none). LightRAG's ``addon_params`` notices the change and rebuilds its
+        prompt profile before the next extraction (``lightrag.py:1640``, LDR-0057)."""
+        store = self._open.get(name)
+        if store is None:
+            return
+        from ailn_graphrag.entity.legend import LegendType, guidance
+
+        rows = await self.pool.fetch(
+            "SELECT name, description FROM ailn.legend_type WHERE store = $1 ORDER BY position", name
+        )
+        params = store.rag.addon_params
+        if rows:
+            params["entity_types_guidance"] = guidance([LegendType(r["name"], r["description"]) for r in rows])
+        else:
+            params.pop("entity_types_guidance", None)
+
+    async def reload_aliases(self, name: str) -> dict[str, str]:
+        """Read the store's alias table into the map the extraction hook uses (from the next chunk)."""
+        rows = await self.pool.fetch("SELECT alias, canonical FROM ailn.alias WHERE store = $1", name)
+        self._aliases[name] = {r["alias"]: r["canonical"] for r in rows}
+        return self._aliases[name]
 
     @property
     def open_names(self) -> list[str]:

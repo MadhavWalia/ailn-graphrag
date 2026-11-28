@@ -310,3 +310,9 @@ document.addEventListener("change", (event) => {
   all();
   document.addEventListener("htmx:afterSettle", all);
 })();
+
+// Navigational tabs that scroll sideways on a phone: the current tab is scrolled into view.
+for (const current of document.querySelectorAll(".filters.tabs a[aria-current]")) {
+  const bar = current.parentElement;
+  if (bar.scrollWidth > bar.clientWidth) bar.scrollLeft = current.offsetLeft - bar.offsetLeft - 16;
+}

@@ -45,6 +45,21 @@ def palette(types: list[tuple[str, int]]) -> dict[str, int]:
     return {name: i + 1 for i, (name, _) in enumerate(types[:SLOTS])}
 
 
+def slot_of(slots: dict[str, int], kind: str | None) -> int:
+    """A type's colour slot; legend keys are LightRAG's form of a type (spaces out, lower-case)."""
+    from ailn_graphrag.entity.legend import type_key
+
+    return slots.get(kind or "", 0) or slots.get(type_key(kind or ""), 0)
+
+
+async def store_slots(handle: Any, summary: Any = None) -> dict[str, int]:
+    """Type → colour slot: the legend's colours when the store has a legend (C05), else by rank."""
+    legend = await handle.legend.slots()
+    if legend is not None:
+        return legend
+    return palette((summary or await handle.graph.summary()).types)
+
+
 def view_params(q: Any) -> dict[str, Any]:
     depth = _int(q.get("depth"), DEPTH)
     limit = _int(q.get("max"), MAX)
@@ -80,7 +95,7 @@ def graph_data(sub: Any, slots: dict[str, int]) -> dict[str, Any]:
     nodes = []
     for n in sub.nodes:
         kind = (n.properties.get("entity_type") or "UNKNOWN").strip() or "UNKNOWN"
-        nodes.append({"id": n.id, "type": kind, "slot": slots.get(kind, 0), "degree": degree.get(n.id, 0)})
+        nodes.append({"id": n.id, "type": kind, "slot": slot_of(slots, kind), "degree": degree.get(n.id, 0)})
     edges = [
         {
             "id": f"{e.source}{SEP}{e.target}",
@@ -103,7 +118,7 @@ def legend(nodes: list[dict[str, Any]], slots: dict[str, int]) -> list[dict[str,
             counts[n["type"]] = counts.get(n["type"], 0) + 1
         else:
             other += 1
-    rows = [{"type": t, "slot": slots[t], "count": c} for t, c in counts.items()]
+    rows = [{"type": t, "slot": slot_of(slots, t), "count": c} for t, c in counts.items()]
     rows.sort(key=lambda r: r["slot"])
     if other:
         rows.append({"type": "Other", "slot": 0, "count": other})
@@ -129,7 +144,7 @@ async def graph_page(request: Request, store: str) -> Response:
     p = view_params(request.query_params)
     handle = await request.app.state.rag.store(store)
     summary = await handle.graph.summary()
-    slots = palette(summary.types)
+    slots = await store_slots(handle, summary)
 
     def link(**changes: Any) -> str:
         """This view's URL with some parameters changed (empty values dropped)."""
@@ -266,7 +281,7 @@ async def _entity_context(handle: Any, name: str, slots: dict[str, int]) -> dict
         return None
     kind = (entity.entity_type or "UNKNOWN").strip() or "UNKNOWN"
     relations = await handle.graph.relations_of(name, 200)
-    return {"entity": entity, "slot": slots.get(kind, 0), "type": kind, "relations": relations}
+    return {"entity": entity, "slot": slot_of(slots, kind), "type": kind, "relations": relations}
 
 
 async def _relation(handle: Any, src: str, tgt: str) -> Any:
@@ -279,7 +294,7 @@ async def _relation(handle: Any, src: str, tgt: str) -> Any:
 @router.get("/stores/{store}/graph/entity")
 async def entity_panel(request: Request, store: str, name: str) -> Response:
     handle = await request.app.state.rag.store(store)
-    slots = palette((await handle.graph.summary()).types)
+    slots = await store_slots(handle)
     selected = await _entity_context(handle, name, slots)
     return request.app.state.console.templates.TemplateResponse(
         request, "_graph_entity.html", {"store": store, "selected": selected, "name": name}
@@ -308,7 +323,7 @@ async def suggest(request: Request, store: str, q: str = "") -> Response:
 async def fragment(request: Request, store: str, label: str, depth: int = 1, max: int = 200) -> Response:
     """A subgraph as JSON for the island: Expand (one entity's neighbourhood) and Load More."""
     handle = await request.app.state.rag.store(store)
-    slots = palette((await handle.graph.summary()).types)
+    slots = await store_slots(handle)
     depth = depth if depth in DEPTHS else 1
     limit = max if max in MAX_NODES or max == 200 else 200
     if label != "*" and not await handle.graph.entity_exists(label):

@@ -9,6 +9,7 @@
 {%- endmacro %}
 {% block actions %}{% if summary.entities %}<div class="actions"><button class="btn secondary" type="button" hx-get="/stores/{{ store }}/graph/edit/new-entity" hx-target="#dialog-slot">New Entity</button></div>{% endif %}{% endblock %}
 {% block main %}
+{% include "_graph_tabs.html" %}
 {% if not summary.entities %}
 <section class="empty" aria-labelledby="empty-title">
   <h2 id="empty-title">No entities yet</h2>

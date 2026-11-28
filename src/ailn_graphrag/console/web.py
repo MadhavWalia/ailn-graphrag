@@ -112,7 +112,20 @@ def install(app: FastAPI, *, gallery: bool = False) -> None:
             response.headers.setdefault("Referrer-Policy", "same-origin")
         return response
 
-    from . import documents, graph, graph_edit, ingest, overview, pages, query, repair, runs, settings_page, stores
+    from . import (
+        documents,
+        entities,
+        graph,
+        graph_edit,
+        ingest,
+        overview,
+        pages,
+        query,
+        repair,
+        runs,
+        settings_page,
+        stores,
+    )
 
     app.include_router(stores.router)  # before pages: /stores/new and /stores/import beat /stores/{store}
     app.include_router(ingest.router)
@@ -120,6 +133,7 @@ def install(app: FastAPI, *, gallery: bool = False) -> None:
     app.include_router(documents.router)
     app.include_router(overview.router)
     app.include_router(settings_page.router)
+    app.include_router(entities.router)  # before graph: /graph/resolve, /graph/merges, ... are pages
     app.include_router(graph.router)
     app.include_router(graph_edit.router)
     app.include_router(query.router)

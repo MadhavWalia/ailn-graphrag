@@ -43,6 +43,11 @@ def lightrag_responder(names: Sequence[str] = NAMES):
                     for q in queries
                 ]
             }
+        if request.program_id == "ailn.resolution.judge":  # the duplicate judge (entity/resolution.py)
+            names = [e["name"] for e in request.inputs["entities"]]
+            if any(BLOCK_MARK in e["description"] for e in request.inputs["entities"]):
+                raise ModelBlockedError("fake content filter")
+            return {"same": True, "canonical": max(names, key=len), "reason": "The same thing, named two ways."}
         prompt = request.messages[-1].content if request.messages else ""
         whole = _text(request)
         if "keyword extractor" in whole:

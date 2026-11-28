@@ -23,7 +23,8 @@ await graph.create_relation("Fee Review", "Chargeback", {"description": "can end
 await graph.delete_entity("Obsolete Term")
 ```
 
-Edits keep the graph, its vectors and its source tracking consistent, and wait for any ingest
+Merges are logged and can be undone, and each merged name becomes an alias of the target
+([Duplicates, aliases and the legend](entity-resolution.md)). Edits keep the graph, its vectors and its source tracking consistent, and wait for any ingest
 running on the same store to finish first.
 
 The same operations are on the HTTP API under `/api/v1/stores/{store}/graph`; entity names may

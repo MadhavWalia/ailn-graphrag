@@ -107,6 +107,84 @@ async def request_cancel(rag: Any) -> bool:
     return True
 
 
+class PipelineResetError(RuntimeError):
+    """The reset couldn't run; LightRAG's fence is unchanged (its route answers 503)."""
+
+
+async def force_reset_recovery(rag: Any) -> dict[str, Any]:
+    """Clear a ``recovery_required`` fence, as LightRAG's ``POST /documents/recovery/force_reset``
+    does (``document_routes.py:7341-7600``, LDR-0056), in its order: resolve the ingress first
+    (failing closed), then under the ``pipeline_status`` lock cancel the queued manual retries and drop
+    the fence with its owner flags in one update; for a stalled-drain fence also drop the ordinary
+    enqueue reservations, never another holder (a source-conflict repair's guard). It repairs
+    nothing. Returns ``{"status": "reset" | "no_recovery_required", ...counts}``."""
+    from lightrag.exceptions import PipelineNotInitializedError
+    from lightrag.kg.shared_storage import (
+        ENQUEUE_RESERVATION_KIND,
+        MANUAL_DRAIN_ENQUEUE_STALL_FENCE,
+        MANUAL_PHASE_IDLE,
+        get_namespace_data,
+        get_namespace_lock,
+        get_pipeline_ingress,
+        reservation_kind,
+    )
+
+    none = {
+        "status": "no_recovery_required",
+        "cancelled_manual_retries": 0,
+        "dropped_enqueue_reservations": 0,
+        "retained_enqueue_reservations": 0,
+    }
+    try:
+        status = await get_namespace_data("pipeline_status", workspace=rag.workspace)
+    except PipelineNotInitializedError:
+        return none
+    lock = get_namespace_lock("pipeline_status", workspace=rag.workspace)
+    try:
+        ingress = await get_pipeline_ingress(rag.workspace)  # before the lock, as LightRAG does (fail closed)
+    except Exception as exc:
+        raise PipelineResetError("LightRAG's ingress can't be reached; the fence is unchanged, try again") from exc
+    async with lock:
+        snapshot = status.copy()
+        fence = snapshot.get("recovery_required")
+        if not fence:
+            return none
+        try:
+            cancelled = int(ingress.cancel_manual_retries() or 0)  # first: a failure keeps the fence
+        except Exception as exc:
+            raise PipelineResetError(
+                "the queued retries couldn't be cancelled; the fence is unchanged, try again"
+            ) from exc
+        updates: dict[str, Any] = {
+            "recovery_required": None,
+            "operation_record": None,
+            "busy": False,
+            "destructive_busy": False,
+            "busy_owner": None,
+            "scanning": False,
+            "scanning_exclusive": False,
+            "scanning_owner": None,
+            "manual_freeze_requested": False,
+            "manual_freeze_started_at": None,
+            "manual_resetting": False,
+            "manual_phase": MANUAL_PHASE_IDLE,
+            "manual_owner": None,
+        }
+        dropped = retained = 0
+        if isinstance(fence, dict) and fence.get("kind") == MANUAL_DRAIN_ENQUEUE_STALL_FENCE:
+            tokens = dict(snapshot.get("pending_enqueue_tokens") or {})
+            kept = {t: m for t, m in tokens.items() if reservation_kind(m) != ENQUEUE_RESERVATION_KIND}
+            dropped, retained = len(tokens) - len(kept), len(kept)
+            updates.update({"pending_enqueue_tokens": kept, "pending_enqueues": len(kept)})
+        status.update(updates)
+    return {
+        "status": "reset",
+        "cancelled_manual_retries": cancelled,
+        "dropped_enqueue_reservations": dropped,
+        "retained_enqueue_reservations": retained,
+    }
+
+
 def supported_suffixes() -> frozenset[str]:
     """Dotted, lower-case suffixes LightRAG parses without a filename hint, derived as its own
     ``DocumentManager.supported_extensions`` does (``document_routes.py:1461``): the suffixes of the

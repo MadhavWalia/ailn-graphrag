@@ -80,13 +80,14 @@ def create_app(
         record_stage("http", time.monotonic() - started, f"{response.status_code // 100}xx")
         return response
 
-    from .routes import documents, graph, health, ingest, query, stores
+    from .routes import documents, entities, graph, health, ingest, query, stores
 
     app.include_router(health.router, prefix=API)
     app.include_router(stores.router, prefix=API)
     app.include_router(ingest.router, prefix=API)
     app.include_router(documents.router, prefix=API)
     app.include_router(graph.router, prefix=API)
+    app.include_router(entities.router, prefix=API)
     app.include_router(query.router, prefix=API)
     from ailn_graphrag import console
 

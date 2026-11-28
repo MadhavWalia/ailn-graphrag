@@ -253,7 +253,7 @@ a.btn.cta:hover { text-decoration: underline; text-underline-offset: 3px; }
 .field > .help { margin-top: calc(-1 * var(--s1)); }
 .field.check { grid-template-columns: auto 1fr; align-items: center; column-gap: var(--s3); row-gap: 0; min-height: 3rem; }
 .field.check .help { grid-column: 2; margin-top: 0; }
-.field input:not([type="checkbox"], [type="radio"]), .field textarea, .find input {
+.field input:not([type="checkbox"], [type="radio"]), .field textarea, .find input, .legend-table input:not([type="hidden"]) {
   font: inherit; color: var(--text-regular); background: var(--surface-foreground); border: 1px solid var(--border-emphasis); border-radius: var(--radius);
   height: var(--field-h); padding: 0 var(--s4); width: 100%;
 }
@@ -306,8 +306,8 @@ details.ms.single .ms-panel label:has(:checked)::after { content: ""; flex: none
 .field textarea { height: auto; padding: var(--s2) var(--s3); resize: vertical; }
 .field input[type="checkbox"] { width: 1.5rem; height: 1.5rem; accent-color: var(--primary-bg); margin: 0; cursor: pointer; }  /* DLS Checkbox: 24 box */
 .field.check label { cursor: pointer; }
-.field input:hover, .field textarea:hover { border-color: var(--text-subtle); }
-.field input:focus-visible, .field textarea:focus-visible, .find input:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; border-color: transparent; }
+.field input:hover, .field textarea:hover, .legend-table input:hover { border-color: var(--text-subtle); }
+.field input:focus-visible, .field textarea:focus-visible, .find input:focus-visible, .legend-table input:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; border-color: transparent; }
 .help { font-size: 0.875rem; color: var(--text-subtle); }
 /* DLS Notification, component level: the status icon and a message in its colour, below the
    field or form it is about. */
@@ -1405,3 +1405,54 @@ details:not([open]) > .menu { display: none; }
 /* The entity panel's accordions: Overview, Documents, Relations. */
 .panel-folds { display: block; }
 .panel-folds .fold.group > :not(summary) { margin-bottom: var(--s3); }
+
+/* ---- M5: Graph → Resolve, Merges, Aliases, Legend (C05) ------------------------------------------ */
+.graph-tabs { margin-bottom: var(--s5); }
+.graph-tabs + .empty, .graph-tabs + .panel { margin-top: 0; }
+.filters.tabs .count { font-size: 0.875rem; color: var(--text-subtle); margin-left: var(--s1); }
+.scope { display: grid; gap: var(--s4); }
+.scope > p, .scope .help { max-width: var(--measure); margin: 0; }
+.scope-form { display: grid; gap: var(--s4); }
+.check-group { border: 0; padding: 0; margin: 0; display: grid; gap: var(--s3); }
+.check-group .check-field .help { margin: 0 0 0 1.75rem; }
+.resolve-live progress, #resolve-main progress { width: min(24rem, 100%); }
+.history-list, .evidence-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s2); }
+.evidence-list li { max-width: var(--measure); }
+.evidence-list .badge { margin-right: var(--s2); }
+.empty-inline { padding: var(--s5) 0; }
+.empty-inline p { max-width: var(--measure); margin: 0; }
+.compare-cards { display: grid; gap: var(--s4); grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); }
+.entity-card { display: grid; gap: var(--s3); align-content: start; margin: 0; }
+.entity-card h3 { margin: 0; font-size: 1.25rem; line-height: 1.75rem; font-weight: 500; overflow-wrap: anywhere; }  /* DLS sub-section heading 20/28 */
+.card-links { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); align-items: center; margin: 0; }
+.alias-panels { display: grid; gap: var(--s5); grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); margin-bottom: var(--s6); }
+.alias-panels .panel { display: grid; gap: var(--s4); align-content: start; margin: 0; }
+.alias-panels .panel > p { margin: 0; max-width: var(--measure); }
+.alias-form, .glossary-form { display: grid; gap: var(--s4); margin: 0; }
+.alias-form .field, .glossary-form .field { margin: 0; }
+.legend-table input:not([type="hidden"]), .legend-table textarea { width: 100%; min-width: 10rem; }
+.legend-table textarea { font: inherit; color: var(--text-regular); background: var(--surface-foreground); border: 1px solid var(--border-emphasis); border-radius: var(--radius); min-height: 2.75rem; padding: var(--s2) var(--s4); resize: vertical; display: block; }
+.legend-table textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; border-color: transparent; }
+.menu-choices input:disabled + span { color: var(--text-subtle); }
+.menu-choices label:has(input:disabled) { cursor: not-allowed; }
+.row-actions-in .icon-btn:disabled { opacity: 0.4; cursor: default; }
+.strength-help { max-width: var(--measure); }
+.legend-table td { vertical-align: middle; }
+.row-actions-in { display: flex; align-items: center; gap: var(--s1); white-space: nowrap; }
+.colour-choose .pick-field { min-width: 11rem; justify-content: flex-start; }
+.colour-choose .pick-field .icon { margin-left: auto; }
+.graph-tabs a { white-space: nowrap; }
+.compare-cards > .entity-card { margin: 0; }
+.resolve-back { margin: 0 0 var(--s5); }
+#resolve-main > .page-section + .panel, .page-section + .panel { margin-top: var(--s6); }
+.compare-cards + * , .page-section + .page-section { margin-top: var(--s6); }
+.radio-group + .actions { margin-top: var(--s5); }
+.colour-choose .pick-field .swatch, .menu-choices .swatch { margin-right: var(--s2); }
+.legend-form { display: grid; gap: var(--s4); }
+.legend-form > .help { max-width: var(--measure); margin: 0; }
+.map-form { display: grid; gap: var(--s4); }
+@media (max-width: 50rem) {
+  table.stack.legend-table td.row-actions { padding-left: 0; }
+  table.stack.legend-table td.row-actions::before { display: none; }
+}
+.bulk-line { margin-bottom: var(--s5); }

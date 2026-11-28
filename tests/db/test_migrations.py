@@ -20,7 +20,20 @@ from ailn_graphrag.db import (
 from ailn_graphrag.db import migrate as migrate_module
 from ailn_graphrag.db.migrate import Migration
 
-EXPECTED_TABLES = {"store", "ingest_run", "document", "run_document", "block", "schema_migration"}
+EXPECTED_TABLES = {
+    "store",
+    "ingest_run",
+    "document",
+    "run_document",
+    "block",
+    "schema_migration",
+    "alias",
+    "legend_type",
+    "resolution_job",
+    "resolution_candidate",
+    "resolution_rejection",
+    "merge_log",
+}
 SHA = hashlib.sha256(b"x").hexdigest()
 
 
@@ -206,7 +219,7 @@ def test_cli_migrate_then_status(empty_database_url, monkeypatch, capsys, tmp_pa
     code, out = cli("db", "status")
     assert code == 0 and "0001  core" in out and "pending" in out
     code, out = cli("db", "migrate")
-    assert code == 0 and out.strip() == "applied: 0001, 0002, 0003, 0004, 0005"
+    assert code == 0 and out.strip() == "applied: 0001, 0002, 0003, 0004, 0005, 0006"
     code, out = cli("db", "migrate")
     assert code == 0 and out.strip() == "up to date: nothing to apply"
     code, out = cli("db", "status")

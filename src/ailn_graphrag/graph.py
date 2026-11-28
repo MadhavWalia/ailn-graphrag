@@ -10,6 +10,7 @@ documents through their file names (LDR-0032).
 from __future__ import annotations
 
 import json
+import uuid
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -259,9 +260,20 @@ class Graph:
         return await self._edit(store, "acreate_entity", name, data)
 
     async def edit_entity(
-        self, store: str, name: str, data: dict[str, Any], *, allow_rename: bool = True, allow_merge: bool = False
+        self,
+        store: str,
+        name: str,
+        data: dict[str, Any],
+        *,
+        allow_rename: bool = True,
+        allow_merge: bool = False,
+        merged_by: str = "python",
     ) -> dict[str, Any]:
-        """Change fields; ``{"entity_name": new}`` renames (``allow_merge`` merges into an existing one)."""
+        """Change fields; ``{"entity_name": new}`` renames (``allow_merge`` merges into an existing one,
+        through the logged merge, so it can be undone; the target keeps its own fields)."""
+        new = (data.get("entity_name") or "").strip()
+        if allow_merge and new and new != name and await self.entity_exists(store, new):
+            return await self.merge_entities(store, [name], new, merged_by=merged_by)
         return await self._edit(store, "aedit_entity", name, data, allow_rename, allow_merge)
 
     async def delete_entity(self, store: str, name: str) -> str:
@@ -277,13 +289,215 @@ class Graph:
         return await self._delete(store, "adelete_by_relation", source, target)
 
     async def merge_entities(
-        self, store: str, sources: list[str], target: str, target_data: dict[str, Any] | None = None
+        self,
+        store: str,
+        sources: list[str],
+        target: str,
+        target_data: dict[str, Any] | None = None,
+        *,
+        merged_by: str = "python",
+        job_id: str | None = None,
     ) -> dict[str, Any]:
         """Merge ``sources`` into ``target`` (created if missing): relations move, descriptions and
-        sources combine, the sources are deleted."""
+        sources combine, the sources are deleted. The merge is logged with its before-state (so it
+        can be undone), and each source becomes an alias of the target, so a later ingest maps it
+        there too (C05, LDR-0057). The result carries the log's ``merge_id``."""
+        sources = [s for s in dict.fromkeys(sources) if s != target]
         if not sources:
-            raise ValueError("merge needs at least one source entity")
-        return await self._edit(store, "amerge_entities", sources, target, None, target_data)
+            raise ValueError("merge needs at least one source entity other than the target")
+        opened = await self.registry.open(store)
+        graph = opened.rag.chunk_entity_relation_graph
+        async with opened.write_lock:
+            before = await _before_state(graph, sources, target)
+            try:
+                result = await opened.rag.amerge_entities(sources, target, None, target_data)
+            except ValueError as exc:
+                raise GraphEditError(str(exc)) from None
+            merge_id = uuid.uuid4().hex
+            await self.pool.execute(
+                "INSERT INTO ailn.merge_log (merge_id, store, job_id, sources, target, target_existed, before_state,"
+                " merged_by) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8)",
+                merge_id,
+                store,
+                job_id,
+                sources,
+                target,
+                before["target"] is not None,
+                json.dumps(before),
+                merged_by,
+            )
+        await self._alias_sources(store, sources, target, merged_by, merge_id)
+        return {**(result or {}), "merge_id": merge_id}
+
+    async def merge_count(self, store: str) -> int:
+        return int(await self.pool.fetchval("SELECT count(*) FROM ailn.merge_log WHERE store = $1", store))
+
+    async def merges(self, store: str, limit: int = 50, offset: int = 0) -> list[MergeRecord]:
+        """The store's merges, newest first."""
+        await self.registry.get(store)
+        rows = await self.pool.fetch(
+            "SELECT merge_id, job_id, sources, target, target_existed, merged_by, merged_at, undone_at"
+            " FROM ailn.merge_log WHERE store = $1 ORDER BY merged_at DESC LIMIT $2 OFFSET $3",
+            store,
+            limit,
+            offset,
+        )
+        undoable = await self._undo_blockers(store, rows)
+        return [MergeRecord(**dict(r), blocked_by=undoable.get(r["merge_id"])) for r in rows]
+
+    async def undo_merge(self, store: str, merge_id: str, *, undone_by: str = "python") -> MergeRecord:
+        """Undo a merge, best-effort: recreate its sources with their relations, take off the target
+        the relations the merge moved there, restore the target's fields (or delete a target the
+        merge created), and drop the merge's aliases. Refused when a later merge touched any of the
+        same entities, or when the target is gone (``MergeUndoError``)."""
+        row = await self.pool.fetchrow(
+            "SELECT * FROM ailn.merge_log WHERE store = $1 AND merge_id = $2", store, merge_id
+        )
+        if row is None:
+            raise LookupError(f"no merge {merge_id!r} in store {store!r}")
+        if row["undone_at"] is not None:
+            raise MergeUndoError("this merge was already undone")
+        blockers = await self._undo_blockers(store, [row])
+        if merge_id in blockers:
+            raise MergeUndoError(blockers[merge_id])
+        before = row["before_state"] if isinstance(row["before_state"], dict) else json.loads(row["before_state"])
+        target = row["target"]
+        opened = await self.registry.open(store)
+        rag, graph = opened.rag, opened.rag.chunk_entity_relation_graph
+        async with opened.write_lock:
+            if not await graph.has_node(target):
+                raise MergeUndoError(f"{target} isn't in the store any more, so its merge can't be undone")
+            names = set(before["sources"])
+            for name in names:  # every check before any write: an undo never stops half-way
+                if await graph.has_node(name):
+                    raise MergeUndoError(f"{name} exists again, so its merge can't be undone")
+            for name, state in before["sources"].items():
+                await rag.acreate_entity(name, _fields(state["properties"], ENTITY_FIELDS))
+            # Relations on the target the merge brought: their other end was a source's neighbour
+            # and wasn't the target's before.
+            brought = {
+                other
+                for state in before["sources"].values()
+                for e in state["edges"]
+                for other in (e["source"], e["target"])
+                if other not in names and other != target
+            }
+            kept = set(before["target"]["neighbours"]) if before["target"] else set()
+            for other in sorted(brought - kept):
+                if await graph.has_edge(target, other):
+                    await rag.adelete_by_relation(target, other)
+            done: set[tuple[str, str]] = set()
+            for state in before["sources"].values():
+                for e in state["edges"]:
+                    pair = tuple(sorted((e["source"], e["target"])))
+                    if pair in done:
+                        continue
+                    done.add(pair)  # type: ignore[arg-type]
+                    ends = await graph.has_node(e["source"]) and await graph.has_node(e["target"])
+                    if ends and not await graph.has_edge(e["source"], e["target"]):
+                        await rag.acreate_relation(e["source"], e["target"], _relation_fields(e["properties"]))
+            if before["target"] is None:
+                await rag.adelete_by_entity(target)
+            else:
+                await rag.aedit_entity(
+                    target, _fields(before["target"]["properties"], ENTITY_FIELDS), allow_rename=False
+                )
+        await self._restore_aliases(store, before)
+        row = await self.pool.fetchrow(
+            "UPDATE ailn.merge_log SET undone_at = now() WHERE merge_id = $1"
+            " RETURNING merge_id, job_id, sources, target, target_existed, merged_by, merged_at, undone_at",
+            merge_id,
+        )
+        return MergeRecord(**dict(row))
+
+    async def _alias_sources(self, store: str, sources: list[str], target: str, by: str, merge_id: str) -> None:
+        """Each source becomes an alias of the target; aliases that meant a source now mean the
+        target (no chains, matched on the alias key as the extraction hook does). In one transaction
+        under the store's alias lock; the rows it changes are kept in the log, so undo restores them."""
+        from ailn_graphrag.bridge import alias_key
+
+        skeys = {alias_key(s) for s in sources}
+        tkey = alias_key(target)
+        async with self.pool.acquire() as conn, conn.transaction():
+            await conn.execute("SELECT pg_advisory_xact_lock(hashtext('ailn.alias:' || $1))", store)
+            rows = await conn.fetch(
+                "SELECT alias_key, alias, canonical, source, created_by FROM ailn.alias WHERE store = $1", store
+            )
+            touched = [dict(r) for r in rows if r["alias_key"] in skeys | {tkey} or alias_key(r["canonical"]) in skeys]
+            for r in touched:
+                if alias_key(r["canonical"]) in skeys and r["alias_key"] != tkey:
+                    await conn.execute(
+                        "UPDATE ailn.alias SET canonical = $3 WHERE store = $1 AND alias_key = $2",
+                        store,
+                        r["alias_key"],
+                        target,
+                    )
+            await conn.execute("DELETE FROM ailn.alias WHERE store = $1 AND alias_key = $2", store, tkey)
+            for source in sources:
+                if alias_key(source) == tkey:
+                    continue
+                await conn.execute(
+                    "INSERT INTO ailn.alias (store, alias_key, alias, canonical, source, created_by)"
+                    " VALUES ($1, $2, $3, $4, 'merge', $5)"
+                    " ON CONFLICT (store, alias_key) DO UPDATE SET canonical = EXCLUDED.canonical,"
+                    " alias = EXCLUDED.alias, source = 'merge', created_by = EXCLUDED.created_by",
+                    store,
+                    alias_key(source),
+                    source,
+                    target,
+                    by,
+                )
+            await conn.execute(
+                "UPDATE ailn.merge_log SET before_state = before_state || jsonb_build_object('aliases', $2::jsonb)"
+                " WHERE merge_id = $1",
+                merge_id,
+                json.dumps({"keys": sorted(skeys | {tkey} | {r["alias_key"] for r in touched}), "rows": touched}),
+            )
+        await self.registry.reload_aliases(store)
+
+    async def _restore_aliases(self, store: str, before: dict[str, Any]) -> None:
+        """Put the alias rows a merge changed back as they were (undo)."""
+        saved = before.get("aliases")
+        if not saved:
+            return
+        async with self.pool.acquire() as conn, conn.transaction():
+            await conn.execute("SELECT pg_advisory_xact_lock(hashtext('ailn.alias:' || $1))", store)
+            await conn.execute(
+                "DELETE FROM ailn.alias WHERE store = $1 AND alias_key = ANY($2::text[])", store, saved["keys"]
+            )
+            for r in saved["rows"]:
+                await conn.execute(
+                    "INSERT INTO ailn.alias (store, alias_key, alias, canonical, source, created_by)"
+                    " VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (store, alias_key) DO UPDATE SET"
+                    " alias = EXCLUDED.alias, canonical = EXCLUDED.canonical, source = EXCLUDED.source",
+                    store,
+                    r["alias_key"],
+                    r["alias"],
+                    r["canonical"],
+                    r["source"],
+                    r["created_by"],
+                )
+        await self.registry.reload_aliases(store)
+
+    async def _undo_blockers(self, store: str, rows: list[Any]) -> dict[str, str]:
+        """``{merge_id: why it can't be undone}`` for merges a later, standing merge touched."""
+        later = await self.pool.fetch(
+            "SELECT merge_id, sources, target, merged_at FROM ailn.merge_log"
+            " WHERE store = $1 AND undone_at IS NULL ORDER BY merged_at",
+            store,
+        )
+        out: dict[str, str] = {}
+        for row in rows:
+            if row["undone_at"] is not None:
+                continue
+            mine = {*row["sources"], row["target"]}
+            for other in later:
+                if other["merged_at"] > row["merged_at"] and mine & {*other["sources"], other["target"]}:
+                    out[row["merge_id"]] = (
+                        f"a later merge into {other['target']} touched the same entities; undo that one first"
+                    )
+                    break
+        return out
 
     # --- helpers ----------------------------------------------------------------------------------
 
@@ -329,6 +543,67 @@ class Graph:
             else SourceDocument(doc_id, name)
             for doc_id, name in ids.items()
         ]
+
+
+ENTITY_FIELDS = ("entity_type", "description", "source_id", "file_path")
+RELATION_FIELDS = ("description", "keywords", "source_id", "file_path", "weight")
+
+
+class MergeUndoError(ValueError):
+    """The merge can't be undone (a later merge touched it, or an entity changed since)."""
+
+
+@dataclass
+class MergeRecord:
+    merge_id: str
+    job_id: str | None
+    sources: list[str]
+    target: str
+    target_existed: bool
+    merged_by: str
+    merged_at: Any
+    undone_at: Any
+    blocked_by: str | None = None
+
+
+async def _before_state(graph: Any, sources: list[str], target: str) -> dict[str, Any]:
+    """What undo needs: each source's properties and relations, and the target's properties and
+    neighbours (``None`` when the merge creates it)."""
+    state: dict[str, Any] = {"sources": {}, "target": None}
+    for name in sources:
+        node = await graph.get_node(name)
+        if node is None:
+            raise EntityNotFoundError(f"no entity {name!r} to merge")
+        edges = []
+        for s, t in await graph.get_node_edges(name) or []:
+            props = await graph.get_edge(s, t) or {}
+            edges.append({"source": s, "target": t, "properties": _plain(props)})
+        state["sources"][name] = {"properties": _plain(node), "edges": edges}
+    node = await graph.get_node(target)
+    if node is not None:
+        neighbours = sorted({t if s == target else s for s, t in await graph.get_node_edges(target) or []})
+        state["target"] = {"properties": _plain(node), "neighbours": neighbours}
+    return state
+
+
+def _plain(props: dict[str, Any]) -> dict[str, Any]:
+    return {k: v for k, v in dict(props).items() if isinstance(v, str | int | float | bool) or v is None}
+
+
+def _fields(props: dict[str, Any], keys: tuple[str, ...]) -> dict[str, Any]:
+    out = {k: props[k] for k in keys if props.get(k) not in (None, "")}
+    out.setdefault("description", "Restored by undoing a merge.")
+    return out
+
+
+def _relation_fields(props: dict[str, Any]) -> dict[str, Any]:
+    out = _fields(props, RELATION_FIELDS)
+    if "weight" in out:
+        try:
+            out["weight"] = float(out["weight"])
+        except (TypeError, ValueError):
+            out.pop("weight")
+    return out
 
 
 def _split(value: str | None) -> list[str]:

@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% from "_pager.html" import pager %}
+{% set title = "Aliases" %}
+{% block lede %}<p>Other names for entities in {{ store }}. As documents are extracted, an alias is renamed to the entity it means, so it doesn't become a duplicate. Merges add their names here too.</p>{% endblock %}
+{% block main %}
+{% include "_graph_tabs.html" %}
+<div class="alias-panels">
+<section class="panel" aria-labelledby="add-title">
+  <h2 id="add-title">Add an alias</h2>
+  {% include "_alias_form.html" %}
+</section>
+<section class="panel" aria-labelledby="glossary-title">
+  <h2 id="glossary-title">Import a glossary</h2>
+  <p>A CSV file with rows <code>canonical,alias</code> and an optional third column, the type; or a YAML list of <code>canonical</code>, <code>aliases</code> and <code>type</code>. You see what would change first.</p>
+  <form class="glossary-form" hx-post="/stores/{{ store }}/graph/aliases/import" hx-encoding="multipart/form-data" hx-target="#glossary-plan" hx-swap="outerHTML" novalidate>
+    <div class="field upload">
+      <span class="label" id="glossary-label">Glossary file</span>
+      <p class="help" id="glossary-hint">CSV or YAML, up to 5 MB.</p>
+      <input class="file-native" id="glossary-file" name="glossary" type="file" accept=".csv,.yaml,.yml,text/csv" aria-labelledby="glossary-label" tabindex="-1" data-glossary-file>
+      <p><button class="btn secondary" type="button" data-choose-glossary aria-describedby="glossary-hint glossary-name"><svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg>Choose a File</button></p>
+      <p class="upload-names" id="glossary-name" aria-live="polite" data-glossary-name>No file chosen.</p>
+    </div>
+    <p class="actions-line"><button class="btn secondary" type="submit">Check the Glossary</button></p>
+  </form>
+  <div id="glossary-plan" aria-live="polite"></div>
+</section>
+</div>
+
+<section class="page-section" aria-labelledby="list-title">
+  <h2 id="list-title">Aliases <span class="count">{{ total|number }}</span></h2>
+  {% if total %}
+  <form class="table-filter" method="get" action="/stores/{{ store }}/graph/aliases" role="search">
+    <div class="field">
+      <label for="alias-q">Filter the aliases</label>
+      <p class="help" id="alias-q-hint">Part of an alias or of the entity it means.</p>
+      <div class="filter-row">
+        <div class="search-input"><input id="alias-q" type="search" name="q" value="{{ q }}" autocomplete="off" aria-describedby="alias-q-hint"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg></div>
+        <button class="btn secondary" type="submit">Filter</button>
+        {% if q %}<a class="btn-text" href="/stores/{{ store }}/graph/aliases">Clear Filter</a>{% endif %}
+      </div>
+    </div>
+  </form>
+  {% if rows %}
+  <div class="table-wrap">
+    <table class="stack">
+      <caption class="visually-hidden">Aliases by the entity they mean</caption>
+      <thead><tr><th scope="col">Alias</th><th scope="col">Means</th><th scope="col">Added by</th><th scope="col">Added</th><th scope="col"><span class="visually-hidden">Remove</span></th></tr></thead>
+      <tbody>
+        {% for a in rows %}
+        <tr>
+          <td data-label="Alias" class="wrap">{{ a.alias }}</td>
+          <td data-label="Means" class="wrap">{{ a.canonical }}</td>
+          <td data-label="Added by">{{ {"glossary": "A glossary", "merge": "A merge", "manual": "Hand"}[a.source] }}</td>
+          <td data-label="Added"><time datetime="{{ a.created_at.isoformat() }}">{{ a.created_at|ago }}</time></td>
+          <td data-label="Remove"><button class="btn-text" type="button" hx-post="/stores/{{ store }}/graph/aliases/remove" hx-vals='{{ {"alias": a.alias}|tojson }}'>Remove<span class="visually-hidden"> {{ a.alias }}</span></button></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {{ pager("aliases", pg, link, per_page, "aliases-pager") }}
+  {% else %}<p>No alias matches “{{ q }}”.</p>{% endif %}
+  {% else %}
+  <p>None yet. Add one above, import a glossary, or merge two entities.</p>
+  {% endif %}
+</section>
+{% endblock %}
+{% block scripts %}<script src="{{ console.asset('entities.js') }}" defer></script>{% endblock %}

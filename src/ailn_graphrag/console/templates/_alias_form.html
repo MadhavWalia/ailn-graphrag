@@ -1,0 +1,6 @@
+{% import "_forms.html" as f %}
+<form class="alias-form" id="alias-form" hx-post="/stores/{{ store }}/graph/aliases/add" novalidate>
+  {{ f.text("alias-alias", "alias", "Alias", form.alias, "The other name, as documents write it: CHC.", errors.alias, extra='maxlength="300"' ~ (' data-focus' if errors else '')) }}
+  {{ f.text("alias-canonical", "canonical", "Means", form.canonical, "The entity it names: Customer Help Center.", errors.canonical, extra='maxlength="300"') }}
+  <div class="alias-form-actions"><button class="btn secondary" type="submit">Add Alias</button></div>
+</form>

@@ -28,6 +28,7 @@ from ailn_graphrag.llm import ModelError, ModelRateLimitedError
 from ailn_graphrag.query import QueryRejectedError
 
 from .documents import safe_url
+from .graph import slot_of
 from .web import error_response, render, shell
 
 router = APIRouter(include_in_schema=False)
@@ -216,7 +217,7 @@ def evidence_context(retrieval: Any, store: str, slots: dict[str, int] | None = 
     for n in nodes:
         kind = ((n.get("properties") or {}).get("entity_type") or "UNKNOWN").strip() or "UNKNOWN"
         embed_nodes.append(
-            {"id": n.get("id"), "type": kind, "slot": (slots or {}).get(kind, 0), "degree": degree.get(n.get("id"), 0)}
+            {"id": n.get("id"), "type": kind, "slot": slot_of(slots or {}, kind), "degree": degree.get(n.get("id"), 0)}
         )
     embed = {
         "nodes": embed_nodes,
@@ -455,9 +456,9 @@ def _sse(name: str, data: str) -> str:
 
 async def _slots(handle: Any) -> dict[str, int]:
     """Entity types' colour slots, as on the Graph page (one cheap SQL read)."""
-    from .graph import palette
+    from .graph import store_slots
 
     try:
-        return palette((await handle.graph.summary()).types)
+        return await store_slots(handle)
     except Exception:  # noqa: BLE001 - colours are a nicety; the evidence still shows
         return {}

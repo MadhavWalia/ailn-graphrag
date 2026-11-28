@@ -25,6 +25,7 @@ nav = [
     { "Ingest documents" = "guide/ingest.md" },
     { "Query a store" = "guide/query.md" },
     { "The knowledge graph" = "guide/graph.md" },
+    { "Duplicates, aliases and the legend" = "guide/entity-resolution.md" },
     { "Import a LightRAG store" = "guide/import-lightrag.md" },
     { "Run the server" = "guide/server.md" },
     { "The console" = "guide/console.md" },

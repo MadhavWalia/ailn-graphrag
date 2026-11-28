@@ -1,0 +1,4 @@
+{# The Graph area's views (DLS Navigational Tabs, as Runs uses): Explore and the M5 pages (C05). #}
+<nav class="filters tabs graph-tabs" aria-label="Graph views">
+  {% for key, label, href in (("explore", "Explore", ""), ("resolve", "Duplicates", "/resolve"), ("merges", "Merges", "/merges"), ("aliases", "Aliases", "/aliases"), ("legend", "Legend", "/legend")) %}<a href="/stores/{{ store }}/graph{{ href }}"{% if (graph_tab|default("explore")) == key %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+</nav>

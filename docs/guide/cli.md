@@ -30,6 +30,22 @@ arguments, a missing store, a busy store, an unconfirmed delete).
 | `stores delete NAME [--yes]` | Delete it for good; without `--yes`, say what would go |
 | `stores repair [--store S] [--apply] [--json]` | Audit, and with `--apply` rebuild, the records LightRAG needs before it deletes or re-processes a document |
 | `stores import FOLDER --store S [--create] [--label L] [--plan] [--re-embed] [--json]` | Copy a LightRAG folder store into a store ([Import](import-lightrag.md)) |
+| `stores reset [--store S] [--yes]` | Clear LightRAG's recovery fence on a store whose writes are stopped, as LightRAG's force reset does. It repairs nothing: run `stores repair` first |
+
+## Duplicates, aliases and the legend
+
+See [Duplicates, aliases and the legend](entity-resolution.md).
+
+| Command | Does |
+|---|---|
+| `aliases list [--store S] [--json]` | Every alias and the entity it means |
+| `aliases add ALIAS CANONICAL [--store S]` | Map an alias to its entity from the next ingest |
+| `aliases remove ALIAS [--store S]` | Stop mapping an alias |
+| `aliases import FILE [--store S] [--apply] [--json]` | A glossary (CSV `canonical,alias[,type]` or YAML): what would change; `--apply` imports it |
+| `resolve [--store S] [--source alias\|acronym\|name\|meaning]... [--judge] [--judge-max N] [--json]` | Find duplicate entities; review the groups in the console |
+| `legend show [--store S]` | The legend, and the types the graph holds with their counts |
+| `legend set FILE\|lightrag\|none [--store S]` | Replace the legend from a YAML list of `name`, `description`, `slot`; `lightrag` for LightRAG's own types; `none` to remove it |
+| `legend map OLD NEW [--store S] [--apply]` | Retype existing entities of type OLD to the legend type NEW |
 
 ## Ingest
 

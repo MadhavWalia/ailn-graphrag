@@ -231,6 +231,9 @@ class RemoteStore:
         self.rag = rag
         self.name = name
         self.documents = _RemoteDocuments(self)
+        self.aliases = _RemoteAliases(self)
+        self.resolution = _RemoteResolution(self)
+        self.legend = _RemoteLegend(self)
 
     def _path(self, tail: str) -> str:
         return f"/stores/{self.name}{tail}"
@@ -319,6 +322,113 @@ class _RemoteDocuments:
 
     async def get(self, doc_id: str) -> AttrDict:
         return _wrap(await self._store.rag._json("GET", self._store._path(f"/documents/{doc_id}")))
+
+    async def pipeline_status(self) -> AttrDict:
+        return _wrap(await self._store.rag._json("GET", self._store._path("/pipeline")))
+
+    async def reset_pipeline(self) -> AttrDict:
+        return _wrap(await self._store.rag._json("POST", self._store._path("/pipeline/reset"), json={"confirm": True}))
+
+
+class _RemoteAliases:
+    def __init__(self, store: RemoteStore) -> None:
+        self._store = store
+
+    async def list(self) -> list[AttrDict]:
+        return _wrap(await self._store.rag._json("GET", self._store._path("/aliases")))
+
+    async def add(self, alias: str, canonical: str, *, created_by: str = "cli") -> AttrDict:
+        body = {"alias": alias, "canonical": canonical}
+        return _wrap(await self._store.rag._json("POST", self._store._path("/aliases"), json=body))
+
+    async def remove(self, alias: str) -> bool:
+        data = await self._store.rag._json("POST", self._store._path("/aliases/remove"), json={"alias": alias})
+        return bool(data["removed"])
+
+    async def import_glossary(
+        self,
+        path: str | Path | None = None,
+        *,
+        text: str | None = None,
+        fmt: str | None = None,
+        apply: bool = False,
+        created_by: str = "cli",
+    ) -> Any:
+        from ailn_graphrag.entity import GlossaryPlan
+
+        if text is None:
+            path = Path(str(path))
+            text = path.read_text(encoding="utf-8")
+            fmt = fmt or path.suffix.lstrip(".").lower()
+        fmt = "yaml" if fmt == "yml" else (fmt or "csv")
+        data = await self._store.rag._json(
+            "POST", self._store._path("/aliases/import"), json={"text": text, "format": fmt, "apply": apply}
+        )
+        return GlossaryPlan(
+            added=[(r["alias"], r["canonical"]) for r in data["added"]],
+            unchanged=[(r["alias"], r["canonical"]) for r in data["unchanged"]],
+            refused=[(r["alias"], r["canonical"], r["reason"]) for r in data["refused"]],
+            types=data["types"],
+            applied=data["applied"],
+        )
+
+
+class _RemoteLegend:
+    def __init__(self, store: RemoteStore) -> None:
+        self._store = store
+
+    async def get(self) -> list[AttrDict]:
+        return _wrap((await self._store.rag._json("GET", self._store._path("/legend")))["types"])
+
+    async def types_in_graph(self) -> list[AttrDict]:
+        return _wrap((await self._store.rag._json("GET", self._store._path("/legend")))["in_graph"])
+
+    async def set(self, types: Any) -> list[AttrDict]:
+        rows = [
+            dict(t) if isinstance(t, Mapping) else {"name": t.name, "description": t.description, "slot": t.slot}
+            for t in types
+        ]
+        return _wrap(await self._store.rag._json("PUT", self._store._path("/legend"), json=rows))
+
+    async def map_types(self, mapping: Mapping[str, str], *, apply: bool = False) -> dict[str, int]:
+        body = {"mapping": dict(mapping), "apply": apply}
+        return (await self._store.rag._json("POST", self._store._path("/legend/map-types"), json=body))["counts"]
+
+
+class _RemoteResolution:
+    def __init__(self, store: RemoteStore) -> None:
+        self._store = store
+
+    async def start(
+        self,
+        *,
+        sources: Any = ("alias", "acronym", "name", "meaning"),
+        judge: bool = False,
+        judge_max: int = 200,
+        started_by: str = "cli",
+        wait: bool = False,
+    ) -> Any:
+        import asyncio
+
+        body = {"sources": list(sources), "judge": judge, "judge_max": judge_max}
+        job_id = (await self._store.rag._json("POST", self._store._path("/resolution/jobs"), json=body))["job_id"]
+        if not wait:
+            return job_id
+        while True:
+            job = await self.job(job_id)
+            if job.status != "running":
+                return job
+            await asyncio.sleep(0.5)
+
+    async def job(self, job_id: str) -> AttrDict:
+        return _wrap(await self._store.rag._json("GET", self._store._path(f"/resolution/jobs/{job_id}")))
+
+    async def candidates(self, job_id: str, *, decision: str | None = None, limit: int = 50, offset: int = 0) -> Any:
+        params: dict[str, Any] = {"limit": limit, "offset": offset, **({"decision": decision} if decision else {})}
+        data = await self._store.rag._json(
+            "GET", self._store._path(f"/resolution/jobs/{job_id}/candidates"), params=params
+        )
+        return _wrap(data["candidates"]), data["total"]
 
 
 def _folder(folder: str | Path, re_embed: bool) -> dict[str, Any]:

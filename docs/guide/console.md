@@ -22,8 +22,10 @@ A store opens on its Overview:
 - its documents by status, as one bar with the counts beneath, each linking to Documents
   filtered to that status;
 - its entities, relations and chunks;
-- **Needs attention**: failed documents (**Retry Failed**), documents processed with gateway
-  blocks, a run going, or a pipeline LightRAG says is busy with no run;
+- **Needs attention**: failed documents (**Retry Failed Documents**), documents processed with
+  gateway blocks, a run going, a store LightRAG fenced after an operation was cut short (**Reset
+  the Store's Pipeline**, after checking the sources), or LightRAG busy with work the console didn't
+  start (**Stop It**);
 - the latest runs.
 
 ## Stores
@@ -85,6 +87,17 @@ way through the graph with a screen reader.
 **Edits:** edit, create, merge or delete entities and relations from the details panel, or New
 Entity. Renaming to a name that exists offers to merge. Deletes and merges ask you to type the
 name. While an ingest runs, an edit waits for it.
+
+The Graph's other tabs:
+
+- **Duplicates**: find duplicate entities, review each group with its evidence, and merge or mark
+  them as different.
+- **Merges**: every merge, with Undo.
+- **Aliases**: add an alias, or import a glossary after seeing what it would change.
+- **Legend**: the entity types extraction uses and their colours, and mapping the types existing
+  entities have.
+
+See [Duplicates, aliases and the legend](entity-resolution.md).
 
 ## Settings
 

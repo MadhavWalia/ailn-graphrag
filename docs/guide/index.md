@@ -4,6 +4,8 @@
 - [Ingest documents](ingest.md): loaders, runs, redaction, blocks, updates and removals.
 - [Query a store](query.md): answers, retrieval, the evidence, batches.
 - [The knowledge graph](graph.md): reading and editing entities and relations.
+- [Duplicates, aliases and the legend](entity-resolution.md): find and merge duplicates, undo a
+  merge, map aliases at ingest, choose the entity types.
 - [Import a LightRAG store](import-lightrag.md): bring a folder-based LightRAG store into Postgres.
 - [Run the server](server.md): the HTTP API on your machine, and the CLI through it.
 - [The console](console.md): the same, in a browser.

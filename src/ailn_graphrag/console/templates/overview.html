@@ -2,14 +2,6 @@
 {% set title = "Overview" %}
 {% block lede %}<p>{{ record.label or store }}{% if record.label %} ({{ store }}){% endif %} · <span class="badge">Postgres</span> <span class="badge">{{ record.embedding_model }}</span></p>{% endblock %}
 {% block main %}
-{% if total == 0 and not summary.entities %}
-<section class="empty" aria-labelledby="empty-title">
-  <h2 id="empty-title">{{ store }} is empty</h2>
-  <p>Ingest documents to build its graph; you see what will happen to each before anything is written.</p>
-  <p class="actions-line"><a class="btn primary cta" href="/stores/{{ store }}/ingest">Ingest Documents</a></p>
-</section>
-{% else %}
-
 {% if attention %}
 <section class="attention" aria-labelledby="attention-title">
   <h2 id="attention-title">Needs attention</h2>
@@ -25,14 +17,37 @@
       {% elif a.kind == "running" %}
       <span class="what">Running</span><span class="text">A run is going: {{ a.run.source }}, started {{ a.run.started_at|ago }}.</span>
       <span class="act"><a href="/stores/{{ store }}/runs/{{ a.run.run_id }}">Follow the Run</a></span>
-      {% elif a.kind == "stuck" %}
-      <span class="what">Pipeline</span><span class="text">LightRAG says its pipeline is busy, but no run is going. It may have been stopped mid-run.</span>
-      <span class="act"><a href="/stores/{{ store }}/runs">See the Runs</a></span>
+      {% elif a.kind == "fenced" %}
+      <span class="what">Pipeline</span><span class="text">Writes to this store are stopped: LightRAG fenced it after an operation was cut short.{% if a.why %} <span class="detail">{{ a.why }}</span>{% endif %}</span>
+      <span class="act"><button class="btn secondary sm" type="button" data-open-dialog="reset-confirm">Reset the Store's Pipeline</button></span>
+      {% elif a.kind == "busy" %}
+      <span class="what">Pipeline</span><span class="text">LightRAG is working on something the console didn't start.{% if a.message %} <span class="detail">{{ a.message }}</span>{% endif %}</span>
+      <span class="act"><button class="btn secondary sm" type="button" data-open-dialog="stop-confirm">Stop the Pipeline</button></span>
       {% endif %}
     </li>
     {% endfor %}
   </ul>
 </section>
+{% endif %}
+{% if attention|selectattr("kind", "equalto", "fenced")|list %}
+<dialog class="confirm" id="reset-confirm" aria-labelledby="reset-title">
+  <h2 id="reset-title">Reset the pipeline of {{ store }}?</h2>
+  <p>This clears LightRAG's fence so writes can run again, as LightRAG's own force reset does. It repairs nothing: the operation that was cut short may have left documents half-written. <a href="/stores/{{ store }}/documents/repair">Check the sources</a> first. Queued retries are cancelled; retry the failed documents again afterwards.</p>
+  <div class="actions paired">
+    <button class="btn danger" type="button" hx-post="/stores/{{ store }}/pipeline/reset" data-close-dialog>Reset the Pipeline</button>
+    <button class="btn secondary" type="button" data-close-dialog>Cancel</button>
+  </div>
+</dialog>
+{% endif %}
+{% if attention|selectattr("kind", "equalto", "busy")|list %}
+<dialog class="confirm" id="stop-confirm" aria-labelledby="stop-title">
+  <h2 id="stop-title">Stop LightRAG's pipeline in {{ store }}?</h2>
+  <p>It stops at its next checkpoint. The documents it hadn't finished are marked failed; you can retry them.</p>
+  <div class="actions paired">
+    <button class="btn danger" type="button" hx-post="/stores/{{ store }}/pipeline/stop" data-close-dialog>Stop the Pipeline</button>
+    <button class="btn secondary" type="button" data-close-dialog>Cancel</button>
+  </div>
+</dialog>
 {% endif %}
 {% if counts.failed %}
 <dialog class="confirm" id="retry-failed-confirm" aria-labelledby="retry-failed-title">
@@ -44,6 +59,14 @@
   </div>
 </dialog>
 {% endif %}
+
+{% if total == 0 and not summary.entities %}
+<section class="empty" aria-labelledby="empty-title">
+  <h2 id="empty-title">{{ store }} is empty</h2>
+  <p>Ingest documents to build its graph; you see what will happen to each before anything is written.</p>
+  <p class="actions-line"><a class="btn primary cta" href="/stores/{{ store }}/ingest">Ingest Documents</a></p>
+</section>
+{% else %}
 
 <section class="page-section" aria-labelledby="docs-title">
   <h2 id="docs-title">Documents by status</h2>

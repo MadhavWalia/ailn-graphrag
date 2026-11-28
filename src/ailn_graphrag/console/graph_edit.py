@@ -139,7 +139,7 @@ async def apply(request: Request, store: str, kind: str) -> Response:
             fields = {"entity_type": form.get("type") or "UNKNOWN", "description": form["description"]}
             if name != old:
                 fields["entity_name"] = name
-            await graph.edit_entity(old, fields, allow_rename=True, allow_merge=merge)
+            await graph.edit_entity(old, fields, allow_rename=True, allow_merge=merge, merged_by="console")
             heading = (
                 f"{old} merged into {name}."
                 if merge and name != old
@@ -234,7 +234,7 @@ async def apply(request: Request, store: str, kind: str) -> Response:
             if form.get("confirm", "") != survivor:
                 errors["confirm"] = f"Type {survivor} exactly to confirm."
                 return _again(request, kind, context)
-            await graph.merge_entities([loser], into=survivor)
+            await graph.merge_entities([loser], into=survivor, merged_by="console")
             return _redirect(
                 request,
                 _back(request, store, sel=survivor, label=_start(request, loser, survivor)),

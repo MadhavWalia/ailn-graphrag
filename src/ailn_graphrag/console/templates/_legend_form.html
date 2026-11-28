@@ -1,0 +1,44 @@
+{# The legend editor: one row per type (name, description, colour from the validated palette, each
+   colour once), moved and removed in place; extra blank rows add types. #}
+{% macro colour_menu(i, slot) -%}
+<details class="menu-pop composer-menu choose colour-choose" data-choose>
+  <summary class="pick-field" aria-labelledby="col-h legend-name-{{ i }}-label colour-{{ i }}-value"><span class="swatch cat-{{ slot or 0 }}" aria-hidden="true" data-choice-swatch></span><span id="colour-{{ i }}-value" data-choice-label>{{ colours[slot] if slot else "Other (grey)" }}</span><svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg></summary>
+  <div class="menu menu-choices" role="radiogroup" aria-label="Colour">
+    {% for n in slots %}<label><input type="radio" name="slot-{{ i }}" value="{{ n }}" data-swatch="{{ n }}"{% if slot == n %} checked{% endif %}><span><span class="swatch cat-{{ n }}" aria-hidden="true"></span>{{ colours[n] }}</span><svg class="icon tick" aria-hidden="true"><use href="#i-tick"/></svg></label>{% endfor %}
+    <label><input type="radio" name="slot-{{ i }}" value="" data-swatch="0"{% if not slot %} checked{% endif %}><span><span class="swatch cat-0" aria-hidden="true"></span>Other (grey)</span><svg class="icon tick" aria-hidden="true"><use href="#i-tick"/></svg></label>
+  </div>
+</details>
+{%- endmacro %}
+<form class="legend-form" id="legend-form" hx-post="/stores/{{ store }}/graph/legend/save" novalidate data-legend>
+  {% if errors.legend %}<div class="notice critical" role="alert" tabindex="-1" data-focus><strong>The legend can't be saved.</strong><p>{{ errors.legend }}</p></div>{% endif %}
+  <div class="table-wrap">
+    <table class="stack legend-table">
+      <caption class="visually-hidden">Legend types, in order</caption>
+      <thead><tr><th scope="col" id="name-h">Type</th><th scope="col" id="desc-h">What it covers</th><th scope="col" id="col-h">Colour</th><th scope="col"><span class="visually-hidden">Order and remove</span></th></tr></thead>
+      <tbody data-legend-rows>
+        {% for t in rows %}{% set i = loop.index0 %}
+        <tr data-legend-row>
+          <td data-label="Type"><input type="hidden" name="row" value="{{ i }}"><span class="visually-hidden" id="legend-name-{{ i }}-label">{{ t.name or "New type" }}</span><input name="name-{{ i }}" value="{{ t.name }}" aria-labelledby="name-h" maxlength="60" autocomplete="off"></td>
+          <td data-label="What it covers"><textarea name="description-{{ i }}" rows="2" aria-labelledby="desc-h" maxlength="300">{{ t.description }}</textarea></td>
+          <td data-label="Colour">{{ colour_menu(i, t.slot) }}</td>
+          <td data-label="Order" class="row-actions"><span class="row-actions-in"><button class="icon-btn" type="button" data-move="up" aria-label="Move {{ t.name or 'this type' }} up"><svg class="icon" aria-hidden="true"><use href="#i-chevron-up"/></svg></button><button class="icon-btn" type="button" data-move="down" aria-label="Move {{ t.name or 'this type' }} down"><svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg></button><button class="btn-text" type="button" data-remove-row>Remove<span class="visually-hidden"> {{ t.name }}</span></button></span></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <template data-legend-template>
+    <tr data-legend-row>
+      <td data-label="Type"><input type="hidden" name="row" value="__i__"><span class="visually-hidden" id="legend-name-__i__-label">New type</span><input name="name-__i__" value="" aria-labelledby="name-h" maxlength="60" autocomplete="off"></td>
+      <td data-label="What it covers"><textarea name="description-__i__" rows="2" aria-labelledby="desc-h" maxlength="300"></textarea></td>
+      <td data-label="Colour">{{ colour_menu("__i__", None) }}</td>
+      <td data-label="Order" class="row-actions"><span class="row-actions-in"><button class="icon-btn" type="button" data-move="up" aria-label="Move this type up"><svg class="icon" aria-hidden="true"><use href="#i-chevron-up"/></svg></button><button class="icon-btn" type="button" data-move="down" aria-label="Move this type down"><svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg></button><button class="btn-text" type="button" data-remove-row>Remove</button></span></td>
+    </tr>
+  </template>
+  <p class="visually-hidden" id="legend-live" aria-live="polite"></p>
+  <p class="help">Each colour can be used once; a type without one is drawn grey with "Other". The descriptions go into the extraction prompt, so they shape what the model labels as each type. A saved legend applies to documents extracted from then on.</p>
+  <div class="actions">
+    <button class="btn primary" type="submit">Save Legend</button>
+    <button class="btn secondary" type="button" data-add-row>Add a Type</button>
+  </div>
+</form>

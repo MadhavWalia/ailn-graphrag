@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% set title = "Legend" %}
+{% block lede %}<p>The entity types extraction uses in {{ store }}, and their colours in the graph. A change applies to documents extracted from then on; map the types existing entities already have below.</p>{% endblock %}
+{% block main %}
+{% include "_graph_tabs.html" %}
+{% if draft and not saved %}
+<div class="notice information" role="status"><strong>{{ store }} has no legend: LightRAG's own types are used.</strong><p>They're filled in below to start from. Save to make them this store's legend, then change them.</p></div>
+{% elif draft %}
+<div class="notice information" role="status"><strong>LightRAG's own types are filled in below.</strong><p>Nothing changes until you save. <a href="/stores/{{ store }}/graph/legend">Keep the current legend</a>.</p></div>
+{% endif %}
+<section class="page-section" aria-labelledby="types-title">
+  <h2 id="types-title">Types</h2>
+  {% include "_legend_form.html" %}
+  {% if saved and not draft %}<p class="actions-line"><a class="btn-text" href="/stores/{{ store }}/graph/legend?start=lightrag">Start Again From LightRAG's Types</a></p>{% endif %}
+</section>
+
+{% if saved %}
+<section class="page-section" aria-labelledby="map-title">
+  <h2 id="map-title">Types in the graph</h2>
+  {% if unmapped %}
+  <p>These types are on entities in {{ store }} but aren't in the legend, so they're drawn grey. Choose a legend type for each one to retype its entities; nothing is extracted or embedded again.</p>
+  <form class="map-form" hx-post="/stores/{{ store }}/graph/legend/map" novalidate>
+    <div class="table-wrap">
+      <table class="stack">
+        <caption class="visually-hidden">Types not in the legend</caption>
+        <thead><tr><th scope="col">Type</th><th scope="col" class="num">Entities</th><th scope="col" id="to-h">Becomes</th></tr></thead>
+        <tbody>
+          {% for r in unmapped %}
+          <tr>
+            <td data-label="Type">{{ r.type or "(no type)" }}</td>
+            <td data-label="Entities" class="num">{{ r.count|number }}</td>
+            <td data-label="Becomes">
+              <details class="menu-pop composer-menu choose" data-choose>
+                <summary class="pick-field" aria-labelledby="to-h map-{{ loop.index }}-value"><span id="map-{{ loop.index }}-value" data-choice-label>Keep as is</span><svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg></summary>
+                <div class="menu menu-choices" role="radiogroup" aria-label="Becomes">
+                  <label><input type="radio" name="map:{{ r.type }}" value="keep" checked><span>Keep as is</span><svg class="icon tick" aria-hidden="true"><use href="#i-tick"/></svg></label>
+                  {% for t in rows %}<label><input type="radio" name="map:{{ r.type }}" value="{{ t.name }}"><span>{{ t.name }}</span><svg class="icon tick" aria-hidden="true"><use href="#i-tick"/></svg></label>{% endfor %}
+                  <label><input type="radio" name="map:{{ r.type }}" value="Other"><span>Other</span><svg class="icon tick" aria-hidden="true"><use href="#i-tick"/></svg></label>
+                </div>
+              </details>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="actions-line"><button class="btn secondary" type="button" data-open-dialog="map-confirm">Retype the Entities</button></p>
+    <dialog class="confirm" id="map-confirm" aria-labelledby="map-confirm-title">
+      <h2 id="map-confirm-title">Retype the chosen entities?</h2>
+      <p>Each entity of a type you chose becomes the legend type. It changes their type only: names, descriptions and relations stay, and nothing is extracted or embedded again. To go back, map them again.</p>
+      <div class="actions paired">
+        <button class="btn primary" type="submit" data-close-dialog>Retype the Entities</button>
+        <button class="btn secondary" type="button" data-close-dialog>Cancel</button>
+      </div>
+    </dialog>
+  </form>
+  {% else %}
+  <p>Every type on {{ store }}'s entities is in the legend.</p>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}
+{% block scripts %}<script src="{{ console.asset('entities.js') }}" defer></script>{% endblock %}

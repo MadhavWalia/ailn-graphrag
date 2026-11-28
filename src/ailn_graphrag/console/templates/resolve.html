@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% from "_pager.html" import pager %}
+{% set title = "Duplicates" %}
+{% block lede %}<p>Find entities in {{ store }} that name the same thing, review each group, and merge the ones that are. Every merge can be undone.</p>{% endblock %}
+{% block main %}
+{% include "_graph_tabs.html" %}
+{% set running = job and job.status == "running" %}
+
+<div id="resolve-main"{% if running %} hx-get="/stores/{{ store }}/graph/resolve?job={{ job.job_id }}" hx-trigger="every 2s" hx-select="#resolve-main" hx-swap="outerHTML"{% endif %}>
+{% if running %}
+<section class="panel" aria-labelledby="live-title">
+  <h2 id="live-title">Searching for duplicates</h2>
+  {% set phase = {"reading": "Reading the entities", "aliases": "Checking the aliases", "names": "Comparing names", "acronyms": "Looking for acronyms", "meaning": "Comparing what the entities mean", "grouping": "Grouping what was found", "judging": "Asking the model about each group"}.get(job.progress.phase, "Starting") %}
+  <p role="status">{{ phase }}{% if job.progress.total %}: {{ job.progress.done|number }} of {{ job.progress.total|number }}{% endif %}…</p>
+  {% if job.progress.total %}<progress max="{{ job.progress.total }}" value="{{ job.progress.done }}" aria-label="Progress"></progress>{% endif %}
+  <p class="actions-line"><button class="btn secondary" type="button" hx-post="/stores/{{ store }}/graph/resolve/{{ job.job_id }}/cancel">Stop the Search</button></p>
+</section>
+{% elif job and job.status == "succeeded" %}
+<section class="page-section" aria-labelledby="queue-title">
+  <h2 id="queue-title">Groups found</h2>
+  <p class="caption"><span>Search of {{ job.started_at|when }}: {{ job.counts.entities|number }} entities, {{ job.counts.groups|number }} group{{ "" if job.counts.groups == 1 else "s" }}{% if job.counts.judged %}, {{ job.counts.judged|number }} judged by the model{% endif %}.</span></p>
+  {% if decision == "pending" and judged_same %}
+  <p class="actions-line bulk-line"><button class="btn secondary" type="button" data-open-dialog="judged-confirm">Merge the {{ judged_same|number }} the Model Called the Same</button></p>
+  <dialog class="confirm" id="judged-confirm" aria-labelledby="judged-title">
+    <h2 id="judged-title">Merge {{ judged_same|number }} group{{ "" if judged_same == 1 else "s" }}?</h2>
+    <p>Each group the model called the same is merged into the name it chose to keep, without your review of each. Every merge is logged, and you can undo each one in Merges.</p>
+    <div class="actions paired">
+      <button class="btn primary" type="button" hx-post="/stores/{{ store }}/graph/resolve/{{ job.job_id }}/accept-judged" data-close-dialog>Merge {{ judged_same|number }} Group{{ "" if judged_same == 1 else "s" }}</button>
+      <button class="btn secondary" type="button" data-close-dialog>Cancel</button>
+    </div>
+  </dialog>
+  {% endif %}
+  <nav class="filters tabs" aria-label="Groups by decision">
+    {% for key, label in decisions.items() %}<a href="{{ link(decision=key, page=1) }}"{% if key == decision %} aria-current="page"{% endif %}>{{ label }} <span class="count">{{ counts[key]|number }}</span></a>{% endfor %}
+  </nav>
+  {% if rows %}
+  <p class="help strength-help">Strength is how sure the best evidence is: 100% for an alias, 95% for the same name written differently, 90% for an acronym they share something with, and the cosine for meaning.</p>
+  <div class="table-wrap">
+    <table class="stack">
+      <caption class="visually-hidden">{{ decisions[decision] }} groups, strongest first</caption>
+      <thead><tr><th scope="col">Entities</th><th scope="col">Found by</th><th scope="col" class="num">Strength</th>{% if job.options.judge %}<th scope="col">The model</th>{% endif %}<th scope="col">{{ {"pending": "Review", "accepted": "Merged into"}.get(decision, "Change") }}</th></tr></thead>
+      <tbody>
+        {% for c in rows %}
+        <tr>
+          <td data-label="Entities" class="wrap">{{ c.names|join(" · ") }}</td>
+          <td data-label="Found by">{% for s in c.evidence|map(attribute="source")|unique %}<span class="badge">{{ sources[s][0] }}</span> {% endfor %}</td>
+          <td data-label="Strength" class="num">{{ (c.score * 100)|round|int }}%</td>
+          {% if job.options.judge %}<td data-label="The model" class="wrap">{% if c.verdict and c.verdict.error %}<span class="muted">{{ c.verdict.error }}</span>{% elif c.verdict %}{{ "Same" if c.verdict.same else "Different" }}{% if c.verdict.same and c.verdict.canonical %}: keep {{ c.verdict.canonical }}{% endif %}{% else %}<span class="muted">Not judged</span>{% endif %}</td>{% endif %}
+          <td data-label="{{ {'pending': 'Review', 'accepted': 'Merged into'}.get(decision, 'Change') }}">{% if decision == "pending" %}<a href="/stores/{{ store }}/graph/resolve/{{ job.job_id }}/{{ c.group_id }}?{{ {'back': link()}|urlencode }}">Review<span class="visually-hidden"> {{ c.names|join(", ") }}</span></a>{% elif decision == "accepted" %}{{ c.canonical }}{% else %}<button class="btn-text" type="button" hx-post="/stores/{{ store }}/graph/resolve/{{ job.job_id }}/{{ c.group_id }}/decide" hx-vals='{{ {"action": "reopen", "back": link()}|tojson }}'>Review Again<span class="visually-hidden">: {{ c.names|join(", ") }}</span></button>{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {{ pager("groups", pg, link, per_page, "groups-pager") }}
+  {% else %}
+  <div class="empty-inline">
+    {% if decision == "pending" %}<p><strong>Nothing left to review.</strong> {% if job.counts.groups %}Every group in this search has a decision.{% else %}The search found no likely duplicates.{% endif %}</p>
+    {% else %}<p>None.</p>{% endif %}
+  </div>
+  {% endif %}
+</section>
+{% elif job and job.status in ("failed", "cancelled") %}
+<div class="notice {{ 'critical' if job.status == 'failed' else 'caution' }}" role="status"><strong>The search {{ "failed" if job.status == "failed" else "was stopped" }}.</strong><p>{{ job.error or "Nothing was found before it stopped." }} Start another below.</p></div>
+{% endif %}
+
+{% if not running %}
+<section class="panel scope" aria-labelledby="scope-title">
+  <h2 id="scope-title">{{ "Search again" if job else "Find duplicates" }}</h2>
+  <p>{{ scope.entities|number }} entities{% if scope.aliases %} and {{ scope.aliases|number }} alias{{ "" if scope.aliases == 1 else "es" }}{% endif %}. A search only proposes; nothing is merged until you accept a group. Groups you mark as not the same aren't proposed again.</p>
+  <form class="scope-form" hx-post="/stores/{{ store }}/graph/resolve/start" novalidate>
+    <fieldset class="field check-group">
+      <legend class="label">Find them by</legend>
+      {% for key, (label, hint) in sources.items() %}
+      <div class="check-field"><label class="check" for="src-{{ key }}"><input id="src-{{ key }}" type="checkbox" name="source-{{ key }}" checked aria-describedby="src-{{ key }}-hint"> {{ label }}</label><p class="help" id="src-{{ key }}-hint">{{ hint }}</p></div>
+      {% endfor %}
+    </fieldset>
+    <div class="field check-field">
+      <label class="check" for="judge"><input id="judge" type="checkbox" name="judge" aria-describedby="judge-hint"> Ask the model about each group</label>
+      <p class="help" id="judge-hint">One model call per group found, at most {{ scope.judge_max|number }}, through the gateway. It sees names, types and descriptions, and says whether they're the same and which name to keep.</p>
+    </div>
+    <p class="actions-line"><button class="btn primary" type="button" data-find-duplicates>Find Duplicates</button></p>
+    <dialog class="confirm" id="judge-confirm" aria-labelledby="judge-confirm-title">
+      <h2 id="judge-confirm-title">Ask the model about each group?</h2>
+      <p>The search makes one model call per group it finds, at most {{ scope.judge_max|number }}, through the gateway. Each call sees the group's names, types and descriptions.</p>
+      <div class="actions paired">
+        <button class="btn primary" type="button" data-judge-go>Find Duplicates and Ask the Model</button>
+        <button class="btn secondary" type="button" data-close-dialog>Cancel</button>
+      </div>
+    </dialog>
+  </form>
+</section>
+{% endif %}
+
+{% if jobs|length > 1 or (jobs and job and jobs[0].job_id != job.job_id) %}
+<section class="page-section" aria-labelledby="history-title">
+  <h2 id="history-title">Earlier searches</h2>
+  <ul class="plain-list history-list">
+    {% for j in jobs %}<li>{% if job and j.job_id == job.job_id %}<span aria-current="true">{{ j.started_at|when }}</span>{% else %}<a href="/stores/{{ store }}/graph/resolve?job={{ j.job_id }}">{{ j.started_at|when }}</a>{% endif %} <span class="muted">· {{ {"succeeded": (j.counts.groups|default(0))|string ~ " groups", "running": "running", "failed": "failed", "cancelled": "stopped"}[j.status] }}</span></li>{% endfor %}
+  </ul>
+</section>
+{% endif %}
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ console.asset('entities.js') }}" defer></script>{% endblock %}

@@ -33,7 +33,11 @@ def _mapping() -> list[tuple[type[BaseException], int, str, str | None]]:
     """(exception, status, code, hint), most specific first."""
     from ailn_graphrag.documents import DocumentNotFoundError
     from ailn_graphrag.engine import StoreBusyError, StoreExistsError, StoreMismatchError, StoreNotFoundError
-    from ailn_graphrag.graph import EntityNotFoundError, GraphEditError, RelationNotFoundError
+    from ailn_graphrag.engine.lightrag_api import PipelineResetError
+    from ailn_graphrag.entity import AliasError, GlossaryError
+    from ailn_graphrag.entity.legend import LegendError
+    from ailn_graphrag.entity.resolution import DecisionError, ResolutionBusyError
+    from ailn_graphrag.graph import EntityNotFoundError, GraphEditError, MergeUndoError, RelationNotFoundError
     from ailn_graphrag.ingest import RedactionFailedError
     from ailn_graphrag.lightrag_import import ImportRefusedError, NotALightRagStoreError
     from ailn_graphrag.llm import ModelBlockedError, ModelError, ModelRateLimitedError
@@ -50,6 +54,13 @@ def _mapping() -> list[tuple[type[BaseException], int, str, str | None]]:
         (ImportRefusedError, 409, "import_refused", None),
         (NotALightRagStoreError, 422, "not_a_lightrag_store", None),
         (GraphEditError, 422, "graph_edit_refused", None),
+        (AliasError, 422, "alias_refused", None),
+        (MergeUndoError, 422, "undo_refused", None),
+        (ResolutionBusyError, 409, "resolution_running", "wait for the running search, or cancel it"),
+        (DecisionError, 422, "decision_refused", None),
+        (LegendError, 422, "legend_refused", None),
+        (PipelineResetError, 503, "reset_unavailable", "the fence is unchanged; try again shortly"),
+        (GlossaryError, 422, "glossary_invalid", "CSV rows are canonical,alias[,type]"),
         (QueryRejectedError, 422, "query_rejected", None),
         (RedactionFailedError, 422, "redaction_failed", None),
         (ModelBlockedError, 422, "gateway_blocked", "the gateway refused this content"),

@@ -104,7 +104,9 @@ async def create_entity(request: Request, store: str, body: EntityIn) -> Any:
 
 @router.post("/entities/merge")
 async def merge(request: Request, store: str, body: MergeIn) -> Any:
-    return await (await _graph(request, store)).merge_entities(body.sources, body.target, body.target_data)
+    return await (await _graph(request, store)).merge_entities(
+        body.sources, body.target, body.target_data, merged_by="api"
+    )
 
 
 @router.get("/entities/{name:path}/exists")
@@ -120,7 +122,7 @@ async def entity(request: Request, store: str, name: str) -> Any:
 @router.patch("/entities/{name:path}")
 async def edit_entity(request: Request, store: str, name: str, body: EntityPatch) -> Any:
     return await (await _graph(request, store)).edit_entity(
-        name, body.data, allow_rename=body.allow_rename, allow_merge=body.allow_merge
+        name, body.data, allow_rename=body.allow_rename, allow_merge=body.allow_merge, merged_by="api"
     )
 
 

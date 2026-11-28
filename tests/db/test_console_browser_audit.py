@@ -88,6 +88,10 @@ def test_every_page_passes_the_measured_audit(chromium, site):
         f"/stores/{s}/graph",
         f"/stores/{s}/graph?label=*",
         f"/stores/{s}/graph?label=*&view=table",
+        f"/stores/{s}/graph/resolve",
+        f"/stores/{s}/graph/merges",
+        f"/stores/{s}/graph/aliases",
+        f"/stores/{s}/graph/legend",
         "/nope",
     ]
     out = {}

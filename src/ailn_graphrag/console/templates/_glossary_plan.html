@@ -1,0 +1,23 @@
+{# What a glossary import would change; Import sends the same text back with apply. #}
+<div id="glossary-plan" aria-live="polite">
+{% if error %}
+<div class="notice critical" role="alert"><strong>The glossary can't be read.</strong><p>{{ error }}</p></div>
+{% elif plan %}
+<div class="notice {{ 'success' if plan.added else 'information' }}" role="status">
+  <strong>{% if plan.added %}{{ plan.added|length|number }} alias{{ "" if plan.added|length == 1 else "es" }} would be added.{% else %}Nothing new to add.{% endif %}</strong>
+  <p>{{ plan.unchanged|length|number }} already there{% if plan.refused %}, {{ plan.refused|length|number }} refused{% endif %}{% if plan.types %}; the type of {{ plan.types|length|number }} existing entit{{ "y" if plan.types|length == 1 else "ies" }} would be set{% endif %}.</p>
+</div>
+{% if plan.refused %}
+<div class="table-wrap"><table class="stack"><caption>Refused</caption>
+  <thead><tr><th scope="col">Alias</th><th scope="col">Means</th><th scope="col">Why</th></tr></thead>
+  <tbody>{% for a, c, why in plan.refused %}<tr><td data-label="Alias" class="wrap">{{ a }}</td><td data-label="Means" class="wrap">{{ c }}</td><td data-label="Why" class="wrap">{{ why[:1]|upper ~ why[1:] }}.</td></tr>{% endfor %}</tbody>
+</table></div>
+{% endif %}
+{% if plan.added %}
+<form hx-post="/stores/{{ store }}/graph/aliases/import" hx-target="#glossary-plan" hx-swap="outerHTML" novalidate>
+  <input type="hidden" name="text" value="{{ text }}"><input type="hidden" name="fmt" value="{{ fmt }}"><input type="hidden" name="apply" value="yes">
+  <p class="actions-line"><button class="btn primary" type="submit">Import {{ plan.added|length|number }} Alias{{ "" if plan.added|length == 1 else "es" }}</button></p>
+</form>
+{% endif %}
+{% endif %}
+</div>

@@ -298,6 +298,29 @@ async def pipeline(request: Request, store: str) -> dict[str, Any]:
     return await handle.documents.pipeline_status()
 
 
+class ResetPipeline(BaseModel):
+    confirm: bool = False
+
+
+@router.post("/stores/{store}/pipeline/reset")
+async def reset_pipeline(request: Request, store: str, body: ResetPipeline) -> dict[str, Any]:
+    """Clear a ``recovery_required`` fence as LightRAG's force reset does (LDR-0056). It repairs
+    nothing; ``confirm`` must be true. 409 while a run of the store is running."""
+    if not body.confirm:
+        raise ApiError(
+            422, "confirm_required", "the reset repairs nothing", "check the sources first, then send confirm: true"
+        )
+    handle = await _store(request, store)
+    return await handle.documents.reset_pipeline()
+
+
+@router.post("/stores/{store}/pipeline/cancel")
+async def cancel_pipeline(request: Request, store: str) -> dict[str, bool]:
+    """Ask LightRAG's running pipeline to stop at its next checkpoint."""
+    handle = await _store(request, store)
+    return {"requested": await handle.documents.cancel_pipeline()}
+
+
 @router.get("/file-types")
 async def file_types() -> dict[str, Any]:
     """Suffixes LightRAG's parsers take without a filename hint (its own live list)."""

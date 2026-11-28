@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% from "_pager.html" import pager %}
+{% set title = "Merges" %}
+{% block lede %}<p>Every merge in {{ store }}, newest first. Undo brings the merged entities back with their relations.</p>{% endblock %}
+{% block main %}
+{% include "_graph_tabs.html" %}
+{% if rows %}
+<div class="table-wrap">
+  <table class="stack">
+    <caption class="visually-hidden">Merges, newest first</caption>
+    <thead><tr><th scope="col">Merged</th><th scope="col">Into</th><th scope="col">When</th><th scope="col">From</th><th scope="col">Undo</th></tr></thead>
+    <tbody>
+      {% for m in rows %}
+      <tr>
+        <td data-label="Merged" class="wrap">{{ m.sources|join(", ") }}</td>
+        <td data-label="Into" class="wrap">{% if m.undone_at %}{{ m.target }}{% else %}<a href="/stores/{{ store }}/graph?{{ {'label': m.target, 'depth': 1}|urlencode }}">{{ m.target }}</a>{% endif %}{% if not m.target_existed %} <span class="muted">(new)</span>{% endif %}</td>
+        <td data-label="When"><time datetime="{{ m.merged_at.isoformat() }}">{{ m.merged_at|when }}</time></td>
+        <td data-label="From">{% if m.job_id %}<a href="/stores/{{ store }}/graph/resolve?job={{ m.job_id }}">A duplicate search</a>{% else %}{{ {"console": "The console", "api": "The API", "cli": "The CLI", "python": "Python"}[m.merged_by] }}{% endif %}</td>
+        <td data-label="Undo">
+          {% if m.undone_at %}<span class="muted">Undone {{ m.undone_at|ago }}</span>
+          {% elif m.blocked_by %}<span class="muted">Can't be undone: {{ m.blocked_by }}</span>
+          {% else %}<button class="btn-text" type="button" data-open-dialog="undo-{{ m.merge_id }}">Undo<span class="visually-hidden"> the merge into {{ m.target }}</span></button>
+          <dialog class="confirm" id="undo-{{ m.merge_id }}" aria-labelledby="undo-{{ m.merge_id }}-title">
+            <h2 id="undo-{{ m.merge_id }}-title">Undo the merge into {{ m.target }}?</h2>
+            <p>{{ m.sources|join(", ") }} come{{ "s" if m.sources|length == 1 else "" }} back with {{ "its" if m.sources|length == 1 else "their" }} relations; the relations the merge moved to {{ m.target }} leave it, and {% if m.target_existed %}{{ m.target }} gets its own description and type back{% else %}{{ m.target }}, which the merge created, is deleted{% endif %}. The aliases the merge added go too. Edits made to {{ m.target }} since the merge are lost.</p>
+            <div class="actions paired">
+              <button class="btn danger" type="button" hx-post="/stores/{{ store }}/graph/merges/{{ m.merge_id }}/undo" data-close-dialog>Undo the Merge</button>
+              <button class="btn secondary" type="button" data-close-dialog>Cancel</button>
+            </div>
+          </dialog>{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{{ pager("merges", pg, link, per_page, "merges-pager") }}
+{% else %}
+<section class="empty" aria-labelledby="empty-title">
+  <h2 id="empty-title">No merges yet</h2>
+  <p>Merges you make from an entity's panel, a comparison or a duplicate search are listed here, and can be undone.</p>
+  <p class="actions-line"><a class="btn secondary cta" href="/stores/{{ store }}/graph/resolve">Find Duplicates</a></p>
+</section>
+{% endif %}
+{% endblock %}
