@@ -48,6 +48,13 @@ OUTPUTS = {
     "prompt": ("Prompt", "The whole prompt LightRAG would send. No model call."),
 }
 TURN = re.compile(r"^[a-z0-9-]{1,40}$")
+# LightRAG's answer prompt ends the answer with "### References" and "* [n] Title" lines; the console
+# shows the sources itself, so the section is cut from the answer (from its heading to the end).
+REFERENCES = re.compile(
+    r"^[ \t]{0,3}(?:#{1,6}[ \t]*)?(?:\*\*|__)?[ \t]*References?[ \t]*:?[ \t]*(?:\*\*|__)?[ \t]*$",
+    re.IGNORECASE | re.MULTILINE,
+)
+SOURCES_SHOWN = 5
 CITATION = re.compile(r"\[(\d{1,3})\]")
 STAGES = {
     "extracting_keywords": "Extracting keywords",
@@ -79,6 +86,26 @@ def markdown(text: str, turn: str | None = None, refs: set[str] | None = None) -
     if turn and refs:
         html = link_citations(html, turn, refs)
     return html
+
+
+def split_references(text: str) -> tuple[str, list[str]]:
+    """The answer without the model's References section, and the reference ids it cites, in the
+    order cited (the section's list first, then citations in the text)."""
+    body, section = text, ""
+    if (m := REFERENCES.search(text)) is not None:
+        body, section = text[: m.start()].rstrip(), text[m.end() :]
+    cited: list[str] = []
+    for n in CITATION.findall(section) + CITATION.findall(body):
+        if n not in cited:
+            cited.append(n)
+    return body, cited
+
+
+def top_sources(references: list[dict[str, Any]], cited: list[str]) -> list[dict[str, Any]]:
+    """The sources shown under an answer: those the answer cites, else the first retrieved, at most 5."""
+    by_id = {str(r.get("id")): r for r in references if r.get("id")}
+    chosen = [by_id[n] for n in cited if n in by_id]
+    return (chosen or list(references))[:SOURCES_SHOWN]
 
 
 def link_citations(html: str, turn: str, refs: set[str]) -> str:
@@ -300,6 +327,14 @@ async def stream(request: Request, store: str) -> Response:
     async def gen() -> AsyncIterator[str]:
         text, rendered_at, evidence, seen_stage = "", 0.0, None, None
         turn, refs = asked["turn"], set()
+
+        def answer_html(final: bool = False) -> tuple[str, list[dict[str, Any]]]:
+            body, cited = split_references(text)
+            if not final:
+                return markdown(body, turn, refs), []
+            shown = top_sources((evidence or {}).get("references", []), cited)
+            return markdown(body, turn, {str(r["id"]) for r in shown}), shown
+
         try:
             event = first
             while True:
@@ -321,9 +356,10 @@ async def stream(request: Request, store: str) -> Response:
                     text += str(event.data)
                     if time.monotonic() - rendered_at >= RENDER_EVERY_SEC:
                         rendered_at = time.monotonic()
-                        yield _sse("answer", markdown(text, turn, refs))
+                        yield _sse("answer", answer_html()[0])
                 elif event.kind == "done":
-                    yield _sse("answer", markdown(text, turn, refs))
+                    html, shown = answer_html(final=True)
+                    yield _sse("answer", html)
                     data = event.data or {}
                     yield _sse(
                         "done",
@@ -332,7 +368,7 @@ async def stream(request: Request, store: str) -> Response:
                             "_answer_done.html",
                             {
                                 "data": data,
-                                "refs": (evidence or {}).get("references", []),
+                                "refs": shown,
                                 "store": store,
                                 "blocked": data.get("blocked") or 0,
                                 "empty": not text.strip(),
@@ -342,7 +378,7 @@ async def stream(request: Request, store: str) -> Response:
                     )
                     return
                 elif event.kind == "error":
-                    yield _sse("answer", markdown(text, turn, refs))
+                    yield _sse("answer", answer_html()[0])
                     error = str(event.data)  # the exception's type name (no content)
                     kind = "cut" if text.strip() else "blocked" if "Block" in error else ""
                     if kind:

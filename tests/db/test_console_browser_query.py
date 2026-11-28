@@ -65,6 +65,11 @@ def test_a_conversation(chromium, site, width, scheme):
     # Empty: what to ask and what the modes do; no New Conversation yet, no follow-up switch.
     assert page.locator("[data-empty]").is_visible() and "Bypass" in page.locator(".mode-guide").inner_text()
     assert not page.locator("[data-new-conversation]").is_visible() and not page.locator("#q-follow").is_visible()
+    # The composer is at the bottom of the window from the start, and the chat fills the width.
+    box = page.locator(".composer").bounding_box()
+    assert page.viewport_size["height"] - (box["y"] + box["height"]) < 48
+    main = page.locator("main").bounding_box()
+    assert box["width"] > main["width"] - 2 * 64
     assert _axe(page) == [] and _no_sideways_scroll(page)
 
     first = _ask(page)
@@ -72,6 +77,10 @@ def test_a_conversation(chromium, site, width, scheme):
     assert first.locator("[data-question]").inner_text() == Q
     assert first.locator("[data-mode]").inner_text() == "Mode: Mix"
     assert first.locator("[data-answer]").inner_text().strip()
+    # Two sides: the question on the right, the answer on the left.
+    q, a = first.locator(".turn-q").bounding_box(), first.locator(".turn-a").bounding_box()
+    assert q["x"] + q["width"] >= a["x"] + a["width"] - 1 and a["x"] < q["x"]
+    assert first.locator("[data-after] .refs li").count() <= 5
     assert "Disputes" in first.locator("[data-after] .refs").inner_text()
     assert page.locator("[data-ask]").is_visible() and not page.locator("[data-stop]").is_visible()
     assert page.evaluate("document.activeElement.id") == "q-question"  # focus stays in the composer

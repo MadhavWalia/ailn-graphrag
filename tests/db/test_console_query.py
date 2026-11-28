@@ -110,6 +110,24 @@ def test_markdown_is_safe():
     assert 'href="javascript:' not in html and 'href="https://ok.test"' in html
 
 
+def test_the_models_references_section_is_cut_and_five_sources_shown():
+    from ailn_graphrag.console.query import markdown, split_references, top_sources
+
+    text = "The fee is 2% [2].\n\n### References\n\n* [3] Fees\n* [2] Disputes\n"
+    body, cited = split_references(text)
+    assert body == "The fee is 2% [2]." and cited == ["3", "2"]
+    for heading in ("**References**", "References:", "## References", "__References__"):
+        assert split_references(f"Yes.\n\n{heading}\n- [1] A")[0] == "Yes."
+    # A word inside a sentence is not the heading.
+    assert split_references("See the References page.")[0] == "See the References page."
+    assert "References" not in markdown(split_references(text)[0])
+    refs = [{"id": str(i), "title": f"T{i}"} for i in range(1, 9)]
+    assert [r["id"] for r in top_sources(refs, cited)] == ["3", "2"]  # those the answer cites, in its order
+    assert [r["id"] for r in top_sources(refs, [])] == ["1", "2", "3", "4", "5"]  # else the first five
+    assert [r["id"] for r in top_sources(refs, [str(i) for i in range(8, 0, -1)])] == ["8", "7", "6", "5", "4"]
+    assert top_sources(refs, ["99"])[0]["id"] == "1"  # an id that names nothing is ignored
+
+
 def test_citations_link_to_their_sources():
     from ailn_graphrag.console.query import markdown
 

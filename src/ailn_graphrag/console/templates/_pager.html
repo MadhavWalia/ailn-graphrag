@@ -1,28 +1,32 @@
-{# DLS Pagination: a descriptive range, first/previous/next/last (disabled at the ends), the page,
-   and results per page. The selects move to their page when changed (they say so). Compact below
-   568 px: no first/last, the page as text. 16 px above. #}
+{# DLS Pagination (pagination1.pdf): on the left, results per page (the select, then its
+   descriptive label); then first « previous ‹ "Page [n] of N" next › last », disabled at the ends.
+   Compact below 568 px: ‹ Page [n] of N › on one line, per page under it, no first/last.
+   The selects load their page when changed (they say so). 16 px above the content it serves. #}
 {% macro pager(noun, pg, link, per_page, id) -%}
-<nav class="pager" aria-label="Pages of {{ noun }}">
-  <span class="range">{{ noun[:1]|upper ~ noun[1:] }} {{ pg.first|number }}–{{ pg.last|number }} of {{ pg.total|number }}</span>
+{% set Noun = noun[:1]|upper ~ noun[1:] %}
+<nav class="pager" aria-label="Pages of {{ noun }}" aria-describedby="{{ id }}-range">
+  <span class="visually-hidden" id="{{ id }}-range">{{ Noun }} {{ pg.first|number }}–{{ pg.last|number }} of {{ pg.total|number }}</span>
+  <span class="per-page">
+    <select class="select sm" id="{{ id }}-per" data-navigate aria-describedby="{{ id }}-hint">
+      {% for n in per_page %}<option value="{{ link(per=n, page=1) }}"{% if n == pg.per %} selected{% endif %}>{{ n }}</option>{% endfor %}
+    </select>
+    <label for="{{ id }}-per">{{ Noun }} per page</label>
+  </span>
   <span class="pager-controls">
     {% for rel, target, icon, label in (("pg-first", 1, "first", "First page"), ("pg-prev", pg.page - 1, "prev", "Previous page")) %}
     {% if pg.page > 1 %}<a class="{{ rel }}" href="{{ link(page=target) }}"><svg class="icon" aria-hidden="true"><use href="#i-{{ icon }}"/></svg><span class="visually-hidden">{{ label }}</span></a>
     {% else %}<span class="{{ rel }}" aria-disabled="true"><svg class="icon" aria-hidden="true"><use href="#i-{{ icon }}"/></svg><span class="visually-hidden">{{ label }} (unavailable)</span></span>{% endif %}
     {% endfor %}
-    <label class="page-select"><span class="visually-hidden">Page</span>
-      <select class="select sm" data-navigate aria-describedby="{{ id }}-hint">
-        {% for p in range(1, pg.pages + 1) %}<option value="{{ link(page=p) }}"{% if p == pg.page %} selected{% endif %}>Page {{ p }} of {{ pg.pages }}</option>{% endfor %}
-      </select></label>
-    <span class="page-text">Page {{ pg.page }} of {{ pg.pages }}</span>
+    <span class="page-select"><label for="{{ id }}-page">Page</label>
+      <select class="select sm" id="{{ id }}-page" data-navigate aria-describedby="{{ id }}-of {{ id }}-hint">
+        {% for p in range(1, pg.pages + 1) %}<option value="{{ link(page=p) }}"{% if p == pg.page %} selected{% endif %}>{{ p }}</option>{% endfor %}
+      </select>
+      <span id="{{ id }}-of">of {{ pg.pages|number }}</span></span>
     {% for rel, target, icon, label in (("pg-next", pg.page + 1, "next", "Next page"), ("pg-last", pg.pages, "last", "Last page")) %}
     {% if pg.page < pg.pages %}<a class="{{ rel }}" href="{{ link(page=target) }}"><svg class="icon" aria-hidden="true"><use href="#i-{{ icon }}"/></svg><span class="visually-hidden">{{ label }}</span></a>
     {% else %}<span class="{{ rel }}" aria-disabled="true"><svg class="icon" aria-hidden="true"><use href="#i-{{ icon }}"/></svg><span class="visually-hidden">{{ label }} (unavailable)</span></span>{% endif %}
     {% endfor %}
   </span>
-  <label class="per-page"><span>{{ noun[:1]|upper ~ noun[1:] }} per page</span>
-    <select class="select sm" data-navigate aria-describedby="{{ id }}-hint">
-      {% for n in per_page %}<option value="{{ link(per=n, page=1) }}"{% if n == pg.per %} selected{% endif %}>{{ n }}</option>{% endfor %}
-    </select></label>
   <span class="visually-hidden" id="{{ id }}-hint">Choosing an option loads that page.</span>
 </nav>
 {%- endmacro %}

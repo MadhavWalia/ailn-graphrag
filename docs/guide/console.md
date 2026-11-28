@@ -42,9 +42,10 @@ entities and relations it added, the gateway blocks, and its text.
 
 ## Query
 
-Query is a conversation with the store. Ask in the box at the bottom; the answer streams in under
-your question, with **Stop**. Each question stays in the conversation as a turn, with its mode,
-its answer, the numbered sources it cites (each `[n]` in the answer links to its source) and,
+Query is a conversation with the store. Ask in the box at the bottom of the page; your question
+appears on the right and the answer streams in on the left, with **Stop**. Each question stays in
+the conversation as a turn, with its mode, its answer, up to five sources (those the answer cites;
+each `[n]` in the answer links to its source) and,
 folded under it, **How the answer was found**: the keywords, the part of the graph used, the
 entities, relations and chunks, and the retrieval numbers. The conversation is kept in the browser
 tab until you close it or choose **New Conversation**.

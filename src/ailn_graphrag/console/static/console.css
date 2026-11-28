@@ -603,8 +603,11 @@ th[aria-sort="ascending"] button[data-sort] .icon { rotate: 180deg; }
 
 /* The theme control in the sidebar's foot: a small DLS Segmented Control. */
 .theme { display: grid; gap: var(--s1); }
-.theme .segmented { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; overflow: visible; }
-.theme .segmented label { justify-content: center; min-height: 2rem; padding: 0 var(--s1); font-size: 0.875rem; gap: 2px; }
+/* The theme control fills the sidebar: each option as wide as its words (the checked one has a tick),
+   and its focus ring drawn inside the option so it never crosses the track. */
+.theme .segmented { display: flex; width: 100%; overflow: visible; }
+.theme .segmented label { flex: 1 1 auto; justify-content: center; min-height: 2rem; padding: 0 var(--s2); font-size: 0.875rem; gap: 2px; }
+.theme .segmented label:has(:focus-visible) { outline-offset: -2px; }
 .theme .segmented .icon { width: 1rem; height: 1rem; }
 .rail .foot .versions { margin: 0; line-height: 1.375rem; }
 
@@ -803,16 +806,21 @@ button.icon-btn:active { background: var(--tertiary-bg-pressed); }
 .text-critical { color: var(--status-critical-text); }
 .text-caution { color: var(--status-caution-text); }
 td.wrap { overflow-wrap: anywhere; }
-/* DLS Pagination: range, controls, per page; compact below 568 px. */
-.pager { flex-wrap: wrap; gap: var(--s2) var(--s4); justify-content: space-between; }
+/* DLS Pagination: per page (select, then label) on the left, the page controls on the right;
+   compact below 568 px: the controls centred on one line, per page under them, no first/last. */
+.pager { flex-wrap: wrap; gap: var(--s3) var(--s4); justify-content: space-between; }
 .pager-controls { display: inline-flex; align-items: center; gap: var(--s1); }
-.pager .page-text { display: none; padding: 0 var(--s2); color: var(--text-regular); }
-.pager .per-page { display: inline-flex; align-items: center; gap: var(--s2); }
+.pager .page-select { display: inline-flex; align-items: center; gap: var(--s2); margin: 0 var(--s2); color: var(--text-regular); }
+.pager .per-page { display: inline-flex; align-items: center; gap: var(--s2); color: var(--text-regular); }
 /* Pagination's selects keep the platform's own arrow (DLS Select, native variant), at Small size. */
 select.select.sm { appearance: auto; height: var(--control-h); width: auto; padding: 0 var(--s2); font-size: 0.875rem; }
 @media (max-width: 567px) {
-  .pager .pg-first, .pager .pg-last, .pager .page-select { display: none; }
-  .pager .page-text { display: inline; }
+  .pager { flex-direction: column; align-items: center; }
+  /* 200 % text: the rows wrap rather than push the page sideways (WCAG 1.4.10). */
+  .pager-controls, .pager .page-select, .pager .per-page { flex-wrap: wrap; justify-content: center; max-width: 100%; }
+  .pager .pg-first, .pager .pg-last { display: none; }
+  .pager-controls { order: 1; }
+  .pager .per-page { order: 2; }
 }
 .status-filter { margin-bottom: var(--s4); }
 .status-filter .checks { display: flex; flex-wrap: wrap; gap: 0 var(--s5); }
@@ -930,14 +938,14 @@ th .sort { min-height: 1.5rem; }
 
 /* ---- Query as a conversation (revamp) ------------------------------------------------------ */
 
-/* One column at the reading measure, centred; the page header aligns with it. ChatGPT and Claude
-   keep their column near 48 rem (768 px); the thread and composer share it. */
-.chat, .chat-head { width: 100%; max-width: 48rem; margin-left: auto; margin-right: auto; }
-.chat { display: grid; gap: var(--s5); min-height: calc(100vh - 12rem); grid-template-rows: auto auto 1fr auto; }
+/* The page is the conversation: main becomes a column the height of the window, the thread takes
+   the free space and the composer sits at the bottom from the first moment. */
+main:has(> .chat) { display: flex; flex-direction: column; padding-bottom: 0; }
+.chat { flex: 1; display: flex; flex-direction: column; gap: var(--s5); width: 100%; }
 .chat-head { margin-bottom: var(--s4); align-items: center; }
 .chat-head h1 { font-size: 1.5rem; line-height: 2rem; }
 .chat > .notice { margin: 0; }
-.chat-empty { align-self: center; display: grid; gap: var(--s3); padding: var(--s6) 0; }
+.chat-empty { display: grid; gap: var(--s3); align-content: start; padding: var(--s4) 0; }
 .chat-empty h2 { font-size: 1.5rem; line-height: 2rem; font-weight: 500; color: var(--text-brand-alt); }
 .chat-empty > p { max-width: var(--measure); color: var(--text-subtle); }
 .mode-guide-title { font-size: 1rem; font-weight: 600; margin-top: var(--s3); }
@@ -947,14 +955,15 @@ th .sort { min-height: 1.5rem; }
 .mode-guide dd { margin: 0; color: var(--text-subtle); }
 
 /* The thread: each turn is the question, then the answer and what it was built from. */
-.thread { display: grid; gap: var(--s7); align-content: start; }
+.thread { flex: 1; display: grid; gap: var(--s7); align-content: start; }
 .thread:empty { display: none; }
 .turn { display: grid; gap: var(--s3); scroll-margin-top: var(--s5); }
-.turn-q { justify-self: end; max-width: min(85%, 36rem); display: grid; gap: var(--s2); padding: var(--s3) var(--s4);
+/* Two sides, as in a chat: the question on the right, the answer and its evidence on the left. */
+.turn-q { justify-self: end; max-width: min(70%, 48rem); display: grid; gap: var(--s2); padding: var(--s3) var(--s4);
   background: var(--surface-foreground); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); }
 .q-text { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text-emphasis); }
 .turn-meta { display: flex; flex-wrap: wrap; gap: var(--s1); justify-content: flex-end; }
-.turn-a { display: grid; gap: var(--s3); min-width: 0; }
+.turn-a { justify-self: start; display: grid; gap: var(--s3); min-width: 0; width: min(85%, 64rem); }
 .stage { color: var(--text-subtle); }
 .stage:empty, .turn-problem:empty { display: none; }
 .turn-problem .notice { margin: 0; }
@@ -974,7 +983,7 @@ a.cite:hover { background: var(--tertiary-bg-hover); text-decoration: none; }
 .text-result h3 { font-size: 1rem; font-weight: 600; }
 
 /* The composer, docked to the bottom of the window (Base behind it so the thread scrolls under). */
-.composer-dock { position: sticky; bottom: 0; z-index: 10; display: grid; gap: var(--s2); padding: var(--s3) 0 var(--s4); background: var(--surface-base); }
+.composer-dock { position: sticky; bottom: 0; z-index: 10; margin-top: auto; display: grid; gap: var(--s2); padding: var(--s3) 0 var(--s5); background: var(--surface-base); }
 .jump { justify-self: center; }
 .composer { display: grid; gap: var(--s2); padding: var(--s3) var(--s4) var(--s2); border: 1px solid var(--border-emphasis); border-radius: var(--radius-lg); background: var(--surface-foreground); }
 .composer:focus-within { outline: 2px solid var(--focus); outline-offset: 1px; }
@@ -1009,8 +1018,11 @@ a.cite:hover { background: var(--tertiary-bg-hover); text-decoration: none; }
 .params-dialog { width: min(44rem, calc(100vw - 2rem)); max-height: calc(100vh - 4rem); overflow-y: auto; }
 .params-dialog .param-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr)); gap: var(--s4); margin: var(--s4) 0; }
 .params-dialog .field.wide { grid-column: 1 / -1; }
+@media (max-width: 767px) {
+  .turn-q { max-width: 90%; }
+  .turn-a { width: 100%; }
+}
 @media (max-width: 567px) {
-  .turn-q { max-width: 100%; }
   .composer-bar { grid-template-columns: minmax(0, 1fr); }
   .composer-send { width: 100%; }
   .composer-send .btn { flex: 1; }
