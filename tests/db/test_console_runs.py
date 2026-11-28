@@ -71,7 +71,12 @@ def test_views_pages_and_counts(console):
     assert "No running runs" in running and "every 5s" not in running
 
     paged = _text(console.get(f"/stores/{store}/runs?per=10&page=9"))  # past the end: the last page
-    assert "Runs 1–3 of 3" in paged and ">Runs per page</label>" in paged and "of 1</span>" in paged
+    assert (
+        "Runs 1–3 of 3" in paged
+        and ">Runs per page</span>" in paged
+        and ">of 1</span>" in paged
+        and "<select" not in paged
+    )
     assert 'aria-disabled="true"' in console.get(f"/stores/{store}/runs").text  # ends disabled
     assert console.get(f"/stores/{store}/runs?view=bogus").status_code == 200  # unknown view: all
 

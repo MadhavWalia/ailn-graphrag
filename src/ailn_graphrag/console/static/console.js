@@ -50,7 +50,60 @@ document.addEventListener("htmx:configRequest", (event) => {
     const d = event.target;
     if (!d.matches?.(SELECTOR) || !d.open) return;
     document.querySelectorAll(`:is(${SELECTOR})[open]`).forEach((other) => { if (other !== d && !other.contains(d)) other.open = false; });
+    if (placed(d)) place(d, true);
   }, true);
+
+  // A menu inside a table (its card clips what overflows) or a pagination choice is placed against
+  // its button in the window: below, or above when there isn't room; never off screen.
+  const placed = (d) => d.matches("details.menu-pop") && (d.matches("[data-pick]") || d.closest(".table-wrap"));
+  const place = (d, centre = false) => {
+    const menu = d.querySelector(":scope > .menu");
+    if (!menu) return;
+    const r = d.querySelector("summary").getBoundingClientRect();
+    Object.assign(menu.style, { position: "fixed", top: "auto", bottom: "auto", right: "auto", maxHeight: "", minWidth: d.matches("[data-pick]") ? `${r.width}px` : "" });
+    const below = innerHeight - r.bottom - 8;
+    const above = r.top - 8;
+    const up = menu.scrollHeight > below && above > below;
+    menu.style.maxHeight = `${Math.max(132, (up ? above : below) - 4)}px`;
+    if (up) menu.style.bottom = `${innerHeight - r.top + 4}px`;
+    else menu.style.top = `${r.bottom + 4}px`;
+    const w = menu.offsetWidth;
+    const left = d.matches("[data-pick]") ? r.left : r.right - w;
+    menu.style.left = `${Math.min(Math.max(8, left), innerWidth - w - 8)}px`;
+    const current = menu.querySelector("[aria-current]");
+    if (centre && current) menu.scrollTop = current.offsetTop - (menu.clientHeight - current.offsetHeight) / 2;
+  };
+  // A placed menu follows its button as the page scrolls or the window resizes, and closes once
+  // the button has left the window. Scrolling inside the menu itself changes nothing.
+  const follow = (event) => {
+    document.querySelectorAll("details.menu-pop[open]").forEach((d) => {
+      if (!placed(d) || (event.target instanceof Node && d.contains(event.target))) return;
+      const r = d.querySelector("summary").getBoundingClientRect();
+      if (r.bottom < 0 || r.top > innerHeight) d.open = false;
+      else place(d);
+    });
+  };
+  addEventListener("scroll", follow, { capture: true, passive: true });
+  addEventListener("resize", follow);
+
+  // Pagination choices by keyboard: Down or Up on the field opens it at the current option; the
+  // arrows, Home and End move through the options; Enter follows the link; Escape closes (above).
+  document.addEventListener("keydown", (event) => {
+    const d = event.target.closest?.("details[data-pick]");
+    if (!d || !["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    const items = [...d.querySelectorAll(".pick-menu a")];
+    if (event.target.matches("summary")) {
+      d.open = true;
+      place(d, true);
+      (d.querySelector("[aria-current]") || items[0]).focus({ preventScroll: true });
+      return;
+    }
+    const i = items.indexOf(event.target);
+    const next = { ArrowDown: Math.min(i + 1, items.length - 1), ArrowUp: Math.max(i - 1, 0), Home: 0, End: items.length - 1 }[event.key];
+    items[next].focus({ preventScroll: true });
+    items[next].scrollIntoView({ block: "nearest" });
+  });
 })();
 
 // Notifications: dismiss; and errors from htmx requests are shown in the page's notification area.
@@ -201,10 +254,8 @@ document.addEventListener("scroll", (event) => {
 }, true);
 document.querySelectorAll("#run-log").forEach(follow);
 
-// Pagination selects (page, per page) load the page they name; filter forms apply on change.
+// Filter forms apply on change.
 document.addEventListener("change", (event) => {
-  const select = event.target.closest?.("select[data-navigate]");
-  if (select) { location.assign(select.value); return; }
   const form = event.target.closest?.("form[data-auto-submit]");
   if (form) form.requestSubmit();
 });

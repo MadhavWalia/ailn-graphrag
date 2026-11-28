@@ -187,7 +187,8 @@ def test_outputs_errors_and_parameters(chromium, site):
     assert _axe(page) == []
     page.locator("#q-top_k").fill("12")
     page.get_by_role("button", name="Done").click()
-    assert page.evaluate("document.activeElement.dataset.openParams") is not None  # focus back on the opener
+    # Focus goes back to the opener when the dialog's close event fires (a task later).
+    page.locator("[data-open-params]:focus").wait_for(timeout=2_000)
     page.reload()
     assert page.locator("#q-top_k").input_value() == "12" and page.locator("[data-params-count]").inner_text() == "1"
     assert page.locator('input[name="output"]:checked').input_value() == "context"  # the choices are kept too

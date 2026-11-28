@@ -1,32 +1,38 @@
-{# DLS Pagination (pagination1.pdf): on the left, results per page (the select, then its
-   descriptive label); then first « previous ‹ "Page [n] of N" next › last », disabled at the ends.
-   Compact below 568 px: ‹ Page [n] of N › on one line, per page under it, no first/last.
-   The selects load their page when changed (they say so). 16 px above the content it serves. #}
+{# DLS Pagination (pagination1.pdf): on the left, results per page (the choice, then its descriptive
+   label); then first « previous ‹ "Page [n] of N" next › last », disabled at the ends. Compact below
+   568 px: ‹ Page [n] of N › on one line, per page under it, no first/last. The two choices are DLS
+   Selects drawn as DLS Menus of links (no platform list): the current one is ticked, the list
+   scrolls, and each option loads its page, with or without script. 16 px above its content. #}
+{% macro choice(id, label, current, options) -%}
+<details class="menu-pop pick" data-pick>
+  <summary class="pick-field" id="{{ id }}" aria-label="{{ label }}"><span>{{ current }}</span><svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg></summary>
+  <ul class="menu pick-menu" aria-label="{{ label }}">
+    {% for text, href, on in options %}<li><a href="{{ href }}"{% if on %} aria-current="true"{% endif %}><span>{{ text }}</span><svg class="icon tick" aria-hidden="true"><use href="#i-tick"/></svg></a></li>{% endfor %}
+  </ul>
+</details>
+{%- endmacro %}
 {% macro pager(noun, pg, link, per_page, id) -%}
 {% set Noun = noun[:1]|upper ~ noun[1:] %}
+{% set per_options = [] %}{% for n in per_page %}{% set _ = per_options.append((n, link(per=n, page=1), n == pg.per)) %}{% endfor %}
+{% set page_options = [] %}{% for p in range(1, pg.pages + 1) %}{% set _ = page_options.append((p, link(page=p), p == pg.page)) %}{% endfor %}
 <nav class="pager" aria-label="Pages of {{ noun }}" aria-describedby="{{ id }}-range">
   <span class="visually-hidden" id="{{ id }}-range">{{ Noun }} {{ pg.first|number }}–{{ pg.last|number }} of {{ pg.total|number }}</span>
   <span class="per-page">
-    <select class="select sm" id="{{ id }}-per" data-navigate aria-describedby="{{ id }}-hint">
-      {% for n in per_page %}<option value="{{ link(per=n, page=1) }}"{% if n == pg.per %} selected{% endif %}>{{ n }}</option>{% endfor %}
-    </select>
-    <label for="{{ id }}-per">{{ Noun }} per page</label>
+    {{ choice(id ~ "-per", Noun ~ " per page: " ~ pg.per, pg.per, per_options) }}
+    <span aria-hidden="true">{{ Noun }} per page</span>
   </span>
   <span class="pager-controls">
     {% for rel, target, icon, label in (("pg-first", 1, "first", "First page"), ("pg-prev", pg.page - 1, "prev", "Previous page")) %}
     {% if pg.page > 1 %}<a class="{{ rel }}" href="{{ link(page=target) }}"><svg class="icon" aria-hidden="true"><use href="#i-{{ icon }}"/></svg><span class="visually-hidden">{{ label }}</span></a>
     {% else %}<span class="{{ rel }}" aria-disabled="true"><svg class="icon" aria-hidden="true"><use href="#i-{{ icon }}"/></svg><span class="visually-hidden">{{ label }} (unavailable)</span></span>{% endif %}
     {% endfor %}
-    <span class="page-select"><label for="{{ id }}-page">Page</label>
-      <select class="select sm" id="{{ id }}-page" data-navigate aria-describedby="{{ id }}-of {{ id }}-hint">
-        {% for p in range(1, pg.pages + 1) %}<option value="{{ link(page=p) }}"{% if p == pg.page %} selected{% endif %}>{{ p }}</option>{% endfor %}
-      </select>
-      <span id="{{ id }}-of">of {{ pg.pages|number }}</span></span>
+    <span class="page-select"><span aria-hidden="true">Page</span>
+      {{ choice(id ~ "-page", "Page " ~ pg.page ~ " of " ~ pg.pages, pg.page, page_options) }}
+      <span aria-hidden="true">of {{ pg.pages|number }}</span></span>
     {% for rel, target, icon, label in (("pg-next", pg.page + 1, "next", "Next page"), ("pg-last", pg.pages, "last", "Last page")) %}
     {% if pg.page < pg.pages %}<a class="{{ rel }}" href="{{ link(page=target) }}"><svg class="icon" aria-hidden="true"><use href="#i-{{ icon }}"/></svg><span class="visually-hidden">{{ label }}</span></a>
     {% else %}<span class="{{ rel }}" aria-disabled="true"><svg class="icon" aria-hidden="true"><use href="#i-{{ icon }}"/></svg><span class="visually-hidden">{{ label }} (unavailable)</span></span>{% endif %}
     {% endfor %}
   </span>
-  <span class="visually-hidden" id="{{ id }}-hint">Choosing an option loads that page.</span>
 </nav>
 {%- endmacro %}

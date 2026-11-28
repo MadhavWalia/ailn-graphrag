@@ -64,10 +64,25 @@ def test_runs_list_views_and_pages(chromium, site, width, scheme):
     with page.expect_navigation():
         page.get_by_role("link", name="Next page").click()
     assert "Runs 11–12 of 12" in page.locator(".pager").inner_text()
-    if width >= 568:  # the per-page select loads its page
-        with page.expect_navigation():
-            page.locator(".per-page select").select_option(label="25")
-        assert page.locator("tbody tr").count() == 12 and "per=25" in page.url
+    # The per-page choice is a DLS Menu (no platform list): it opens fully on screen, the current
+    # option is ticked, and an option loads its page.
+    page.locator(".per-page summary").click()
+    menu = page.locator(".per-page .pick-menu")
+    box = menu.bounding_box()
+    assert box["y"] >= 0 and box["y"] + box["height"] <= page.viewport_size["height"]
+    assert menu.locator("a[aria-current]").inner_text().strip() == "10"
+    with page.expect_navigation():
+        menu.get_by_role("link", name="25").click()
+    assert page.locator("tbody tr").count() == 12 and "per=25" in page.url
+    # By keyboard: Down on the page choice opens it at the current page; Down, Enter go to the next.
+    page.goto(f"{site}/stores/{store}/runs?per=10")
+    page.locator(".page-select summary").focus()
+    page.keyboard.press("ArrowDown")
+    assert page.evaluate("document.activeElement.getAttribute('aria-current')") == "true"
+    page.keyboard.press("ArrowDown")
+    with page.expect_navigation():
+        page.keyboard.press("Enter")
+    assert "page=2" in page.url and _axe(page) == []
     with page.expect_navigation():
         page.get_by_role("link", name="Failed").click()
     assert page.locator("tbody tr").count() == 1 and "view=failed" in page.url

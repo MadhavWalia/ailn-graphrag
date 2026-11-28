@@ -414,11 +414,11 @@ td time { white-space: nowrap; }
    16 below the content it pages. */
 .pager { display: flex; gap: var(--s2); align-items: center; margin-top: var(--s4); font-size: 0.875rem; color: var(--text-subtle); }
 .pager .range { margin-right: var(--s2); }
-.pager a, .pager [aria-disabled="true"] { display: inline-grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 50%; color: var(--text-link); }
-.pager a:hover { background: var(--tertiary-bg-hover); }
-.pager a:active { background: var(--tertiary-bg-pressed); }
-.pager [aria-disabled="true"] { color: var(--disabled-text); cursor: not-allowed; }
-.pager .icon { width: 1.25rem; height: 1.25rem; }
+.pager-controls > a, .pager-controls > [aria-disabled="true"] { display: inline-grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 50%; color: var(--text-link); }
+.pager-controls > a:hover { background: var(--tertiary-bg-hover); }
+.pager-controls > a:active { background: var(--tertiary-bg-pressed); }
+.pager-controls > [aria-disabled="true"] { color: var(--disabled-text); cursor: not-allowed; }
+.pager-controls > * > .icon { width: 1.25rem; height: 1.25rem; }
 .failure, .next { margin-top: var(--s4); padding-top: var(--s4); border-top: 1px solid var(--border-subtle); display: grid; gap: var(--s2); max-width: 80ch; }
 .failure { border-top: 0; padding: var(--s4); border-radius: var(--radius-container-sm); background: var(--status-critical-subtle); }
 .failure .reason, .failure p { color: var(--text-emphasis); }
@@ -812,8 +812,26 @@ td.wrap { overflow-wrap: anywhere; }
 .pager-controls { display: inline-flex; align-items: center; gap: var(--s1); }
 .pager .page-select { display: inline-flex; align-items: center; gap: var(--s2); margin: 0 var(--s2); color: var(--text-regular); }
 .pager .per-page { display: inline-flex; align-items: center; gap: var(--s2); color: var(--text-regular); }
-/* Pagination's selects keep the platform's own arrow (DLS Select, native variant), at Small size. */
-select.select.sm { appearance: auto; height: var(--control-h); width: auto; padding: 0 var(--s2); font-size: 0.875rem; }
+/* Pagination's choices: a DLS Select field (border, value, Link-blue chevron) that opens a DLS Menu
+   of links, never the platform's list. The current option is Selected with a tick; long lists
+   scroll. console.js places the menu (below, or above when there is no room). */
+.pick { display: inline-block; }
+.pick-field { list-style: none; display: inline-flex; align-items: center; justify-content: space-between; gap: var(--s2);
+  min-width: 4.5rem; min-height: 2.75rem; padding: 0 var(--s3); border: 1px solid var(--border-emphasis); border-radius: var(--radius);
+  background: var(--surface-foreground); color: var(--text-regular); font-size: 1rem; font-variant-numeric: tabular-nums; cursor: pointer; }
+.pick-field::-webkit-details-marker { display: none; }
+.pick-field:hover { border-color: var(--text-link); }
+.pick-field .icon { width: 1.25rem; height: 1.25rem; color: var(--text-link); transition: rotate 0.15s ease; }
+.pick[open] > .pick-field { border-color: var(--text-link); }
+.pick[open] > .pick-field .icon { rotate: 180deg; }
+.menu-pop .pick-menu { width: auto; min-width: 6rem; max-height: 18rem; overflow-y: auto; overscroll-behavior: contain; margin: 0; list-style: none; }
+.menu-pop .pick-menu li { display: grid; }
+.menu-pop .pick-menu a { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); color: var(--text-regular); font-variant-numeric: tabular-nums; }
+.menu-pop .pick-menu a:focus-visible { outline-offset: -2px; }
+.menu-pop .pick-menu .tick { width: 1.25rem; height: 1.25rem; visibility: hidden; color: var(--selected-text); }
+.menu-pop .pick-menu a[aria-current] { background: var(--selected-bg); color: var(--selected-text); font-weight: 500; }
+.menu-pop .pick-menu a[aria-current] .tick { visibility: visible; }
+@media (prefers-reduced-motion: reduce) { .pick-field .icon { transition: none; } }
 @media (max-width: 567px) {
   .pager { flex-direction: column; align-items: center; }
   /* 200 % text: the rows wrap rather than push the page sideways (WCAG 1.4.10). */

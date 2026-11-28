@@ -228,3 +228,23 @@ def test_run_page_follows_a_running_import_live(chromium, site, tmp_path, monkey
     assert page.locator(".segments.complete").count() == 1
     assert watch.problems == []
     page.context.close()
+
+
+@pytest.mark.parametrize("width", [1440, 390])
+def test_last_rows_menu_is_not_clipped(chromium, site, width):
+    _new_store(site)
+    page, watch = _page(chromium, width)
+    page.goto(site + "/stores")
+    page.locator("tbody tr").last.locator("details.menu-pop summary").click()
+    menu = page.locator("tbody tr").last.locator("details.menu-pop .menu")
+    # Every item is drawn and can be hit: the table's card doesn't clip the menu.
+    for item in menu.locator("button, a").all():
+        box = item.bounding_box()
+        assert box["y"] >= 0 and box["y"] + box["height"] <= page.viewport_size["height"]
+        hit = page.evaluate(
+            "([x, y, e]) => e.contains(document.elementFromPoint(x, y))",
+            [box["x"] + box["width"] / 2, box["y"] + box["height"] / 2, item.element_handle()],
+        )
+        assert hit, item.inner_text()
+    assert watch.problems == []
+    page.context.close()
