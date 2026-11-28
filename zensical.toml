@@ -27,6 +27,7 @@ nav = [
     { "The knowledge graph" = "guide/graph.md" },
     { "Import a LightRAG store" = "guide/import-lightrag.md" },
     { "Run the server" = "guide/server.md" },
+    { "The console" = "guide/console.md" },
     { "Troubleshooting" = "guide/troubleshooting.md" },
   ] },
   { "Reference" = [

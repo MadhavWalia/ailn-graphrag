@@ -6,6 +6,7 @@
 - [The knowledge graph](graph.md): reading and editing entities and relations.
 - [Import a LightRAG store](import-lightrag.md): bring a folder-based LightRAG store into Postgres.
 - [Run the server](server.md): the HTTP API on your machine, and the CLI through it.
+- [The console](console.md): the same, in a browser.
 - [Troubleshooting](troubleshooting.md): failed documents, refusals, ports.
 
 ```mermaid

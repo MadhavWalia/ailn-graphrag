@@ -55,6 +55,9 @@
   --disabled-bg: var(--gray-300); --disabled-text: var(--gray-600);
   --selected-bg: var(--status-information-subtle); --selected-text: var(--deep-blue-700);
   --focus: var(--bright-blue-600);
+  /* Elevation (pop-overs, the selected segment) and the dialog scrim: Deep Blue/900 at 48 %. */
+  --shadow-popover: 0 0.5rem 1.5rem rgb(0 0 0 / .16); --shadow-raised: 0 1px 2px rgb(0 0 0 / .12);
+  --scrim: rgb(0 8 31 / .48);
   /* The destructive primary (delete, clear): Red/600 with White, 6.4:1, in both themes. */
   --danger-bg: var(--red-600); --danger-bg-hover: color-mix(in srgb, var(--red-600) 88%, black); --danger-bg-pressed: color-mix(in srgb, var(--red-600) 80%, black);
   --tabs-bg: var(--gray-shade-s8);             /* the navigational tabs' container on the Base page */
@@ -113,6 +116,7 @@
     --disabled-bg: var(--surface-blue-sb12); --disabled-text: var(--gray-400);
     --selected-bg: var(--bright-blue-mix-m84); --selected-text: var(--gray-100);
     --focus: var(--bright-blue-400);
+    --shadow-popover: 0 0.5rem 1.5rem rgb(0 0 0 / .48); --shadow-raised: 0 1px 2px rgb(0 0 0 / .4); --scrim: rgb(0 0 0 / .64);
     --tabs-bg: var(--surface-blue-sb4); --badge-information-border: var(--bright-blue-mix-m68); --signifier: var(--bright-blue-200);
     --graphic-brand: var(--bright-blue-600); --graphic-brand-alt: var(--bright-blue-200); --graphic-minimal: var(--gray-400); --graphic-track: var(--deep-blue-tint-t88);
     --log-bg: var(--deep-blue-900); --log-text: var(--gray-300); --log-quiet: var(--gray-500);
@@ -136,6 +140,7 @@
   --disabled-bg: var(--surface-blue-sb12); --disabled-text: var(--gray-400);
   --selected-bg: var(--bright-blue-mix-m84); --selected-text: var(--gray-100);
   --focus: var(--bright-blue-400);
+  --shadow-popover: 0 0.5rem 1.5rem rgb(0 0 0 / .48); --shadow-raised: 0 1px 2px rgb(0 0 0 / .4); --scrim: rgb(0 0 0 / .64);
   --tabs-bg: var(--surface-blue-sb4); --badge-information-border: var(--bright-blue-mix-m68); --signifier: var(--bright-blue-200);
   --graphic-brand: var(--bright-blue-600); --graphic-brand-alt: var(--bright-blue-200); --graphic-minimal: var(--gray-400); --graphic-track: var(--deep-blue-tint-t88);
   --log-bg: var(--deep-blue-900); --log-text: var(--gray-300); --log-quiet: var(--gray-500);
@@ -268,7 +273,7 @@ a.btn.cta:hover { text-decoration: underline; text-underline-offset: 3px; }
 .split-more > summary::before { content: ""; position: absolute; left: -1px; top: 0.625rem; bottom: 0.625rem; width: 1px; background: var(--secondary-text); opacity: .5; }  /* the divider */
 .split-more > summary .icon { width: 1.25rem; height: 1.25rem; transition: rotate 120ms ease-out; }
 .split-more[open] > summary .icon { rotate: 180deg; }
-.split .menu { position: absolute; z-index: 20; top: calc(100% + 0.25rem); left: 0; min-width: 100%; padding: var(--s2) 0; border: 1px solid var(--border-subtle); border-radius: var(--radius); background: var(--surface-foreground); box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / .16); display: grid; }
+.split .menu { position: absolute; z-index: 20; top: calc(100% + 0.25rem); left: 0; min-width: 100%; padding: var(--s2) 0; border: 1px solid var(--border-subtle); border-radius: var(--radius); background: var(--surface-foreground); box-shadow: var(--shadow-popover); display: grid; }
 .split .menu button { min-height: 2.75rem; padding: 0 var(--s4); border: 0; background: none; text-align: left; font: 1rem/1.5 var(--sans); color: var(--text-regular); white-space: nowrap; cursor: pointer; }
 .split .menu button:hover, .split .menu button:focus-visible { background: var(--gray-tertiary-bg-hover); }
 .upload-names { margin: 0; font-size: 0.875rem; color: var(--text-subtle); overflow-wrap: anywhere; }
@@ -285,7 +290,7 @@ details.ms[open] > summary { border-color: var(--focus); }
 details.ms > summary [data-ms-value] { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 details.ms > summary .icon { width: 1.25rem; height: 1.25rem; color: var(--text-link); transition: rotate 120ms ease-out; }
 details.ms[open] > summary .icon { rotate: 180deg; }
-.ms-panel { position: absolute; z-index: 20; top: calc(100% + 0.25rem); left: 0; right: 0; max-height: 20rem; overflow-y: auto; padding: var(--s2) 0; border: 1px solid var(--border-subtle); border-radius: var(--radius); background: var(--surface-foreground); box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / .16); }
+.ms-panel { position: absolute; z-index: 20; top: calc(100% + 0.25rem); left: 0; right: 0; max-height: 20rem; overflow-y: auto; padding: var(--s2) 0; border: 1px solid var(--border-subtle); border-radius: var(--radius); background: var(--surface-foreground); box-shadow: var(--shadow-popover); }
 .ms-panel label { display: flex; align-items: center; gap: var(--s3); min-height: 3rem; padding: 0 var(--s4); cursor: pointer; font-weight: 400; }
 .ms-panel label:hover { background: var(--gray-tertiary-bg-hover); }
 .ms-panel input[type="checkbox"] { width: 1.5rem; height: 1.5rem; margin: 0; flex: none; accent-color: var(--primary-bg); }
@@ -541,7 +546,7 @@ details[open] > summary .when-open { display: inline; }
 .segmented .icon { display: none; width: 1.25rem; height: 1.25rem; stroke-width: 2; }
 .segmented label:hover { background: var(--tertiary-bg-hover); }
 .segmented label:active { background: var(--tertiary-bg-pressed); }
-.segmented label:has(:checked) { background: var(--surface-foreground); color: var(--text-emphasis); box-shadow: 0 1px 2px rgb(0 0 0 / .12); }
+.segmented label:has(:checked) { background: var(--surface-foreground); color: var(--text-emphasis); box-shadow: var(--shadow-raised); }
 .segmented label:has(:checked) .icon { display: block; color: var(--text-link); }
 .segmented label:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: 0; }
 /* DLS Sortable data table: the header is a button; the arrow shows the order. */
@@ -580,7 +585,7 @@ th[aria-sort="ascending"] button[data-sort] .icon { rotate: 180deg; }
 .switcher .popover {
   position: absolute; z-index: 30; top: calc(100% + 0.25rem); left: 0; width: 100%; min-width: 14rem; max-height: 60vh; overflow-y: auto;
   padding: var(--s2) 0; border: 1px solid var(--border-subtle); border-radius: var(--radius-container-sm);
-  background: var(--surface-foreground); box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / .16);
+  background: var(--surface-foreground); box-shadow: var(--shadow-popover);
 }
 .switcher .popover ul { list-style: none; margin: 0; padding: 0; }
 .switcher .popover a { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); min-height: 2.75rem; padding: var(--s2) var(--s4); color: var(--text-regular); overflow-wrap: anywhere; }
@@ -625,7 +630,7 @@ th[aria-sort="ascending"] button[data-sort] .icon { rotate: 180deg; }
 
 /* Confirmation dialog: modal, Foreground, Container Regular; secondary before primary. */
 dialog.confirm { width: min(35rem, calc(100vw - 2rem)); padding: var(--s5); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); background: var(--surface-foreground); color: var(--text-regular); }
-dialog.confirm::backdrop { background: rgb(0 8 31 / .48); }
+dialog.confirm::backdrop { background: var(--scrim); }
 dialog.confirm h2 { font-size: 1.25rem; line-height: 1.75rem; font-weight: 500; margin-bottom: var(--s3); }
 dialog.confirm .actions { justify-content: flex-end; margin-top: var(--s5); }
 .btn.danger { background: var(--danger-bg); color: var(--on-primary); }
@@ -677,7 +682,7 @@ fieldset.field > .help { margin-bottom: var(--s1); }
 /* DLS Overflow Menu: 224 px fixed, left-aligned labels that wrap, on Foreground with elevation. */
 details.menu-pop { position: relative; display: inline-block; }
 details.menu-pop[open] > summary { background: var(--tertiary-bg-pressed); }
-.menu-pop .menu { position: absolute; z-index: 25; right: 0; top: calc(100% + 0.25rem); width: 14rem; padding: var(--s2) 0; border: 1px solid var(--border-subtle); border-radius: var(--radius); background: var(--surface-foreground); box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / .16); display: grid; }
+.menu-pop .menu { position: absolute; z-index: 25; right: 0; top: calc(100% + 0.25rem); width: 14rem; padding: var(--s2) 0; border: 1px solid var(--border-subtle); border-radius: var(--radius); background: var(--surface-foreground); box-shadow: var(--shadow-popover); display: grid; }
 .menu-pop .menu button, .menu-pop .menu a { min-height: 2.75rem; padding: var(--s2) var(--s4); border: 0; background: none; text-align: left; font: 1rem/1.5 var(--sans); color: var(--text-regular); white-space: normal; cursor: pointer; }
 .menu-pop .menu button:hover, .menu-pop .menu a:hover { background: var(--gray-tertiary-bg-hover); text-decoration: none; }
 .menu-pop .menu button:active { background: var(--gray-tertiary-bg-pressed); }
@@ -762,7 +767,7 @@ fieldset.field > .field.check { max-width: 40rem; }
 .drop { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3) var(--s4); padding: var(--s5); border: 1px dashed var(--border-emphasis); border-radius: var(--radius-lg); background: var(--surface-foreground); max-width: 48rem; }
 .drop.over { border-color: var(--border-brand); background: var(--selected-bg); }
 .drop-hint { color: var(--text-subtle); }
-.split .menu { position: absolute; z-index: 20; top: calc(100% + 0.25rem); left: 0; width: 14rem; padding: var(--s2) 0; border: 1px solid var(--border-subtle); border-radius: var(--radius); background: var(--surface-foreground); box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / .16); display: grid; }
+.split .menu { position: absolute; z-index: 20; top: calc(100% + 0.25rem); left: 0; width: 14rem; padding: var(--s2) 0; border: 1px solid var(--border-subtle); border-radius: var(--radius); background: var(--surface-foreground); box-shadow: var(--shadow-popover); display: grid; }
 .split .menu button { white-space: normal; }
 .split-more { position: relative; }
 .upload { max-width: none; }
@@ -930,3 +935,23 @@ summary.btn-text::-webkit-details-marker { display: none; }
 .recent h2 { font-size: 1rem; font-weight: 600; margin-bottom: var(--s2); }
 .recent ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .recent-item { display: block; width: 100%; font-weight: 400; color: var(--text-link); overflow-wrap: anywhere; white-space: normal; }
+
+/* ---- Step 7: hardening (audit findings) ---------------------------------------------------- */
+
+/* Visually hidden text inside a scrolling table stays inside it (an absolute span with no
+   positioned ancestor escaped the scroll box and widened the page at 200 % text). */
+.table-wrap { position: relative; }
+/* Buttons wrap rather than run off the screen at large text sizes (DLS: never cut a label);
+   44 px stays the minimum. */
+.btn { white-space: normal; height: auto; min-height: var(--button-h); padding-top: var(--s1); padding-bottom: var(--s1); text-align: center; line-height: 1.25; }
+.btn.sm { height: auto; min-height: var(--control-h); }
+/* Targets at least 24 px (WCAG 2.5.8): the sidebar's API Docs link, the sortable headings. */
+.rail .foot a { min-height: 1.5rem; }
+th .sort { min-height: 1.5rem; }
+/* Long file names in hints break rather than widen the page. */
+.help, .form-error { overflow-wrap: anywhere; }
+/* The split button shrinks with its container (its label wraps). */
+.split { max-width: 100%; }
+.split > .split-main { min-width: 0; flex: 0 1 auto; }
+@media (max-width: 567px) { .drop { padding: var(--s4); } }
+.upload > .drop { justify-self: stretch; min-width: 0; }

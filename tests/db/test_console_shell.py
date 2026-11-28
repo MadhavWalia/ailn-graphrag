@@ -253,14 +253,25 @@ def test_static_assets_and_vendor_record(console):
 
 
 def test_budgets():
-    """The quality bar: ≤ 100 KB JS and ≤ 50 KB CSS compressed on first load (M3 plan)."""
+    """The quality bar: ≤ 100 KB JS and ≤ 50 KB CSS compressed on first load, for every page's own
+    set of scripts (M3 plan)."""
     import gzip
 
     from ailn_graphrag.console.web import STATIC
 
-    js = sum(len(gzip.compress((STATIC / f).read_bytes(), 9)) for f in ("console.js", "vendor/htmx-2.0.11.min.js"))
-    css = len(gzip.compress((STATIC / "console.css").read_bytes(), 9))
-    assert js <= 100_000 and css <= 50_000, (js, css)
+    def size(*files):
+        return sum(len(gzip.compress((STATIC / f).read_bytes(), 9)) for f in files)
+
+    base = ("vendor/htmx-2.0.11.min.js", "console.js")
+    pages = {
+        "any page": base,
+        "ingest": (*base, "ingest.js"),
+        "a live run": (*base, "vendor/htmx-ext-sse-2.2.4.min.js"),
+        "query": (*base, "query.js"),
+    }
+    sizes = {name: size(*files) for name, files in pages.items()}
+    assert all(n <= 100_000 for n in sizes.values()), sizes
+    assert size("console.css") <= 50_000
 
 
 def test_gallery_is_off_by_default(lightrag_db, tmp_path):
@@ -281,3 +292,39 @@ def test_stylesheet_braces_balance():
         depth += {"{": 1, "}": -1}.get(char, 0)
         assert depth >= 0
     assert depth == 0
+
+
+def test_colours_come_from_tokens():
+    """DESIGN.md: a component rule uses a semantic token, never a raw colour; raw values live only
+    in the :root token layers (light and both dark definitions)."""
+    from ailn_graphrag.console.web import STATIC
+
+    css = re.sub(r"/\*.*?\*/", "", (STATIC / "console.css").read_text(), flags=re.DOTALL)
+    for block in re.findall(r"(:root[^{]*\{[^}]*\})", css):
+        css = css.replace(block, "")
+    assert re.findall(r"#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(", css) == []
+
+
+def test_unexpected_error_is_a_plain_page(lightrag_db, tmp_path, monkeypatch):
+    """A server error renders the shell's error page: what happened and what to do, no trace."""
+    from tests.db.conftest import make_server
+
+    client, rag = make_server(lightrag_db, tmp_path / "home")
+    with TestClientNoRaise(client) as c:
+
+        async def boom():
+            raise RuntimeError("secret detail that must not show")
+
+        monkeypatch.setattr(rag, "store_summaries", boom)
+        page = c.get("/stores")
+    text = unescape(page.text)
+    assert page.status_code == 500 and "We couldn't load this page." in text
+    assert "secret detail" not in text and "Traceback" not in text and 'class="rail"' in page.text
+
+
+def TestClientNoRaise(client):
+    from fastapi.testclient import TestClient
+
+    return TestClient(
+        client.app, base_url=str(client.base_url), headers={"X-AILN-Client": "tests"}, raise_server_exceptions=False
+    )
