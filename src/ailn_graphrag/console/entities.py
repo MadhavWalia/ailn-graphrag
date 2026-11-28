@@ -32,7 +32,25 @@ SOURCE_LABELS = {
     "name": ("Names", "The same name apart from case, spacing or a plural, or spelled alike."),
     "meaning": ("Meaning", "Described alike, from the stored entity vectors. No model calls."),
 }
-COLOURS = {1: "Blue", 2: "Green", 3: "Violet", 4: "Orange", 5: "Magenta", 6: "Sienna", 7: "Turquoise", 8: "Red"}
+COLOURS = {
+    1: "Blue",
+    2: "Green",
+    3: "Violet",
+    4: "Orange",
+    5: "Magenta",
+    6: "Sienna",
+    7: "Turquoise",
+    8: "Red",
+    # The second palette (LDR-0058): drawn as hollow rings, so "ring" is part of the name.
+    9: "Jade ring",
+    10: "Cobalt ring",
+    11: "Cerulean ring",
+    12: "Rust ring",
+    13: "Periwinkle ring",
+    14: "Fuchsia ring",
+    15: "Purple ring",
+    16: "Raspberry ring",
+}
 DECISIONS = {"pending": "To Review", "accepted": "Merged", "rejected": "Not the Same", "stale": "Out of Date"}
 GLOSSARY_MAX = 5_000_000
 

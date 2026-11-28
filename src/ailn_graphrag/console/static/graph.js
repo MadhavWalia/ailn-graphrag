@@ -325,7 +325,7 @@ async function draw() {
     const st = getComputedStyle(document.documentElement);
     const v = (name) => st.getPropertyValue(name).trim();
     return {
-      slots: Array.from({ length: 9 }, (_, i) => v(`--cat-${i}`)),
+      slots: Array.from({ length: 17 }, (_, i) => v(`--cat-${i}`)),
       edge: v("--graph-edge"), edgeActive: v("--graph-edge-active"), label: v("--graph-label"), fade: v("--graph-fade"),
       fadeNode: v("--graph-fade-node"), ring: v("--graph-node-ring"), halo: v("--graph-halo"),
       font: getComputedStyle(document.body).fontFamily,
@@ -377,10 +377,11 @@ async function draw() {
       depthLayers: ["edges", "nodes", "activeEdges", "activeNodes", "topNodes"],
       // A ring of the canvas surface round each node, so overlapping nodes stay separate (dataviz).
       nodes: {
-        variables: { ringColor: { type: "color", default: "#ffffff" } },
+        variables: { ringColor: { type: "color", default: "#ffffff" }, coreColor: { type: "color", default: "#ffffff" } },
         layers: [lib.layerBorder({ borders: [
           { size: 1.5, mode: "pixels", color: { attribute: "ringColor" } },
-          { size: 0, color: { attribute: "color" }, fill: true },
+          { size: 0.55, color: { attribute: "color" } },  // slots 9–16: the band of a hollow ring
+          { size: 0, color: { attribute: "coreColor" }, fill: true },
         ] })],
       },
     },
@@ -395,6 +396,7 @@ async function draw() {
         {
           color: { attribute: "color" },
           ringColor: () => colours.ring,
+          coreColor: (a) => (a.slot > 8 ? colours.ring : a.color),  // slots 9–16 are hollow rings (LDR-0058)
           size: { attribute: "size" },
           label: { attribute: "label" },
           labelColor: () => colours.label,
@@ -405,7 +407,7 @@ async function draw() {
         },
         { when: (a) => hiddenSlots.has(a.slot), then: { visibility: "hidden" } },
         { when: (a) => a.hub, then: { labelVisibility: "visible" } },  // the biggest hubs are always named
-        { when: (_a, state, g) => g.hasActiveSubgraph && !state.isActive, then: { color: () => colours.fadeNode, label: "" } },
+        { when: (_a, state, g) => g.hasActiveSubgraph && !state.isActive, then: { color: () => colours.fadeNode, coreColor: (a) => (a.slot > 8 ? colours.ring : colours.fadeNode), label: "" } },
         { whenState: "isActive", then: { depth: "activeNodes" } },
         { whenState: "isOnPath", then: { depth: "topNodes", labelVisibility: "visible" } },
         { whenState: "isHovered", then: { depth: "topNodes", labelVisibility: "visible" } },
@@ -552,7 +554,7 @@ async function draw() {
     const display = renderer.getNodeDisplayData(selected);
     if (!display || display.hidden) { ring.hidden = true; return; }
     const at = renderer.framedGraphToViewport({ x: display.x, y: display.y });
-    const d = 2 * renderer.scaleSize(display.size) + 7;
+    const d = 2 * renderer.scaleSize(display.size) + 11;  // a clear gap, so it never merges with a ring node's band
     Object.assign(ring.style, { left: `${at.x}px`, top: `${at.y}px`, width: `${d}px`, height: `${d}px` });
     ring.hidden = false;
   };

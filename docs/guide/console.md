@@ -64,8 +64,9 @@ re-extract it. If some are missing, it offers to rebuild them.
 ## Graph
 
 Start from an entity, one of the most connected, or the whole graph. Choose the depth (hops) and
-the most entities to show. Entity types have colours that stay the same across the store; the
-legend names them and hides or shows a type.
+the most entities to show. Entity types have colours that stay the same across the store: the
+eight most common are filled dots, the next eight hollow rings, and the rest grey. The legend names
+them and hides or shows a type.
 
 **On the canvas:**
 

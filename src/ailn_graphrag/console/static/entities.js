@@ -129,7 +129,9 @@ const syncLegend = (form) => {
   }
 };
 document.addEventListener("toggle", (e) => {
-  if (e.target.matches?.(".colour-choose") && e.target.open) syncLegend(e.target.closest("[data-legend]"));
+  if (!e.target.matches?.(".colour-choose") || !e.target.open) return;
+  syncLegend(e.target.closest("[data-legend]"));
+  e.target.querySelector(".menu-choices input:checked")?.closest("label").scrollIntoView({ block: "nearest" });  // the choice, not the top of 17
 }, true);
 document.addEventListener("click", (e) => {
   const form = e.target.closest?.("[data-legend]");

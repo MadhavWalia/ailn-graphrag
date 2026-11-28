@@ -1,5 +1,5 @@
-"""A store with a varied graph for the Graph page's tests: ten entity types (two beyond the eight
-colours, so "Other" shows), hubs and leaves, relations with keywords and weights. Written through
+"""A store with a varied graph for the Graph page's tests: eighteen entity types (the sixteen
+colours, 9–16 drawn as rings, and two beyond them, so "Other" shows), hubs and leaves, relations with keywords and weights. Written through
 the graph edit API, so no model is needed."""
 
 from __future__ import annotations
@@ -10,7 +10,10 @@ import uuid
 import httpx
 
 H = {"X-AILN-Client": "tests"}
-TYPES = ["organization", "person", "product", "event", "concept", "location", "process", "document", "rule", "fee"]
+TYPES = [
+    *("organization", "person", "product", "event", "concept", "location", "process", "document", "rule", "fee"),
+    *("account", "card", "merchant", "dispute", "policy", "channel", "region", "team"),
+]
 
 
 def seed_graph(site: str, *, hubs: int = 4, leaves: int = 6, prefix: str = "g") -> str:
@@ -41,7 +44,10 @@ def seed_graph(site: str, *, hubs: int = 4, leaves: int = 6, prefix: str = "g") 
             f"{base}/entities",
             json={
                 "name": hub,
-                "data": {"entity_type": TYPES[h % len(TYPES)], "description": f"Hub number {h}, connected to many."},
+                "data": {
+                    "entity_type": TYPES[-1 - h % len(TYPES)],
+                    "description": f"Hub number {h}, connected to many.",
+                },
             },
             headers=H,
         ).raise_for_status()

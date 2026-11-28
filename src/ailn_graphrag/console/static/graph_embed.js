@@ -20,7 +20,7 @@ export async function drawEmbed(box) {
     const tokens = () => {
       const s = getComputedStyle(document.documentElement);
       const v = (k) => s.getPropertyValue(k).trim();
-      return { slots: Array.from({ length: 9 }, (_, i) => v(`--cat-${i}`)), edge: v("--graph-edge"), edgeActive: v("--graph-edge-active"), label: v("--graph-label"), fade: v("--graph-fade"), fadeNode: v("--graph-fade-node"), ring: v("--graph-node-ring") };
+      return { slots: Array.from({ length: 17 }, (_, i) => v(`--cat-${i}`)), edge: v("--graph-edge"), edgeActive: v("--graph-edge-active"), label: v("--graph-label"), fade: v("--graph-fade"), fadeNode: v("--graph-fade-node"), ring: v("--graph-node-ring") };
     };
     let c = tokens();
     const paint = () => graph.updateEachNodeAttributes((_n, a) => ({ ...a, color: c.slots[a.slot] || c.slots[0] }));
@@ -36,18 +36,19 @@ export async function drawEmbed(box) {
       primitives: {
         depthLayers: ["edges", "nodes", "activeEdges", "activeNodes"],
         nodes: {
-          variables: { ringColor: { type: "color", default: "#ffffff" } },
+          variables: { ringColor: { type: "color", default: "#ffffff" }, coreColor: { type: "color", default: "#ffffff" } },
           layers: [layerBorder({ borders: [
             { size: 1.5, mode: "pixels", color: { attribute: "ringColor" } },
-            { size: 0, color: { attribute: "color" }, fill: true },
+            { size: 0.55, color: { attribute: "color" } },  // slots 9–16: the band of a hollow ring
+            { size: 0, color: { attribute: "coreColor" }, fill: true },
           ] })],
         },
       },
       settings: { itemSizesReference: "screen", autoRescaleContent: "nodes", labelRenderedSizeThreshold: 9, labelDensity: 0.6 },
       styles: {
         nodes: [
-          { color: { attribute: "color" }, ringColor: () => c.ring, size: { attribute: "size" }, label: { attribute: "label" }, labelColor: () => c.label, labelSize: 12 },
-          { when: (_a, st, g) => g.hasActiveSubgraph && !st.isActive, then: { color: () => c.fadeNode, label: "" } },
+          { color: { attribute: "color" }, ringColor: () => c.ring, coreColor: (a) => (a.slot > 8 ? c.ring : a.color), size: { attribute: "size" }, label: { attribute: "label" }, labelColor: () => c.label, labelSize: 12 },
+          { when: (_a, st, g) => g.hasActiveSubgraph && !st.isActive, then: { color: () => c.fadeNode, coreColor: (a) => (a.slot > 8 ? c.ring : c.fadeNode), label: "" } },
           { whenState: "isActive", then: { depth: "activeNodes", labelVisibility: "visible" } },
         ],
         edges: [

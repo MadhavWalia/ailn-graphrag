@@ -219,7 +219,7 @@ def test_cli_migrate_then_status(empty_database_url, monkeypatch, capsys, tmp_pa
     code, out = cli("db", "status")
     assert code == 0 and "0001  core" in out and "pending" in out
     code, out = cli("db", "migrate")
-    assert code == 0 and out.strip() == "applied: 0001, 0002, 0003, 0004, 0005, 0006"
+    assert code == 0 and out.strip() == "applied: 0001, 0002, 0003, 0004, 0005, 0006, 0007"
     code, out = cli("db", "migrate")
     assert code == 0 and out.strip() == "up to date: nothing to apply"
     code, out = cli("db", "status")

@@ -7,8 +7,9 @@ the next chunk extracted uses the new types. Changing the legend changes new ext
 nothing is re-embedded).
 
 LightRAG stores types normalised (spaces removed, lower-cased: ``operate.py:751``, LD-30), so a
-legend's ``Natural Object`` matches the graph's ``naturalobject``. Colour slots are 1–8 of the
-validated categorical palette (LDR-0055), each used once; a type without a slot is "Other".
+legend's ``Natural Object`` matches the graph's ``naturalobject``. Colour slots are 1–16, each used
+once: 1–8 the main palette (LDR-0055, filled dots), 9–16 the second palette (LDR-0058, hollow
+rings). A type without a slot is "Other".
 """
 
 from __future__ import annotations
@@ -19,7 +20,7 @@ from typing import Any
 
 from ailn_graphrag.engine import StoreRegistry
 
-SLOTS = 8
+SLOTS = 16  # 1–8 the main palette, 9–16 the second (rings)
 NAME_MAX = 60
 DESCRIPTION_MAX = 300
 TYPES_MAX = 40
@@ -48,7 +49,7 @@ def type_key(name: str) -> str:
 
 
 def default_types() -> list[LegendType]:
-    """LightRAG 1.5.8's own types (its default guidance), the first eight with colours."""
+    """LightRAG 1.5.8's own types (its default guidance), each with a colour while they last."""
     from lightrag.prompt import PROMPTS
 
     rows = re.findall(r"^- ([^:\n]+):\s*(.+)$", PROMPTS["default_entity_types_guidance"], re.MULTILINE)

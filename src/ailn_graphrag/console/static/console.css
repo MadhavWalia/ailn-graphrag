@@ -1054,8 +1054,10 @@ a.cite:hover { background: var(--tertiary-bg-hover); text-decoration: none; }
 
 /* ---- M4 step 1: Graph (C03) ------------------------------------------------------------------ */
 
-/* Categorical colours for entity types (DESIGN.md, "Categorical palette"): eight slots by the
-   type's rank in the store, validated with the dataviz validator (CVD separation, normal-vision
+/* Categorical colours for entity types (DESIGN.md, "Categorical palette"): sixteen slots, by the
+   type's rank in the store or as the legend sets them. Slots 9–16, the second palette (LDR-0058:
+   hues between the first eight's), are drawn as hollow rings, so shape tells the two sets apart.
+   Slots 1–8 are validated with the dataviz validator (CVD separation, normal-vision
    floor, 3:1 on the canvas) in both themes: vivid hues at an even lightness, no yellow (it turns
    olive at 3:1). Slot 0 is "Other": a quiet mid grey, distinct from the faded state. Edges are a
    faint ink so the nodes carry the picture; each node has a ring of the canvas surface. Colour never carries identity alone: the legend, the panel and the Table view name the type.
@@ -1063,6 +1065,8 @@ a.cite:hover { background: var(--tertiary-bg-hover); text-decoration: none; }
 :root {
   --cat-1: #3190fe; --cat-2: #5ea403; --cat-3: #7140fe; --cat-4: #e47608;
   --cat-5: #db019d; --cat-6: #805304; --cat-7: #0bb4ad; --cat-8: #c6020f; --cat-0: var(--gray-500);
+  --cat-9: #069d6a; --cat-10: #0363ab; --cat-11: #0d99bf; --cat-12: #c95204;
+  --cat-13: #8880ff; --cat-14: #af048b; --cat-15: #a71fe8; --cat-16: #9e0336;
   --graph-edge: rgba(16, 27, 61, 0.14); --graph-edge-active: rgba(16, 27, 61, 0.62); --graph-label: var(--text-emphasis);
   --graph-fade: rgba(16, 27, 61, 0.07); --graph-fade-node: #e3e6ee; --graph-ring: var(--focus);
   --graph-node-ring: var(--surface-foreground); --graph-halo: rgba(255, 255, 255, 0.8);
@@ -1071,13 +1075,17 @@ a.cite:hover { background: var(--tertiary-bg-hover); text-decoration: none; }
   :root:not([data-theme="light"]) {
     --cat-1: #499afe; --cat-2: #62a805; --cat-3: #7856fe; --cat-4: #e47707;
     --cat-5: #f323b0; --cat-6: #9b5a05; --cat-7: #11b5ad; --cat-8: #e10512; --cat-0: var(--gray-500);
+    --cat-9: #05a16d; --cat-10: #0369b5; --cat-11: #059cc3; --cat-12: #ca5305;
+    --cat-13: #867dfe; --cat-14: #b0008c; --cat-15: #a821e9; --cat-16: #fe5574;
     --graph-edge: rgba(214, 224, 255, 0.13); --graph-edge-active: rgba(214, 224, 255, 0.6);
-    --graph-fade: rgba(214, 224, 255, 0.05); --graph-fade-node: #24304f; --graph-halo: rgba(16, 27, 61, 0.8); --graph-halo: rgba(16, 27, 61, 0.8);
+    --graph-fade: rgba(214, 224, 255, 0.05); --graph-fade-node: #24304f; --graph-halo: rgba(16, 27, 61, 0.8);
   }
 }
 :root[data-theme="dark"] {
   --cat-1: #499afe; --cat-2: #62a805; --cat-3: #7856fe; --cat-4: #e47707;
   --cat-5: #f323b0; --cat-6: #9b5a05; --cat-7: #11b5ad; --cat-8: #e10512; --cat-0: var(--gray-500);
+  --cat-9: #05a16d; --cat-10: #0369b5; --cat-11: #059cc3; --cat-12: #ca5305;
+  --cat-13: #867dfe; --cat-14: #b0008c; --cat-15: #a821e9; --cat-16: #fe5574;
   --graph-edge: rgba(214, 224, 255, 0.13); --graph-edge-active: rgba(214, 224, 255, 0.6);
   --graph-fade: rgba(214, 224, 255, 0.05); --graph-fade-node: #24304f; --graph-halo: rgba(16, 27, 61, 0.8);
 }
@@ -1085,6 +1093,10 @@ a.cite:hover { background: var(--tertiary-bg-hover); text-decoration: none; }
 .cat-0 { background: var(--cat-0); } .cat-1 { background: var(--cat-1); } .cat-2 { background: var(--cat-2); }
 .cat-3 { background: var(--cat-3); } .cat-4 { background: var(--cat-4); } .cat-5 { background: var(--cat-5); }
 .cat-6 { background: var(--cat-6); } .cat-7 { background: var(--cat-7); } .cat-8 { background: var(--cat-8); }
+/* Slots 9–16, the second palette (LDR-0058), are hollow rings on the canvas, so their swatches are too. */
+:is(.cat-9, .cat-10, .cat-11, .cat-12, .cat-13, .cat-14, .cat-15, .cat-16) { background: transparent; box-shadow: inset 0 0 0 0.1875rem var(--ring-c); }
+.cat-9 { --ring-c: var(--cat-9); } .cat-10 { --ring-c: var(--cat-10); } .cat-11 { --ring-c: var(--cat-11); } .cat-12 { --ring-c: var(--cat-12); }
+.cat-13 { --ring-c: var(--cat-13); } .cat-14 { --ring-c: var(--cat-14); } .cat-15 { --ring-c: var(--cat-15); } .cat-16 { --ring-c: var(--cat-16); }
 
 /* The control bar: fields side by side, the primary button on their baseline, the view switch last. */
 /* Each field spans four rows of the bar (label, hint, control, error) through a subgrid, so the
@@ -1235,7 +1247,9 @@ a.cite:hover { background: var(--tertiary-bg-hover); text-decoration: none; }
 .legend-toggle:hover { background: var(--tertiary-bg-hover); }
 .legend-toggle:active { background: var(--tertiary-bg-pressed); }
 .legend-toggle[aria-pressed="false"] { color: var(--text-subtle); text-decoration: line-through; }
-.legend-toggle[aria-pressed="false"] .swatch { background: transparent; box-shadow: inset 0 0 0 2px var(--border-emphasis); }
+/* A hidden type keeps its swatch's shape and colour, faded and struck through: an outline would read
+   as a ring type (slots 9–16, LDR-0058). */
+.legend-toggle[aria-pressed="false"] .swatch { opacity: 0.35; background-image: linear-gradient(to top right, transparent calc(50% - 0.75px), var(--text-emphasis) calc(50% - 0.75px), var(--text-emphasis) calc(50% + 0.75px), transparent calc(50% + 0.75px)); }
 .legend-other, .legend-hint { margin: var(--s1) 0 0; font-size: 0.8125rem; }
 /* Full screen: the canvas fills the screen with its toolbar. */
 .graph-main:fullscreen { background: var(--surface-base); padding: var(--s4); overflow: auto; }
@@ -1441,6 +1455,13 @@ details:not([open]) > .menu { display: none; }
 .row-actions-in { display: flex; align-items: center; gap: var(--s1); white-space: nowrap; }
 .colour-choose .pick-field { min-width: 11rem; justify-content: flex-start; }
 .colour-choose .pick-field .icon { margin-left: auto; }
+/* Sixteen colours and Other: the menu scrolls within itself rather than running past its box. */
+.colour-choose .menu { width: 20rem; max-width: calc(100vw - 2rem); max-height: min(26rem, 60vh); overflow-y: auto; overscroll-behavior: contain; align-content: start; }
+.colour-choose .menu .taken { display: block; font-size: 0.8125rem; color: var(--text-subtle); padding-left: calc(0.75rem + var(--s2)); }
+.colour-choose .menu .ring-start { border-top: 1px solid var(--border-subtle); }  /* the rings, slots 9–16 */
+.menu-choices label:has(input:disabled) .swatch { opacity: 0.4; }
+/* Forced colours drop backgrounds and shadows: keep the swatches, whose dot or ring tells the two sets apart. */
+@media (forced-colors: active) { .swatch { forced-color-adjust: none; } }
 .graph-tabs a { white-space: nowrap; }
 .compare-cards > .entity-card { margin: 0; }
 .resolve-back { margin: 0 0 var(--s5); }

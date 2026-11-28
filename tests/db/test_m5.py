@@ -415,6 +415,14 @@ def test_legend_guides_extraction_colours_and_maps(console):
         assert refused.status_code == 422 and why in refused.json()["error"]["message"], refused.text
     bad_map = console.post(f"/api/v1/stores/{store}/legend/map-types", json={"mapping": {"place": "Planet"}})
     assert bad_map.status_code == 422 and "isn't a legend type" in bad_map.json()["error"]["message"]
+    # The second palette: slots 9–16 are colours too (stored through migration 0007); 17 isn't.
+    ring = [{"name": "Organization", "slot": 16}, {"name": "Person", "slot": 9}]
+    assert console.put(f"/api/v1/stores/{store}/legend", json=ring).status_code == 200
+    frag = console.get(f"/stores/{store}/graph/fragment", params={"label": "*", "depth": 1}).json()
+    assert {n["id"]: n["slot"] for n in frag["nodes"]}["Alpha"] == 16
+    page = console.get(f"/stores/{store}/graph/legend").text
+    assert "Raspberry ring" in page and "Jade ring" in page and 'class="swatch cat-16"' in page
+    assert console.put(f"/api/v1/stores/{store}/legend", json=[{"name": "A", "slot": 17}]).status_code == 422
     # Removing the legend gives LightRAG its own types back.
     console.put(f"/api/v1/stores/{store}/legend", json=[]).raise_for_status()
     assert _guidance(console, store) is None

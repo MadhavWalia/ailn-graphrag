@@ -4,7 +4,7 @@
 <details class="menu-pop composer-menu choose colour-choose" data-choose>
   <summary class="pick-field" aria-labelledby="col-h legend-name-{{ i }}-label colour-{{ i }}-value"><span class="swatch cat-{{ slot or 0 }}" aria-hidden="true" data-choice-swatch></span><span id="colour-{{ i }}-value" data-choice-label>{{ colours[slot] if slot else "Other (grey)" }}</span><svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg></summary>
   <div class="menu menu-choices" role="radiogroup" aria-label="Colour">
-    {% for n in slots %}<label><input type="radio" name="slot-{{ i }}" value="{{ n }}" data-swatch="{{ n }}"{% if slot == n %} checked{% endif %}><span><span class="swatch cat-{{ n }}" aria-hidden="true"></span>{{ colours[n] }}</span><svg class="icon tick" aria-hidden="true"><use href="#i-tick"/></svg></label>{% endfor %}
+    {% for n in slots %}<label{% if n == 9 %} class="ring-start"{% endif %}><input type="radio" name="slot-{{ i }}" value="{{ n }}" data-swatch="{{ n }}"{% if slot == n %} checked{% endif %}><span><span class="swatch cat-{{ n }}" aria-hidden="true"></span>{{ colours[n] }}</span><svg class="icon tick" aria-hidden="true"><use href="#i-tick"/></svg></label>{% endfor %}
     <label><input type="radio" name="slot-{{ i }}" value="" data-swatch="0"{% if not slot %} checked{% endif %}><span><span class="swatch cat-0" aria-hidden="true"></span>Other (grey)</span><svg class="icon tick" aria-hidden="true"><use href="#i-tick"/></svg></label>
   </div>
 </details>
@@ -36,7 +36,7 @@
     </tr>
   </template>
   <p class="visually-hidden" id="legend-live" aria-live="polite"></p>
-  <p class="help">Each colour can be used once; a type without one is drawn grey with "Other". The descriptions go into the extraction prompt, so they shape what the model labels as each type. A saved legend applies to documents extracted from then on.</p>
+  <p class="help">Each colour can be used once. Jade ring to Raspberry ring are drawn as hollow rings in the graph. A type without a colour is drawn grey with "Other". The descriptions go into the extraction prompt, so they shape what the model labels as each type. A saved legend applies to documents extracted from then on.</p>
   <div class="actions">
     <button class="btn primary" type="submit">Save Legend</button>
     <button class="btn secondary" type="button" data-add-row>Add a Type</button>

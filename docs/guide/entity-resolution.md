@@ -123,8 +123,10 @@ await store.legend.map_types({"organisation": "Organization"}, apply=True)
   legend from the next chunk.
 - **Existing entities** keep their types until you **map** them. Mapping changes only the type:
   nothing is extracted or embedded again.
-- **Colours:** each type picks one of the eight graph colours, and each colour is used once. Types
-  without a colour are drawn grey, as "Other".
+- **Colours:** each type picks one of sixteen graph colours, and each colour is used once. Colours
+  1–8 are drawn as filled dots, and 9–16 (a second set of in-between hues) as hollow rings, so
+  the two sets differ in shape as well as colour. Types without a colour are drawn grey, as
+  "Other".
 - **No legend:** with no legend, LightRAG's own types apply, and the colours follow how common each
   type is.
 

@@ -224,7 +224,9 @@ async def decide(request: Request, store: str, job_id: str, group_id: int, body:
 class LegendTypeIn(BaseModel):
     name: str = Field(min_length=1, max_length=60)
     description: str = Field("", max_length=300)
-    slot: int | None = Field(None, ge=1, le=8, description="its colour, 1–8 of the palette; none: Other")
+    slot: int | None = Field(
+        None, ge=1, le=16, description="its colour: 1–8 the main palette, 9–16 the second (rings); none: Other"
+    )
 
 
 class TypeMapIn(BaseModel):

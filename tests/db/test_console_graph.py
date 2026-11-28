@@ -24,7 +24,7 @@ def console(lightrag_db, tmp_path):
 
 @pytest.fixture
 def store(console):
-    """Ten entity types (two past the eight colours), hubs and leaves, written by the edit API."""
+    """Eighteen entity types (two past the sixteen colours), hubs and leaves, written by the edit API."""
     from tests.db.graph_seed import TYPES
 
     name = f"g-{uuid.uuid4().hex[:10]}"
@@ -32,7 +32,8 @@ def store(console):
     base = f"/api/v1/stores/{name}/graph"
     for h in range(3):
         console.post(
-            f"{base}/entities", json={"name": f"Hub {h}", "data": {"entity_type": TYPES[h], "description": f"Hub {h}."}}
+            f"{base}/entities",
+            json={"name": f"Hub {h}", "data": {"entity_type": TYPES[-1 - h], "description": f"Hub {h}."}},
         ).raise_for_status()
         for i in range(5):
             leaf = f"Leaf {h}.{i}"
@@ -69,7 +70,7 @@ def test_summary_counts_and_ranks_types(console, store):
     summary = console.get(f"/api/v1/stores/{store}/graph/summary").json()
     assert summary["entities"] == 18 and summary["relations"] == 17
     counts = [n for _, n in summary["types"]]
-    assert counts == sorted(counts, reverse=True) and len(summary["types"]) == 10
+    assert counts == sorted(counts, reverse=True) and len(summary["types"]) == 18
 
 
 def test_start_page(console, store):
@@ -98,7 +99,7 @@ def test_whole_graph_data_legend_and_status(console, store):
     data = _data(page.text)
     assert len(data["nodes"]) == 18 and len(data["edges"]) == 17 and data["truncated"] is False
     slots = {n["type"]: n["slot"] for n in data["nodes"]}
-    assert sorted(set(slots.values()) - {0}) == list(range(1, 9)) and 0 in slots.values()  # eight colours + Other
+    assert sorted(set(slots.values()) - {0}) == list(range(1, 17)) and 0 in slots.values()  # sixteen colours + Other
     hub = next(n for n in data["nodes"] if n["id"] == "Hub 1")
     assert hub["degree"] == 7  # five leaves and two hubs, within the loaded part
     assert "Entity types" in html and ">Other <" in html.replace("Other <span", "Other <")

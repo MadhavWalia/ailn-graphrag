@@ -5,8 +5,8 @@ relation to see its details.
 The page renders everything from the server: the subgraph travels as JSON inside the page (a
 non-executable ``application/json`` script), so the canvas, the tables, the legend, the counts and
 the truncation notice all come from one read. Entity types are coloured by their rank in the
-whole store (the most frequent eight; the rest share "Other"), so a type keeps its colour whatever
-part of the graph is loaded (DESIGN.md, categorical palette).
+whole store (the most frequent sixteen, the 9th to 16th as hollow rings; the rest share "Other"),
+so a type keeps its colour whatever part of the graph is loaded (DESIGN.md, categorical palette).
 
 Max entities is a DLS Select of presets, not the Stepper the plan first named: the Stepper spec
 rules it out for large ranges (stepper1, "Don't force users to repeatedly increment").
@@ -32,7 +32,7 @@ DEPTHS = range(1, 6)
 DEPTH = 2
 MAX_NODES = (100, 250, 500, 1000, 2000, 5000)
 MAX = 500
-SLOTS = 8  # categorical colours (DESIGN.md); types past the eighth are "Other"
+SLOTS = 16  # categorical colours (DESIGN.md): 1–8 dots, 9–16 rings; types past the 16th are "Other"
 STARTS = 7  # most connected entities offered as starts (a short list, not tags: DLS tag1)
 SEP = "\x1f"  # between source and target in an edge id (entity names never hold it)
 ENTITY_SORTS = {"name": "id", "type": "type", "relations": "degree"}
@@ -41,7 +41,7 @@ TABLE_PER = 25
 
 
 def palette(types: list[tuple[str, int]]) -> dict[str, int]:
-    """Type → colour slot 1–8 by its rank in the store; missing means "Other" (slot 0)."""
+    """Type → colour slot 1–16 by its rank in the store; missing means "Other" (slot 0)."""
     return {name: i + 1 for i, (name, _) in enumerate(types[:SLOTS])}
 
 
