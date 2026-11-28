@@ -38,11 +38,18 @@ def _page(chromium, width: int, scheme: str = "light", motion: str = "no-prefere
     return page, Watch(page)
 
 
-def _axe(page) -> list[str]:
-    from axe_playwright_python.sync_playwright import Axe
+AXE = Path(__file__).resolve().parents[1] / "vendor" / "axe-core-4.14.0.min.js"
 
-    results = Axe().run(page, options={"runOnly": {"type": "tag", "values": AXE_TAGS}})
-    return [f"{v['id']}: {[n['target'] for n in v['nodes']][:3]}" for v in results.response["violations"]]
+
+def _axe(page) -> list[str]:
+    """WCAG 2.2 AA violations on the page, by axe-core (vendored in tests/vendor; LDR-0048).
+    ``page.evaluate`` runs through the DevTools protocol, so the console's CSP doesn't apply."""
+    page.evaluate(AXE.read_text())
+    results = page.evaluate(
+        "opts => axe.run(document, opts)",
+        {"runOnly": {"type": "tag", "values": AXE_TAGS}, "resultTypes": ["violations"]},
+    )
+    return [f"{v['id']}: {[n['target'] for n in v['nodes']][:3]}" for v in results["violations"]]
 
 
 def _no_sideways_scroll(page) -> bool:
@@ -228,4 +235,13 @@ def test_dismissible_notice(chromium, site):
     success.get_by_role("button", name="Dismiss").click()
     assert success.count() == 0
     assert page.locator(".notice.critical [data-dismiss]").count() == 0  # critical: not dismissible
+    page.context.close()
+
+
+def test_axe_finds_a_known_violation(chromium):
+    """The axe helper is live: an unlabelled field is reported (so an empty list elsewhere means
+    something)."""
+    page, _ = _page(chromium, 1440)
+    page.set_content('<!doctype html><html lang="en"><title>t</title><main><input type="text"></main></html>')
+    assert any(v.startswith("label:") for v in _axe(page))
     page.context.close()
