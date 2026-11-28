@@ -61,7 +61,11 @@ def test_page(console, store):
         r'<a class="area" href="/stores/[^"]+/query" aria-current="page">', html
     )
     assert 'value="mix" checked' in html and 'value="answer" checked' in html and "query.js?v=" in html
-    assert "LightRAG's default, 40" in unescape(html) and "has no documents yet" not in html
+    assert "Default 40." in unescape(html) and "has no documents yet" not in html
+    # A conversation: a quiet log for the turns, a separate status, a labelled composer, every mode explained.
+    assert 'role="log" aria-live="off"' in html and 'role="status"' in html and '<label class="composer-label"' in html
+    assert 'value="bypass"' in html and "No retrieval: the question goes straight to the model." in html
+    assert '<template id="turn-template">' in html and 'name="turn"' in html
     ids = re.findall(r'\sid="([^"]+)"', html)
     assert len(ids) == len(set(ids))
     levels = [int(h) for h in re.findall(r"<h([1-6])[\s>]", html.split("<main", 1)[1])]
@@ -76,7 +80,10 @@ def test_empty_store_says_so(console):
 
 def test_answer_stream(console, store):
     with console.stream(
-        "POST", f"/stores/{store}/query/stream", data={"question": Q, "mode": "mix", "output": "answer"}, headers=HX
+        "POST",
+        f"/stores/{store}/query/stream",
+        data={"question": Q, "mode": "mix", "output": "answer", "turn": "t42"},
+        headers=HX,
     ) as s:
         assert s.headers["content-type"].startswith("text/event-stream")
         body = "".join(s.iter_text())
@@ -86,9 +93,12 @@ def test_answer_stream(console, store):
     stages = [d for n, d in events if n == "stage"]
     assert "Extracting keywords" in stages and "Writing the answer" in stages
     evidence = unescape(next(d for n, d in events if n == "evidence"))
-    assert "How the answer was found" in evidence and "Keywords" in evidence and "Retrieval numbers" in evidence
+    assert "Show how the answer was found" in evidence and "Keywords" in evidence and "Retrieval numbers" in evidence
+    assert 'id="t42-ev-title"' in evidence and '<details class="fold evidence-fold">' in evidence  # folded, per turn
+    assert "References <span" not in evidence  # the sources are shown once, under the answer
     done = unescape(events[-1][1])
-    assert "References" in done and "Disputes" in done and 'href="https://example.test/disputes"' in done
+    assert "Sources" in done and "Disputes" in done and 'href="https://example.test/disputes"' in done
+    assert re.search(r'<li id="t42-ref-\d+"', done)
     assert "Written by a language model" in done
 
 
@@ -98,6 +108,16 @@ def test_markdown_is_safe():
     html = markdown("**Yes**\n\n<script>alert(1)</script>\n\n[x](javascript:alert(1)) [y](https://ok.test)")
     assert "<strong>Yes</strong>" in html and "<script>" not in html and "&lt;script&gt;" in html
     assert 'href="javascript:' not in html and 'href="https://ok.test"' in html
+
+
+def test_citations_link_to_their_sources():
+    from ailn_graphrag.console.query import markdown
+
+    html = markdown("Fees apply [1][2]. See `a[1]` and [3].\n\n    code [1]\n", "t9", {"1", "2"})
+    assert '<a class="cite" href="#t9-ref-1">[1]</a><a class="cite" href="#t9-ref-2">[2]</a>' in html
+    assert "<code>a[1]</code>" in html and "[3]" in html and "#t9-ref-3" not in html  # code and unknown ids stay
+    assert html.count('class="cite"') == 2
+    assert markdown("x [1]") == markdown("x [1]", None, None)  # no turn: no links
 
 
 def test_validation_and_prefixes(console, store):
@@ -130,15 +150,19 @@ def test_validation_and_prefixes(console, store):
     assert asked["params"]["hl_keywords"] == ["a", "b"] and asked["params"]["conversation_history"] == [
         {"role": "user", "content": "hi"}
     ]
-    assert parse({"question": "x", "bypass": "on"})[0]["mode"] == "bypass"
+    assert parse({"question": "x", "mode": "bypass"})[0]["mode"] == "bypass"
+    assert parse({"question": "x", "mode": "nope"})[0]["mode"] == "mix"
+    assert parse({"question": "x", "turn": "t-1a"})[0]["turn"] == "t-1a"
+    assert parse({"question": "x", "turn": '"><script>'})[0]["turn"] == "t"  # ids are checked before use
 
 
 def test_other_outputs(console, store):
     retrieval = unescape(
         console.post(f"/stores/{store}/query/run", data={"question": Q, "output": "retrieval"}, headers=HX).text
     )
-    assert "How the answer was found" in retrieval and "Chunks used" in retrieval and "every Chargeback" in retrieval
-    assert retrieval.count('<details class="fold group" open>') == 2  # keywords and graph open for retrieval
+    assert "What retrieval found" in retrieval and "Chunks used" in retrieval and "every Chargeback" in retrieval
+    assert "evidence-fold" not in retrieval  # the evidence is the result here, not folded away
+    assert retrieval.count('<details class="fold group" open>') == 3  # keywords, graph and references
     context = unescape(
         console.post(f"/stores/{store}/query/run", data={"question": Q, "output": "context"}, headers=HX).text
     )
@@ -149,7 +173,7 @@ def test_other_outputs(console, store):
     assert "The prompt LightRAG would send" in prompt
     bypass = unescape(
         console.post(
-            f"/stores/{store}/query/run", data={"question": Q, "output": "retrieval", "bypass": "on"}, headers=HX
+            f"/stores/{store}/query/run", data={"question": Q, "output": "retrieval", "mode": "bypass"}, headers=HX
         ).text
     )
     assert "bypass skips retrieval" in bypass

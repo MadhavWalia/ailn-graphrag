@@ -75,12 +75,25 @@ def test_ingest_inspect_query_by_keyboard(chromium, site):
         page.keyboard.press("Enter")
     tab_to(page, page.locator("#q-question"))
     page.keyboard.type("How does the CHC handle a Chargeback?")
-    page.keyboard.press("Control+Enter")
-    page.locator("#q-after .refs").wait_for(timeout=30_000)
-    assert page.locator("#q-after .refs li").count() >= 1  # the answer cites the ingested document
-    tab_to(page, page.locator("#q-evidence details.fold.group summary").first)
+    page.keyboard.press("Enter")  # Enter asks
+    turn = page.locator("#thread .turn").last
+    turn.locator("[data-after] .refs").wait_for(timeout=30_000)
+    assert turn.locator("[data-after] .refs li").count() >= 1  # the answer cites the ingested document
+    assert page.evaluate("document.activeElement.id") == "q-question"  # focus stays in the composer
+    # The Mode menu: a Tab stop that opens to radios; the arrows choose and Enter closes it.
+    tab_to(page, page.locator('[data-choice="mode"] summary'))
     page.keyboard.press("Enter")
-    assert page.locator("#q-evidence details.fold.group").first.evaluate("e => e.open")
+    page.keyboard.press("Tab")
+    page.keyboard.press("ArrowDown")  # Hybrid
+    page.keyboard.press("Enter")
+    assert page.locator('input[name="mode"]:checked').input_value() == "hybrid"
+    assert page.locator('[data-choice="mode"] summary').inner_text().strip() == "Mode: Hybrid"
+    assert not page.locator('[data-choice="mode"]').evaluate("e => e.open")
+    tab_to(page, turn.locator(".evidence-fold > summary"))
+    page.keyboard.press("Enter")
+    tab_to(page, turn.locator("details.fold.group summary").first)
+    page.keyboard.press("Enter")
+    assert turn.locator("details.fold.group").first.evaluate("e => e.open")
     assert _axe(page) == []
     assert watch.problems == []
     page.context.close()

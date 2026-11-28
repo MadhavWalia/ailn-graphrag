@@ -1,10 +1,11 @@
+{% set turn = turn or "t" %}
 {% if kind == "retrieval" %}
-{% include "_evidence.html" %}
+{% with h = 3 %}{% include "_evidence.html" %}{% endwith %}
 {% else %}
-<section class="answer" aria-labelledby="q-text-title">
-  <div class="answer-head"><h2 id="q-text-title">{{ "The context LightRAG assembled" if kind == "context" else "The prompt LightRAG would send" }}</h2>
+<section class="text-result" aria-labelledby="{{ turn }}-text-title">
+  <div class="answer-head"><h3 id="{{ turn }}-text-title">{{ "The context LightRAG assembled" if kind == "context" else "The prompt LightRAG would send" }}</h3>
     <button class="btn-text" type="button" data-copy-text><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg>Copy</button></div>
   <p class="help">No model was asked; this is what an answer would be built from.</p>
-  <pre class="prompt-text" tabindex="0" data-text>{{ text }}</pre>
+  <pre class="prompt-text" tabindex="0" data-text aria-labelledby="{{ turn }}-text-title">{{ text }}</pre>
 </section>
 {% endif %}

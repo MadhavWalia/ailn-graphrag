@@ -1,9 +1,9 @@
+{# Under an answer when it is done: problems worth knowing, its sources, times, the AI note. #}
 {% if empty %}<p class="muted">The model returned no text.</p>{% endif %}
 {% if blocked %}<div class="notice caution"><p>The gateway blocked {{ blocked|number }} call{{ "" if blocked == 1 else "s" }} for this question, so the answer may miss something.</p></div>{% endif %}
-<p class="answer-meta">
-  {% if data.first_piece_sec is not none %}First words after {{ "%.1f"|format(data.first_piece_sec) }} s · {% endif %}{% if data.total_sec is not none %}done in {{ "%.1f"|format(data.total_sec) }} s{% endif %}
-</p>
-<p class="help ai-note">Written by a language model from {{ store }}'s documents. Check the references.</p>
 {% set references = refs %}
-<h3 class="refs-title">References</h3>
+{% if refs %}
+<h3 class="refs-title">Sources</h3>
 {% include "_references.html" %}
+{% endif %}
+<p class="answer-meta">Written by a language model from {{ store }}'s documents; check the sources.{% if data.total_sec is not none %} <span class="nowrap">Done in {{ "%.1f"|format(data.total_sec) }} s{% if data.first_piece_sec is not none %}, first words after {{ "%.1f"|format(data.first_piece_sec) }} s{% endif %}.</span>{% endif %}</p>

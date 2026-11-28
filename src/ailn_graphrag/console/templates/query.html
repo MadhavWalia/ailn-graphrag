@@ -1,50 +1,85 @@
 {% extends "base.html" %}
 {% set title = "Query" %}
-{% block lede %}<p>Ask {{ store }} a question. The answer comes with what it was built from.</p>{% endblock %}
+{% block head %}
+<div class="page-head chat-head">
+  <div class="about"><h1>Query</h1></div>
+  <div class="actions"><button class="btn secondary sm" type="button" data-new-conversation hidden>New Conversation</button></div>
+</div>
+{% endblock %}
 {% block main %}
-{% if not documents %}
-<div class="notice"><strong>{{ store }} has no documents yet.</strong><p>Answers need documents to draw on. <a href="/stores/{{ store }}/ingest">Ingest documents</a> first.</p></div>
-{% endif %}
-<div class="query-layout" data-query data-store="{{ store }}" data-port="{{ port }}">
-  <div class="query-side">
-    <form id="query-form" class="form" novalidate>
+<div class="chat" data-query data-store="{{ store }}" data-port="{{ port }}">
+  {% if not documents %}
+  <div class="notice"><strong>{{ store }} has no documents yet.</strong><p>Answers need documents to draw on. <a href="/stores/{{ store }}/ingest">Ingest documents</a> first.</p></div>
+  {% endif %}
+
+  <section class="chat-empty" data-empty aria-labelledby="empty-title">
+    <h2 id="empty-title">Ask {{ store }} a question</h2>
+    <p>Every answer comes with what it was built from: the keywords searched, the part of the graph used, the text chunks and the documents they came from.</p>
+    <h3 class="mode-guide-title">The modes</h3>
+    <dl class="mode-guide">
+      {% for key, (label, desc) in modes.items() %}<div><dt>{{ label }}</dt><dd>{{ desc }}</dd></div>{% endfor %}
+    </dl>
+  </section>
+
+  <div class="thread" id="thread" role="log" aria-live="off" aria-label="Conversation with {{ store }}"></div>
+  <p class="visually-hidden" role="status" aria-live="polite" aria-atomic="true" id="q-status"></p>
+
+  <div class="composer-dock">
+    <button class="btn secondary sm jump" type="button" data-jump hidden><svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg>Jump to Latest</button>
+    <form id="query-form" class="composer" novalidate>
       <div id="query-errors"></div>
-      <div class="field wide">
-        <label for="q-question">Question</label>
-        <p class="help" id="q-question-hint">Start with /local, /global, /hybrid, /naive or /mix to set the mode. Ctrl+Enter asks.</p>
-        <textarea id="q-question" name="question" rows="3" required aria-describedby="q-question-hint q-question-error"></textarea>
-        <p class="form-error" id="q-question-error" hidden></p>
+      <label class="composer-label" for="q-question">Ask {{ store }}</label>
+      <textarea id="q-question" name="question" rows="1" required aria-describedby="q-question-hint q-question-error"></textarea>
+      <p class="form-error" id="q-question-error" hidden></p>
+      <div class="composer-bar">
+        <div class="composer-tools">
+          <details class="menu-pop composer-menu" data-choice="mode">
+            <summary class="btn-text"><span data-choice-label>Mode: Mix</span><svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg></summary>
+            <div class="menu menu-choices" role="radiogroup" aria-label="Mode">
+              {% for key, (label, desc) in modes.items() %}
+              <label><input type="radio" name="mode" value="{{ key }}"{% if key == "mix" %} checked{% endif %}><span><strong>{{ label }}</strong><span class="choice-desc">{{ desc }}</span></span><svg class="icon tick" aria-hidden="true"><use href="#i-tick"/></svg></label>
+              {% endfor %}
+            </div>
+          </details>
+          <details class="menu-pop composer-menu" data-choice="output">
+            <summary class="btn-text"><span data-choice-label>Show: Answer</span><svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg></summary>
+            <div class="menu menu-choices" role="radiogroup" aria-label="Show">
+              {% for key, (label, desc) in outputs.items() %}
+              <label><input type="radio" name="output" value="{{ key }}"{% if key == "answer" %} checked{% endif %}><span><strong>{{ label }}</strong><span class="choice-desc">{{ desc }}</span></span><svg class="icon tick" aria-hidden="true"><use href="#i-tick"/></svg></label>
+              {% endfor %}
+            </div>
+          </details>
+          <button class="btn-text" type="button" data-open-params aria-haspopup="dialog">Parameters<span class="nbadge" data-params-count hidden></span></button>
+          <label class="follow" for="q-follow" data-follow-control hidden><input id="q-follow" type="checkbox" name="use_history"> Follow up on this conversation</label>
+        </div>
+        <div class="composer-send">
+          <button class="btn primary" type="submit" data-ask>Get Answer</button>
+          <button class="btn secondary" type="button" data-stop hidden><svg class="icon" aria-hidden="true"><use href="#i-stop"/></svg>Stop</button>
+        </div>
       </div>
-      <fieldset class="field mode">
-        <legend>Mode</legend>
-        <div class="segmented" role="radiogroup" aria-label="Mode">
-          {% for key, label in modes.items() %}<label><input type="radio" name="mode" value="{{ key }}"{% if key == "mix" %} checked{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-tick"/></svg>{{ label }}</label>{% endfor %}
-        </div>
-      </fieldset>
-      <fieldset class="field mode">
-        <legend>Show</legend>
-        <div class="segmented" role="radiogroup" aria-label="Show">
-          {% for key, label in outputs.items() %}<label><input type="radio" name="output" value="{{ key }}"{% if key == "answer" %} checked{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-tick"/></svg>{{ label }}</label>{% endfor %}
-        </div>
-      </fieldset>
-      <details class="fold params" id="q-params">
-        <summary><span class="when-closed">Show parameters</span><span class="when-open">Hide parameters</span></summary>
+      <p class="help" id="q-question-hint">Enter asks, Ctrl+Enter adds a line. Start with /local, /global, /hybrid, /naive, /mix or /bypass to set the mode.</p>
+      <input type="hidden" name="history" id="q-history-data">
+      <input type="hidden" name="turn" id="q-turn">
+
+      <dialog class="confirm params-dialog" id="q-params" aria-labelledby="q-params-title">
+        <h2 id="q-params-title">Query parameters</h2>
+        <p class="help">Empty fields use LightRAG's defaults. They are kept in this browser.</p>
         <div class="param-grid">
           {% for name, (label, default, low, high) in numbers.items() %}
           <div class="field">
             <label for="q-{{ name }}">{{ label }}</label>
-            <p class="help" id="q-{{ name }}-hint">{{ low|number }} to {{ high|number }}. Empty: LightRAG's default, {{ default|number }}.</p>
+            <p class="help" id="q-{{ name }}-hint">{{ low|number }} to {{ high|number }}. Default {{ default|number }}.</p>
             <input id="q-{{ name }}" name="{{ name }}" inputmode="numeric" pattern="[0-9]*" autocomplete="off" aria-describedby="q-{{ name }}-hint q-{{ name }}-error" data-param>
             <p class="form-error" id="q-{{ name }}-error" hidden></p>
           </div>
           {% endfor %}
           <div class="field">
-            <label for="q-hl_keywords">High-level keywords (optional)</label>
+            <label for="q-hl_keywords">Broad keywords (optional)</label>
             <p class="help" id="q-hl-hint">Themes, separated by commas. Set: LightRAG skips its keyword call.</p>
             <input id="q-hl_keywords" name="hl_keywords" autocomplete="off" aria-describedby="q-hl-hint" data-param>
           </div>
           <div class="field">
-            <label for="q-ll_keywords">Low-level keywords (optional)</label>
+            <label for="q-ll_keywords">Specific keywords (optional)</label>
             <p class="help" id="q-ll-hint">Names and terms, separated by commas.</p>
             <input id="q-ll_keywords" name="ll_keywords" autocomplete="off" aria-describedby="q-ll-hint" data-param>
           </div>
@@ -59,43 +94,45 @@
             <textarea id="q-user_prompt" name="user_prompt" rows="2" aria-describedby="q-up-hint" data-param></textarea>
           </div>
         </div>
-        <div class="field check-field"><label class="field check" for="q-bypass"><input id="q-bypass" type="checkbox" name="bypass" data-param> Skip retrieval (bypass)</label><p class="help">The question goes to the model as it is; no documents are used.</p></div>
-        <div class="field check-field"><label class="field check" for="q-history"><input id="q-history" type="checkbox" name="use_history" data-param> Include this tab's earlier questions and answers</label><p class="help">For follow-up questions.</p></div>
-        <input type="hidden" name="history" id="q-history-data">
-        <p><button class="btn-text" type="button" data-reset-params>Reset Parameters</button></p>
-      </details>
-      <div class="actions paired">
-        <button class="btn primary" type="submit" data-ask>Get Answer</button>
-        <button class="btn primary" type="button" data-stop hidden>Stop</button>
-      </div>
+        <div class="actions paired">
+          <button class="btn primary" type="button" data-close-params>Done</button>
+          <button class="btn secondary" type="button" data-reset-params>Reset Parameters</button>
+        </div>
+      </dialog>
     </form>
   </div>
 
-  <div class="query-main" id="query-results" tabindex="-1">
-    <p class="stage" id="q-stage" aria-live="polite"></p>
-    <div id="q-problem"></div>
-    <section class="answer" id="q-answer-box" aria-labelledby="q-answer-title" hidden>
-      <div class="answer-head">
-        <h2 id="q-answer-title">Answer</h2>
-        <span class="actions">
+  <template id="turn-template">
+    <article class="turn">
+      <div class="turn-q">
+        <h2 class="visually-hidden">You asked</h2>
+        <p class="q-text" data-question></p>
+        <p class="turn-meta"><span class="badge information" data-mode></span><span class="badge" data-output></span><span class="badge" data-follow hidden>Follow-up</span></p>
+      </div>
+      <div class="turn-a">
+        <h2 class="visually-hidden">AILN answered</h2>
+        <p class="stage" data-stage></p>
+        <div class="turn-problem" data-problem></div>
+        <div class="answer-card" data-answer-card hidden>
+          <div class="answer-text" data-answer></div>
+          <div data-after></div>
+        </div>
+        <div data-result></div>
+        <div class="turn-actions" data-actions hidden>
           <button class="btn-text" type="button" data-copy-answer><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg>Copy Answer</button>
           <details class="menu-pop">
             <summary class="btn-text">Copy as API Call<svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg></summary>
             <div class="menu"><button type="button" data-copy-call="curl">curl</button><button type="button" data-copy-call="python">Python</button></div>
           </details>
-        </span>
+          <details class="menu-pop">
+            <summary class="btn-text">Ask in Another Mode<svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg></summary>
+            <div class="menu">{% for key, (label, _desc) in modes.items() %}<button type="button" data-ask-mode="{{ key }}">{{ label }}</button>{% endfor %}</div>
+          </details>
+        </div>
+        <div data-evidence></div>
       </div>
-      <div class="answer-text" id="q-answer" aria-busy="false"></div>
-      <div id="q-after"></div>
-    </section>
-    <div id="q-result"></div>
-    <div id="q-evidence"></div>
-    <p class="visually-hidden" aria-live="polite" id="q-copied"></p>
-  </div>
-  <section class="recent" aria-labelledby="recent-title" data-recent hidden>
-    <h2 id="recent-title">Earlier in this tab</h2>
-    <ol data-recent-list></ol>
-  </section>
+    </article>
+  </template>
 </div>
 {% endblock %}
 {% block scripts %}<script src="{{ console.asset('query.js') }}" defer></script>{% endblock %}

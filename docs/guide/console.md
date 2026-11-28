@@ -42,11 +42,28 @@ entities and relations it added, the gateway blocks, and its text.
 
 ## Query
 
-Ask a question; the answer streams in, with **Stop**. Or show the **Retrieval**, the **Context**
-or the **Prompt** without asking the model. Under the answer, **How the answer was found**: the
-keywords, the part of the graph used, the entities, relations and chunks, the references and the
-retrieval numbers. **Copy as API Call** turns a working question into a `curl` or Python call.
+Query is a conversation with the store. Ask in the box at the bottom; the answer streams in under
+your question, with **Stop**. Each question stays in the conversation as a turn, with its mode,
+its answer, the numbered sources it cites (each `[n]` in the answer links to its source) and,
+folded under it, **How the answer was found**: the keywords, the part of the graph used, the
+entities, relations and chunks, and the retrieval numbers. The conversation is kept in the browser
+tab until you close it or choose **New Conversation**.
+
+The controls in the box:
+
+- **Mode** picks how LightRAG searches (Mix, Hybrid, Local, Global, Naive) or **Bypass**, which
+  skips retrieval. The menu says what each mode searches.
+- **Show** picks the output: the **Answer**, or the **Retrieval**, the **Context** or the
+  **Prompt**, which don't call the model.
+- **Parameters** opens the retrieval numbers, keywords and extra instructions; the button counts
+  how many are set. They are kept in the browser.
+- **Follow up on this conversation** sends the earlier questions and answers with the next one.
+  It is off unless you turn it on, so each question is answered on its own.
+
+Under each answer: **Copy Answer**, **Copy as API Call** (that question's own request as `curl` or
+Python) and **Ask in Another Mode**.
 
 !!! tip "Keyboard"
     Everything works from the keyboard: Tab moves between controls, arrow keys move within a
-    choice, Escape closes menus and dialogs, Ctrl+Enter asks a question.
+    choice, Escape closes menus and dialogs. In the question box, Enter asks and Ctrl+Enter adds a
+    line; `/` anywhere else puts you in the question box.

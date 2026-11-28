@@ -878,30 +878,6 @@ td.pick input { width: 1.5rem; height: 1.5rem; margin: 0; accent-color: var(--pr
 .btn-text .icon { width: 1rem; height: 1rem; }
 summary.btn-text { list-style: none; margin-left: 0; }
 summary.btn-text::-webkit-details-marker { display: none; }
-.query-layout { display: grid; gap: var(--s6); }
-/* Phones: the form, then the results, then earlier questions. Wide: the form and earlier
-   questions on the left, the results on the right. */
-@media (min-width: 1280px) {
-  .query-layout { grid-template-columns: minmax(24rem, 36rem) minmax(0, 1fr); grid-template-areas: "side main" "recent main"; align-items: start; }
-  .query-side { grid-area: side; }
-  .query-main { grid-area: main; grid-row: 1 / span 2; }
-  .recent { grid-area: recent; margin-top: 0; }
-  .query-side { position: sticky; top: var(--s5); max-height: calc(100vh - 2 * var(--s5)); overflow-y: auto; padding-right: var(--s2); }
-}
-.query-side .form { gap: var(--s4); }
-.query-side .field.wide { max-width: none; }
-.params > .param-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr)); gap: var(--s4); margin: var(--s3) 0 var(--s4); }
-.params .field { max-width: none; }
-.query-main { display: grid; gap: var(--s4); align-content: start; min-width: 0; }
-.query-main:focus { outline: none; }
-.stage { color: var(--text-subtle); min-height: 1.5rem; }
-.stage:empty { display: none; }
-#q-problem:empty, #q-result:empty, #q-evidence:empty, #query-errors:empty { display: none; }
-.answer { padding: var(--s5); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); background: var(--surface-foreground); display: grid; gap: var(--s3); min-width: 0; }
-.answer-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--s2); }
-.answer-head h2 { font-size: 1.25rem; line-height: 1.75rem; font-weight: 500; }
-.answer-head .actions { gap: var(--s1); }
-.answer-head .menu-pop .menu { right: 0; }
 /* The answer's Markdown: body type at the measure, quiet structure. */
 .answer-text { max-width: var(--measure); overflow-wrap: anywhere; }
 .answer-text > * + * { margin-top: var(--s3); }
@@ -914,8 +890,8 @@ summary.btn-text::-webkit-details-marker { display: none; }
 .answer-text pre code { background: none; padding: 0; }
 .answer-text table { width: auto; border: 1px solid var(--border-subtle); }
 .answer-text th, .answer-text td { padding: var(--s1) var(--s3); }
-.answer-text[aria-busy="true"]:not(:empty)::after { content: ""; display: inline-block; width: 0.5em; height: 1em; margin-left: 2px; vertical-align: text-bottom; background: var(--text-link); }
-@media (prefers-reduced-motion: no-preference) { .answer-text[aria-busy="true"]:not(:empty)::after { animation: blink 1s steps(1) infinite; } }
+.turn.streaming .answer-text:not(:empty)::after { content: ""; display: inline-block; width: 0.5em; height: 1em; margin-left: 2px; vertical-align: text-bottom; background: var(--text-link); }
+@media (prefers-reduced-motion: no-preference) { .turn.streaming .answer-text:not(:empty)::after { animation: blink 1s steps(1) infinite; } }
 @keyframes blink { 50% { opacity: 0; } }
 .answer-meta { font-size: 0.875rem; color: var(--text-subtle); }
 .ai-note { margin: 0; }
@@ -931,10 +907,6 @@ summary.btn-text::-webkit-details-marker { display: none; }
 .kw dt { color: var(--text-subtle); font-size: 0.875rem; }
 .kw dd { margin: 0; display: flex; flex-wrap: wrap; gap: var(--s1); }
 .prompt-text { margin: 0; max-height: 36rem; overflow: auto; padding: var(--s4); border-radius: var(--radius-container-sm); background: var(--surface-foreground-subtle); border: 1px solid var(--border-subtle); font: 0.8125rem/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
-.recent { margin-top: var(--s5); }
-.recent h2 { font-size: 1rem; font-weight: 600; margin-bottom: var(--s2); }
-.recent ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
-.recent-item { display: block; width: 100%; font-weight: 400; color: var(--text-link); overflow-wrap: anywhere; white-space: normal; }
 
 /* ---- Step 7: hardening (audit findings) ---------------------------------------------------- */
 
@@ -955,3 +927,95 @@ th .sort { min-height: 1.5rem; }
 .split > .split-main { min-width: 0; flex: 0 1 auto; }
 @media (max-width: 567px) { .drop { padding: var(--s4); } }
 .upload > .drop { justify-self: stretch; min-width: 0; }
+
+/* ---- Query as a conversation (revamp) ------------------------------------------------------ */
+
+/* One column at the reading measure, centred; the page header aligns with it. ChatGPT and Claude
+   keep their column near 48 rem (768 px); the thread and composer share it. */
+.chat, .chat-head { width: 100%; max-width: 48rem; margin-left: auto; margin-right: auto; }
+.chat { display: grid; gap: var(--s5); min-height: calc(100vh - 12rem); grid-template-rows: auto auto 1fr auto; }
+.chat-head { margin-bottom: var(--s4); align-items: center; }
+.chat-head h1 { font-size: 1.5rem; line-height: 2rem; }
+.chat > .notice { margin: 0; }
+.chat-empty { align-self: center; display: grid; gap: var(--s3); padding: var(--s6) 0; }
+.chat-empty h2 { font-size: 1.5rem; line-height: 2rem; font-weight: 500; color: var(--text-brand-alt); }
+.chat-empty > p { max-width: var(--measure); color: var(--text-subtle); }
+.mode-guide-title { font-size: 1rem; font-weight: 600; margin-top: var(--s3); }
+.mode-guide { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--s2) var(--s4); }
+.mode-guide div { display: contents; }
+.mode-guide dt { font-weight: 600; color: var(--text-emphasis); }
+.mode-guide dd { margin: 0; color: var(--text-subtle); }
+
+/* The thread: each turn is the question, then the answer and what it was built from. */
+.thread { display: grid; gap: var(--s7); align-content: start; }
+.thread:empty { display: none; }
+.turn { display: grid; gap: var(--s3); scroll-margin-top: var(--s5); }
+.turn-q { justify-self: end; max-width: min(85%, 36rem); display: grid; gap: var(--s2); padding: var(--s3) var(--s4);
+  background: var(--surface-foreground); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); }
+.q-text { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text-emphasis); }
+.turn-meta { display: flex; flex-wrap: wrap; gap: var(--s1); justify-content: flex-end; }
+.turn-a { display: grid; gap: var(--s3); min-width: 0; }
+.stage { color: var(--text-subtle); }
+.stage:empty, .turn-problem:empty { display: none; }
+.turn-problem .notice { margin: 0; }
+.answer-card { display: grid; gap: var(--s4); padding: var(--s5); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); background: var(--surface-foreground); min-width: 0; }
+.answer-card .answer-text { max-width: none; }
+.answer-meta { font-size: 0.875rem; color: var(--text-subtle); margin: 0; padding-top: var(--s3); border-top: 1px solid var(--border-subtle); }
+.refs-title { font-size: 0.875rem; font-weight: 600; color: var(--text-emphasis); margin: 0; }
+.refs li:target, .refs li:focus { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--radius-element); }
+a.cite { font-size: 0.8125em; font-variant-numeric: tabular-nums; text-decoration: none; vertical-align: 0.15em; padding: 0 1px; border-radius: var(--radius-element); }
+a.cite:hover { background: var(--tertiary-bg-hover); text-decoration: none; }
+.turn-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); }
+.turn-actions .btn-text { margin-left: 0; }
+.turn-actions .menu-pop .menu { left: 0; right: auto; }
+.evidence-title { font-size: 1rem; line-height: 1.5rem; font-weight: 600; margin: var(--s2) 0 var(--s1); }
+.text-result { display: grid; gap: var(--s2); }
+.text-result .answer-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--s2); }
+.text-result h3 { font-size: 1rem; font-weight: 600; }
+
+/* The composer, docked to the bottom of the window (Base behind it so the thread scrolls under). */
+.composer-dock { position: sticky; bottom: 0; z-index: 10; display: grid; gap: var(--s2); padding: var(--s3) 0 var(--s4); background: var(--surface-base); }
+.jump { justify-self: center; }
+.composer { display: grid; gap: var(--s2); padding: var(--s3) var(--s4) var(--s2); border: 1px solid var(--border-emphasis); border-radius: var(--radius-lg); background: var(--surface-foreground); }
+.composer:focus-within { outline: 2px solid var(--focus); outline-offset: 1px; }
+.composer-label { font-size: 0.875rem; font-weight: 500; color: var(--text-subtle); }
+.composer textarea { font: inherit; color: var(--text-regular); background: transparent; border: 0; padding: 0; resize: none; min-height: 1.5rem; max-height: 15rem; line-height: 1.5; outline: none; width: 100%; }
+.composer textarea:focus-visible { outline: none; }
+.composer .form-error { margin: 0; }
+.composer-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: var(--s2); border-top: 1px solid var(--border-subtle); padding-top: var(--s2); }
+.composer-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); }
+.composer-tools .btn-text { margin-left: 0; }
+.composer-tools .nbadge { margin-left: var(--s1); }
+.composer-send { display: flex; gap: var(--s2); }
+.composer-send .btn .icon { width: 1rem; height: 1rem; }
+.composer > .help { margin: 0; font-size: 0.8125rem; }
+.composer #query-errors:empty { display: none; }
+.composer #query-errors .notice { margin: 0; }
+.follow { display: inline-flex; align-items: center; gap: var(--s2); min-height: 2rem; font-size: 0.875rem; color: var(--text-regular); cursor: pointer; }
+.follow input { width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--primary-bg); }
+/* The Mode and Show menus open upwards (the composer is at the bottom) and hold radios. */
+.composer-menu .menu { top: auto; bottom: calc(100% + 0.25rem); left: 0; right: auto; width: 20rem; max-width: calc(100vw - 2rem); }
+.menu-choices label { display: grid; grid-template-columns: minmax(0, 1fr) 1.25rem; align-items: center; gap: var(--s2); min-height: 2.75rem; padding: var(--s2) var(--s4); cursor: pointer; }
+.menu-choices label:hover { background: var(--gray-tertiary-bg-hover); }
+.menu-choices label:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: -2px; }
+.menu-choices label:has(:checked) { background: var(--selected-bg); color: var(--selected-text); }
+.menu-choices input { position: absolute; opacity: 0; pointer-events: none; }
+.menu-choices strong { display: block; font-weight: 600; }
+.choice-desc { display: block; font-size: 0.875rem; color: var(--text-subtle); }
+.menu-choices label:has(:checked) .choice-desc { color: inherit; }
+.menu-choices .tick { width: 1.25rem; height: 1.25rem; visibility: hidden; }
+.menu-choices label:has(:checked) .tick { visibility: visible; }
+/* The parameters dialog. */
+.params-dialog { width: min(44rem, calc(100vw - 2rem)); max-height: calc(100vh - 4rem); overflow-y: auto; }
+.params-dialog .param-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr)); gap: var(--s4); margin: var(--s4) 0; }
+.params-dialog .field.wide { grid-column: 1 / -1; }
+@media (max-width: 567px) {
+  .turn-q { max-width: 100%; }
+  .composer-bar { grid-template-columns: minmax(0, 1fr); }
+  .composer-send { width: 100%; }
+  .composer-send .btn { flex: 1; }
+  .composer > .help { display: none; }  /* the keys don't apply to touch typing */
+}
+.evidence-fold > summary { height: auto; min-height: 2rem; flex-wrap: wrap; column-gap: var(--s2); padding-top: var(--s1); padding-bottom: var(--s1); }
+.fold.evidence-fold > summary .count { font-size: 0.875rem; color: var(--text-subtle); }
+.evidence-fold[open] > summary { margin-bottom: var(--s2); }

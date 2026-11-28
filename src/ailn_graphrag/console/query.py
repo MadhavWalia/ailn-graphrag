@@ -32,8 +32,23 @@ from .web import error_response, render, shell
 
 router = APIRouter(include_in_schema=False)
 
-MODES = {"mix": "Mix", "hybrid": "Hybrid", "local": "Local", "global": "Global", "naive": "Naive"}
-OUTPUTS = {"answer": "Answer", "retrieval": "Retrieval", "context": "Context", "prompt": "Prompt"}
+# Modes, in the composer's Mode menu with what each searches (docs: "Query a store").
+MODES = {
+    "mix": ("Mix", "Entities, relations and text chunks: the broadest search."),
+    "hybrid": ("Hybrid", "Entities and relations, by specific and broad keywords."),
+    "local": ("Local", "Entities and their chunks: specific names and terms."),
+    "global": ("Global", "Relations between entities: broader themes."),
+    "naive": ("Naive", "Text chunks only, like plain vector search."),
+    "bypass": ("Bypass", "No retrieval: the question goes straight to the model."),
+}
+OUTPUTS = {
+    "answer": ("Answer", "The model's answer, with what it was built from."),
+    "retrieval": ("Retrieval", "What retrieval finds, without asking the model."),
+    "context": ("Context", "The context an answer would be built from. No model call."),
+    "prompt": ("Prompt", "The whole prompt LightRAG would send. No model call."),
+}
+TURN = re.compile(r"^[a-z0-9-]{1,40}$")
+CITATION = re.compile(r"\[(\d{1,3})\]")
 STAGES = {
     "extracting_keywords": "Extracting keywords",
     "retrieving_entities": "Retrieving entities",
@@ -56,10 +71,34 @@ PREFIX = re.compile(r"^/(local|global|hybrid|naive|mix|bypass)\s+", re.IGNORECAS
 _md = MarkdownIt("commonmark", {"html": False, "linkify": False, "typographer": False}).enable("table")
 
 
-def markdown(text: str) -> str:
+def markdown(text: str, turn: str | None = None, refs: set[str] | None = None) -> str:
     """The answer's Markdown as HTML: raw HTML is shown as text, and markdown-it refuses
-    javascript:, vbscript: and data: links."""
-    return _md.render(text or "")
+    javascript:, vbscript: and data: links. With ``turn`` and the reference ids, each ``[n]`` that
+    names a reference becomes a link to that turn's reference entry (never inside code or links)."""
+    html = _md.render(text or "")
+    if turn and refs:
+        html = link_citations(html, turn, refs)
+    return html
+
+
+def link_citations(html: str, turn: str, refs: set[str]) -> str:
+    out, skip = [], 0
+    for part in re.split(r"(<[^>]+>)", html):
+        if part.startswith("<"):
+            tag = re.match(r"</?\s*([a-zA-Z0-9]+)", part)
+            if tag and tag.group(1).lower() in ("code", "pre", "a"):
+                skip += -1 if part.startswith("</") else 1
+            out.append(part)
+        elif skip > 0:
+            out.append(part)
+        else:
+
+            def link(m: re.Match[str]) -> str:
+                n = m.group(1)
+                return f'<a class="cite" href="#{turn}-ref-{n}">[{n}]</a>' if n in refs else m.group(0)
+
+            out.append(CITATION.sub(link, part))
+    return "".join(out)
 
 
 def parse(form: Any) -> tuple[dict[str, Any], dict[str, str]]:
@@ -69,9 +108,7 @@ def parse(form: Any) -> tuple[dict[str, Any], dict[str, str]]:
     mode = str(form.get("mode") or "mix")
     if (m := PREFIX.match(question)) is not None:
         mode, question = m.group(1).lower(), question[m.end() :].strip()
-    if form.get("bypass") == "on":
-        mode = "bypass"
-    if mode not in (*MODES, "bypass"):
+    if mode not in MODES:
         mode = "mix"
     output = str(form.get("output") or "answer")
     if output not in OUTPUTS:
@@ -112,7 +149,9 @@ def parse(form: Any) -> tuple[dict[str, Any], dict[str, str]]:
         ]
         if turns:
             params["conversation_history"] = turns[-20:]
-    return {"question": question, "output": output, "mode": mode, "params": params}, errors
+    turn = str(form.get("turn") or "t")
+    turn = turn if TURN.match(turn) else "t"
+    return {"question": question, "output": output, "mode": mode, "params": params, "turn": turn}, errors
 
 
 def evidence_context(retrieval: Any, store: str) -> dict[str, Any]:
@@ -214,11 +253,15 @@ async def run(request: Request, store: str) -> Response:
         if asked["output"] == "retrieval":
             retrieval = await handle.retrieve(asked["question"], **asked["params"])
             body = _fragment(
-                request, "_query_result.html", {"kind": "retrieval", **evidence_context(retrieval, store), "open": True}
+                request,
+                "_query_result.html",
+                {"kind": "retrieval", **evidence_context(retrieval, store), "open": True, "turn": asked["turn"]},
             )
         else:
             text = await handle.prompt(asked["question"], context_only=asked["output"] == "context", **asked["params"])
-            body = _fragment(request, "_query_result.html", {"kind": asked["output"], "text": text})
+            body = _fragment(
+                request, "_query_result.html", {"kind": asked["output"], "text": text, "turn": asked["turn"]}
+            )
     except (QueryRejectedError, ModelError) as exc:
         heading, advice = _problem("", exc)
         if isinstance(exc, QueryRejectedError):
@@ -256,6 +299,7 @@ async def stream(request: Request, store: str) -> Response:
 
     async def gen() -> AsyncIterator[str]:
         text, rendered_at, evidence, seen_stage = "", 0.0, None, None
+        turn, refs = asked["turn"], set()
         try:
             event = first
             while True:
@@ -268,14 +312,18 @@ async def stream(request: Request, store: str) -> Response:
                         yield _sse("stage", stage)
                 elif event.kind == "evidence":
                     evidence = evidence_context(event.data, store)
-                    yield _sse("evidence", _fragment(request, "_evidence.html", {**evidence, "open": False}))
+                    refs = {str(r["id"]) for r in evidence["references"] if r.get("id")}
+                    yield _sse(
+                        "evidence",
+                        _fragment(request, "_evidence.html", {**evidence, "open": False, "turn": turn, "h": 3}),
+                    )
                 elif event.kind == "delta":
                     text += str(event.data)
                     if time.monotonic() - rendered_at >= RENDER_EVERY_SEC:
                         rendered_at = time.monotonic()
-                        yield _sse("answer", markdown(text))
+                        yield _sse("answer", markdown(text, turn, refs))
                 elif event.kind == "done":
-                    yield _sse("answer", markdown(text))
+                    yield _sse("answer", markdown(text, turn, refs))
                     data = event.data or {}
                     yield _sse(
                         "done",
@@ -288,12 +336,13 @@ async def stream(request: Request, store: str) -> Response:
                                 "store": store,
                                 "blocked": data.get("blocked") or 0,
                                 "empty": not text.strip(),
+                                "turn": turn,
                             },
                         ),
                     )
                     return
                 elif event.kind == "error":
-                    yield _sse("answer", markdown(text))
+                    yield _sse("answer", markdown(text, turn, refs))
                     error = str(event.data)  # the exception's type name (no content)
                     kind = "cut" if text.strip() else "blocked" if "Block" in error else ""
                     if kind:

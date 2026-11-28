@@ -40,7 +40,13 @@ FOCUS = """async () => {
     // a visually hidden input shows focus on its label (:has(:focus-visible))
     const label = e.closest('label'); const ls = label ? getComputedStyle(label) : null;
     const labelRing = ls && ls.outlineStyle !== 'none' && parseFloat(ls.outlineWidth) > 0;
-    if (!ring && !labelRing) bad.push(e.tagName + '.' + (e.className||'').toString().slice(0,30) + ' ' + (e.name||e.textContent||'').trim().slice(0,30));
+    // a borderless field inside a box that rings as a whole (the Query composer, :focus-within)
+    let boxRing = false;
+    for (let a = e.parentElement, i = 0; a && i < 2 && !boxRing; a = a.parentElement, i++) {
+      const as = getComputedStyle(a);
+      boxRing = as.outlineStyle !== 'none' && parseFloat(as.outlineWidth) > 0;
+    }
+    if (!ring && !labelRing && !boxRing) bad.push(e.tagName + '.' + (e.className||'').toString().slice(0,30) + ' ' + (e.name||e.textContent||'').trim().slice(0,30));
   }
   document.activeElement.blur();
   return bad;

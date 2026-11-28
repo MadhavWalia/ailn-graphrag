@@ -1,11 +1,19 @@
 {# How the answer was found (C04): Panel accordions, closed unless "open"; counts as subtext. #}
-<section class="evidence" aria-labelledby="ev-title">
-  <h2 id="ev-title">How the answer was found</h2>
+{% set h = h or 2 %}{% set turn = turn or "t" %}
+{% set folded = kind != "retrieval" %}
+<section class="evidence" aria-labelledby="{{ turn }}-ev-title">
+  {% if folded %}
+  {# Under an answer: one closed Text accordion, so a thread stays answers first. #}
+  <details class="fold evidence-fold">{% macro n(count, one, many) %}{{ count|number }} {{ one if count == 1 else many }}{% endmacro %}
+  <summary id="{{ turn }}-ev-title"><span class="when-closed">Show how the answer was found</span><span class="when-open">Hide how the answer was found</span>{% if not bypass %} <span class="count">{{ n(((keywords.high_level or []) + (keywords.low_level or []))|length, "keyword", "keywords") }}, {{ n(entities|length, "entity", "entities") }}, {{ n(relations|length, "relation", "relations") }}, {{ n(chunks|length, "chunk", "chunks") }}</span>{% endif %}</summary>
+  {% else %}
+  <h{{ h }} class="evidence-title" id="{{ turn }}-ev-title">What retrieval found</h{{ h }}>
+  {% endif %}
   {% if bypass %}
   <p class="muted">Not retrieved: bypass skips retrieval, so nothing from the store was used.</p>
   {% else %}
   {% set kw = (keywords.high_level or []) + (keywords.low_level or []) %}
-  <details class="fold group"{% if open %} open{% endif %}><summary>Keywords <span class="count">{{ kw|length }}</span></summary>
+  <details class="fold group"{% if open %} open{% endif %}><summary>Keywords <span class="count">{{ kw|length }} found</span></summary>
     <dl class="kw">
       <div><dt>High level</dt><dd>{% for k in keywords.high_level or [] %}<span class="badge information">{{ k }}</span> {% else %}<span class="muted">None</span>{% endfor %}</dd></div>
       <div><dt>Low level</dt><dd>{% for k in keywords.low_level or [] %}<span class="badge information">{{ k }}</span> {% else %}<span class="muted">None</span>{% endfor %}</dd></div>
@@ -37,9 +45,11 @@
     {% if chunks %}<ol class="chunks">{% for c in chunks %}<li><p class="chunk-meta">[{{ c.reference_id or loop.index }}] {% if c.ref and c.ref.doc_id %}<a href="/stores/{{ store }}/documents/{{ c.ref.doc_id }}">{{ c.ref.title }}</a>{% else %}{{ c.file_path }}{% endif %}</p><div class="chunk-text">{{ c.content }}</div></li>{% endfor %}</ol>
     {% else %}<p class="muted">None.</p>{% endif %}
   </details>
-  <details class="fold group"><summary>References <span class="count">{{ references|length }}</span></summary>
+  {% if kind == "retrieval" %}
+  <details class="fold group" open><summary>References <span class="count">{{ references|length }}</span></summary>
     {% include "_references.html" %}
   </details>
+  {% endif %}
   <details class="fold group"><summary>Retrieval numbers</summary>
     <dl class="facts">
       {% for key, label in (("total_entities_found", "Entities found"), ("entities_after_truncation", "Entities kept"), ("total_relations_found", "Relations found"), ("relations_after_truncation", "Relations kept"), ("merged_chunks_count", "Chunks merged"), ("final_chunks_count", "Chunks kept")) %}
@@ -48,7 +58,8 @@
       <div><dt>Mode</dt><dd>{{ mode or "—" }}</dd></div>
       <div><dt>Gateway blocks</dt><dd>{{ blocked|number }}</dd></div>
     </dl>
-    <p class="help">Fewer kept than found means the token budgets cut them; raise them under Show parameters.</p>
+    <p class="help">Fewer kept than found means the token budgets cut them; raise them in Parameters.</p>
   </details>
   {% endif %}
+  {% if folded %}</details>{% endif %}
 </section>
