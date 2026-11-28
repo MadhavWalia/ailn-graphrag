@@ -1,0 +1,25 @@
+{# The anchor audit's result (counts only), and, when something is wrong, the repair. One primary:
+   Check Again is secondary once a result shows. #}
+{% if action == "apply" %}
+<div class="notice success" role="status"><strong>Repaired {{ counts.repaired_documents|number }} document{{ "" if counts.repaired_documents == 1 else "s" }}.</strong><p>Their records were rebuilt from the graph; deleting or retrying them works again.</p></div>
+<p><button class="btn secondary" type="button" hx-post="/stores/{{ store }}/documents/repair/check" hx-target="#repair-result">Check Again</button></p>
+{% elif total == 0 %}
+<div class="notice success" role="status"><strong>Every source is in order.</strong><p>{{ counts.entities_total|number }} entities and {{ counts.relations_total|number }} relations checked.</p></div>
+<p><button class="btn secondary" type="button" hx-post="/stores/{{ store }}/documents/repair/check" hx-target="#repair-result">Check Again</button></p>
+{% else %}
+<div class="notice caution" role="status"><strong>The check found {{ total|number }} problem{{ "" if total == 1 else "s" }}.</strong><p>{{ counts.entities_total|number }} entities and {{ counts.relations_total|number }} relations checked.</p></div>
+<ul class="check-list">{% for key, words in problems %}{% if found[key] %}<li><span class="status-word caution">{{ found[key]|number }}</span> <span class="check-name">{{ words }}</span></li>{% endif %}{% endfor %}</ul>
+<p>Repair rebuilds the missing records from what the graph holds. It doesn't delete entities, relations or documents.</p>
+<div class="actions paired">
+  <button class="btn primary" type="button" data-open-dialog="repair-confirm">Repair</button>
+  <button class="btn secondary" type="button" hx-post="/stores/{{ store }}/documents/repair/check" hx-target="#repair-result">Check Again</button>
+</div>
+<dialog class="confirm" id="repair-confirm" aria-labelledby="repair-confirm-title">
+  <h2 id="repair-confirm-title">Repair the records of {{ store }}?</h2>
+  <p>It rebuilds the {{ total|number }} missing record{{ "" if total == 1 else "s" }} from the graph, under the store's lock, so an ingest waits for it. On a large store it can take a while. Nothing is deleted.</p>
+  <div class="actions paired">
+    <button class="btn primary" type="button" hx-post="/stores/{{ store }}/documents/repair/apply" hx-target="#repair-result" data-close-dialog>Repair</button>
+    <button class="btn secondary" type="button" data-close-dialog>Cancel</button>
+  </div>
+</dialog>
+{% endif %}

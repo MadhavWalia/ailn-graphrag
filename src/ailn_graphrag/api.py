@@ -14,6 +14,7 @@ async; ``ailn_graphrag.sync`` wraps it for notebooks and scripts (LDR-0039).
 from __future__ import annotations
 
 from collections.abc import AsyncIterator, Iterable, Mapping, Sequence
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Self
 
@@ -374,12 +375,21 @@ class Store:
         return await self.rag._ingestor().list_runs(self.name, limit)
 
     async def run_summaries(
-        self, *, view: str = "all", limit: int = 25, offset: int = 0
+        self,
+        *,
+        view: str = "all",
+        limit: int = 25,
+        offset: int = 0,
+        since: datetime | None = None,
+        until: datetime | None = None,
     ) -> tuple[list[dict[str, Any]], int]:
         """A page of the store's runs with their document counts, and the total for the view
         (``all``, ``running``, ``finished``: succeeded with no failed document, ``failed``: the run
-        or a document in it failed)."""
-        return await self.rag._ingestor().run_summaries(self.name, view=view, limit=limit, offset=offset)
+        or a document in it failed); ``since`` and ``until`` keep runs started in that span (until
+        excluded)."""
+        return await self.rag._ingestor().run_summaries(
+            self.name, view=view, limit=limit, offset=offset, since=since, until=until
+        )
 
     async def retry_failed(self, *, started_by: str = "python", background: bool = False) -> RunReport | str:
         """Retry the store's failed and unfinished documents, as a new run."""
@@ -495,6 +505,14 @@ class StoreGraph:
     async def subgraph(self, label: str, *, depth: int = 3, max_nodes: int = 1000) -> Subgraph:
         """The graph around an entity, ``depth`` hops out, at most ``max_nodes``; ``"*"`` for the whole graph."""
         return await self._svc().subgraph(self._store.name, label, depth=depth, max_nodes=max_nodes)
+
+    async def relations_of(self, name: str, limit: int = 200) -> list[dict[str, Any]]:
+        """An entity's relations (other end, direction, keywords, description, weight), strongest first."""
+        return await self._svc().relations_of(self._store.name, name, limit)
+
+    async def entity_chunks(self, name: str, limit: int = 20) -> list[dict[str, Any]]:
+        """The text chunks an entity was extracted from, with their catalog documents."""
+        return await self._svc().entity_chunks(self._store.name, name, limit)
 
     async def top_entities(self, limit: int = 7) -> list[tuple[str, int]]:
         """The most connected entities with their relation counts."""

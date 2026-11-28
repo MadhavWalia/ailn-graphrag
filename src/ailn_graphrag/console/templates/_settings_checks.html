@@ -1,0 +1,9 @@
+{# One check run's results: a word and a dot per check, then the verdict. #}
+{% set failed = checks|selectattr("status", "equalto", "FAIL")|selectattr("required")|list %}
+<div class="notice {{ 'critical' if failed else 'success' }}" role="status">
+  <strong>{% if failed %}{{ title }}: {{ failed|length }} problem{{ "" if failed|length == 1 else "s" }}.{% else %}{{ title }}: everything works.{% endif %}</strong>
+  {% if note %}<p>{{ note }}</p>{% endif %}
+</div>
+<ul class="check-list">
+  {% for c in checks %}<li><span class="status-word {{ {'PASS': 'success', 'FAIL': 'critical', 'SKIP': 'neutral', 'INFO': 'information'}[c.status] }}">{{ {"PASS": "Passed", "FAIL": "Failed", "SKIP": "Skipped", "INFO": "Note"}[c.status] }}</span> <span class="check-name">{{ c.name }}</span>{% if c.detail %}<span class="check-detail">{{ c.detail }}</span>{% endif %}</li>{% endfor %}
+</ul>

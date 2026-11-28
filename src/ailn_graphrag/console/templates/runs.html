@@ -6,6 +6,27 @@
 <nav class="filters tabs" aria-label="Runs views">
   {% for key, label in views.items() %}<a href="{{ link(view=key, page=1) }}"{% if key == view %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
 </nav>
+<form class="date-filter" method="get" action="/stores/{{ current_store }}/runs" novalidate>
+  {% if view != "all" %}<input type="hidden" name="view" value="{{ view }}">{% endif %}
+  <div class="field date-range{% if date_error %} has-error{% endif %}" data-date-range>
+    <span class="label" id="dr-label">Started between (YYYY-MM-DD)</span>
+    <p class="help" id="dr-hint">Type the dates or choose them in the calendar. Leave one empty for an open end.</p>
+    <div class="date-box">
+      <input id="dr-from" name="from" value="{{ dates.from }}" placeholder="YYYY-MM-DD" inputmode="numeric" autocomplete="off" maxlength="10" aria-labelledby="dr-label dr-from-word" aria-describedby="dr-hint{% if date_error %} dr-error{% endif %}"{% if date_error %} aria-invalid="true"{% endif %}>
+      <span class="visually-hidden" id="dr-from-word">from</span>
+      <span class="date-sep" aria-hidden="true">–</span>
+      <input id="dr-to" name="to" value="{{ dates.to }}" placeholder="YYYY-MM-DD" inputmode="numeric" autocomplete="off" maxlength="10" aria-labelledby="dr-label dr-to-word" aria-describedby="dr-hint{% if date_error %} dr-error{% endif %}"{% if date_error %} aria-invalid="true"{% endif %}>
+      <span class="visually-hidden" id="dr-to-word">to</span>
+      <button class="icon-btn date-open" type="button" data-calendar-open aria-label="Choose the dates in a calendar" aria-haspopup="dialog" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="#i-calendar"/></svg></button>
+      <div class="calendar" data-calendar role="dialog" aria-modal="false" aria-label="Choose the dates" hidden></div>
+    </div>
+    {% if date_error %}<p class="form-error" id="dr-error">{{ date_error }}</p>{% endif %}
+  </div>
+  <div class="date-actions">
+    <button class="btn secondary" type="submit">Show Runs</button>
+    {% if dated or date_error %}<a class="btn-text" href="{{ link(**{'from': None, 'to': None, 'page': 1}) }}">Clear Dates</a>{% endif %}
+  </div>
+</form>
 <div id="runs-table"{% if live %} hx-get="{{ link() }}" hx-trigger="every 5s" hx-select="#runs-table" hx-swap="outerHTML"{% endif %}>
 {% if rows %}
 <div class="table-wrap">
@@ -22,7 +43,7 @@
         <td data-label="Documents" class="num">{% if r.kind == "import" %}{{ (r.progress.report.written["kv.full_docs"] if r.progress.report and r.progress.report.written else "—") }}{% else %}{{ r.documents|number }}{% endif %}</td>
         <td data-label="Outcome">{% if r.status == "running" %}—{% elif r.kind == "import" %}{{ "Imported" if r.status == "succeeded" else "Not finished" }}{% else %}{{ r.processed|number }} processed{% if r.failed %}, <span class="text-critical">{{ r.failed|number }} failed</span>{% endif %}{% if r.blocks %}, <span class="text-caution">{{ r.blocks|number }} blocked</span>{% endif %}{% if r.skipped %}, {{ r.skipped|number }} skipped{% endif %}{% endif %}</td>
         <td data-label="Duration">{% if r.finished_at %}{{ (r.finished_at - r.started_at).total_seconds()|duration }}{% else %}Going{% endif %}</td>
-        <td data-label="Status"><span class="pill {{ {'running': 'running', 'succeeded': 'done', 'failed': 'failed'}.get(r.status, '') }}">{{ r.status }}</span></td>
+        <td data-label="Status">{% if r.status == "succeeded" and r.failed %}<span class="pill blocked">finished with failures</span>{% else %}<span class="pill {{ {'running': 'running', 'succeeded': 'done', 'failed': 'failed'}.get(r.status, '') }}">{{ r.status }}</span>{% endif %}</td>
       </tr>
       {% endfor %}
     </tbody>
@@ -31,7 +52,10 @@
 {{ pager("runs", pg, link, per_page, "runs-pager") }}
 {% else %}
 <section class="empty" aria-labelledby="empty-title">
-  {% if view == "all" %}
+  {% if dated %}
+  <h2 id="empty-title">No {{ "" if view == "all" else views[view]|lower ~ " " }}runs started between those dates</h2>
+  <p>Widen the dates, or <a href="{{ link(**{'from': None, 'to': None, 'page': 1}) }}">clear them</a>.</p>
+  {% elif view == "all" %}
   <h2 id="empty-title">No runs yet</h2>
   <p>Runs appear here when you ingest documents, retry them or import a store.</p>
   <p class="actions-line"><a class="btn secondary cta" href="/stores/{{ store }}/ingest">Ingest Documents</a></p>
@@ -43,3 +67,4 @@
 {% endif %}
 </div>
 {% endblock %}
+{% block scripts %}<script src="{{ console.asset('date_range.js') }}" defer></script>{% endblock %}

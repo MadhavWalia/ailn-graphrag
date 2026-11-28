@@ -1,0 +1,53 @@
+{# Ingest → Loader (LDR-0054): choose an installed loader; its declared options become the form
+   (an undeclared loader takes its options as JSON); then the plan, then Start Ingest. #}
+{% import "_forms.html" as f %}
+<form id="loader-form" class="form" hx-post="/stores/{{ store }}/ingest/loader/plan" novalidate>
+  {% if errors.form %}<div class="notice critical" role="alert" tabindex="-1" data-focus><strong>The plan couldn't be made.</strong><p>{{ errors.form }}</p></div>{% endif %}
+  {% if not loaders %}
+  <div class="notice information"><strong>No loaders are installed.</strong><p>A loader reads documents from a source such as an export; plugins register under the <code>ailn_graphrag.loaders</code> entry point.</p></div>
+  {% else %}
+  <fieldset class="field">
+    <legend>Loader</legend>
+    <p class="help">Where the documents come from. Plugins add more.</p>
+    {% for d in loaders %}
+    <label class="field check radio" for="loader-{{ d.name }}"><input id="loader-{{ d.name }}" type="radio" name="loader" value="{{ d.name }}"{% if loader and loader.name == d.name %} checked{% endif %}
+      hx-get="/stores/{{ store }}/ingest/loader/form?loader={{ d.name|urlencode }}" hx-trigger="change" hx-target="#loader-form" hx-swap="outerHTML"> <span><strong>{{ d.name }}</strong>{% if d.summary %}<span class="choice-desc">{{ d.summary }}</span>{% endif %}</span></label>
+    {% endfor %}
+    {% if errors.loader %}<p class="form-error">{{ errors.loader }}</p>{% endif %}
+  </fieldset>
+  {% if loader %}
+  {% if loader.options is none %}
+  <div class="field{% if errors.json %} has-error{% endif %}">
+    <label for="loader-json">Options</label>
+    <p class="help" id="loader-json-hint">{{ loader.name }} doesn't describe its options, so enter them as a JSON object, such as {"path": "exports/help.json"}.</p>
+    <textarea id="loader-json" name="json" rows="5" spellcheck="false" aria-describedby="loader-json-hint{% if errors.json %} loader-json-error{% endif %}"{% if errors.json %} aria-invalid="true"{% endif %}>{{ values.json or "" }}</textarea>
+    {% if errors.json %}<p class="form-error" id="loader-json-error">{{ errors.json }}</p>{% endif %}
+  </div>
+  {% else %}
+  {% for o in loader.options %}
+  {% set v = values.get(o.name) if values.get(o.name) is not none else (o.default if o.default is not none and o.kind != "yes_no" else "") %}
+  {% if o.kind == "yes_no" %}
+  {% set on = (values.get(o.name) == "on") if values else (o.default is sameas true) %}
+  {{ f.check("loader-" ~ o.name, o.name, o.label, on, o.hint or None) }}
+  {% elif o.kind == "choice" %}
+  <fieldset class="field">
+    <legend>{{ o.label }}{% if not o.required %} (optional){% endif %}</legend>
+    {% if o.hint %}<p class="help">{{ o.hint }}</p>{% endif %}
+    {% for c in o.choices %}<label class="field check radio" for="loader-{{ o.name }}-{{ loop.index }}"><input id="loader-{{ o.name }}-{{ loop.index }}" type="radio" name="{{ o.name }}" value="{{ c }}"{% if v == c %} checked{% endif %}> {{ c }}</label>{% endfor %}
+    {% if errors[o.name] %}<p class="form-error">{{ errors[o.name] }}</p>{% endif %}
+  </fieldset>
+  {% else %}
+  {{ f.text("loader-" ~ o.name, o.name, o.label, v, o.hint or None, errors[o.name], optional=not o.required, extra=('inputmode="decimal"' if o.kind == "number" else 'spellcheck="false" autocapitalize="off"')) }}
+  {% endif %}
+  {% endfor %}
+  {% endif %}
+  {% with group="loader-redact" %}{% include "_redact.html" %}{% endwith %}
+  {% if plan %}{% include "_ingest_plan.html" %}{% endif %}
+  {% if hidden %}{% for k, v in hidden.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}{% endif %}
+  <div class="actions paired">
+    {% if plan and to_index %}<button class="btn primary" type="button" hx-post="/stores/{{ store }}/ingest/loader/start" hx-include="closest form">Start Ingest</button>{% endif %}
+    <button class="btn {{ 'secondary' if plan and to_index else 'primary' }}" type="submit">{% if plan %}Check Again{% else %}Check What Will Happen{% endif %}</button>
+  </div>
+  {% endif %}
+  {% endif %}
+</form>

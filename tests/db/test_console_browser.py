@@ -155,7 +155,7 @@ def test_keyboard_skip_link_and_switcher(chromium, site):
     # Choosing a store marks it current, in the switcher and in the title of store pages.
     summary.click()
     first = links.first.inner_text()
-    with page.expect_navigation(url=f"**/stores/{first}/documents"):  # a store opens on its first page
+    with page.expect_navigation(url=f"**/stores/{first}/overview"):  # a store opens on Overview (LDR-0053)
         links.first.click()
     assert page.locator(".switcher .store").inner_text() == first
     assert page.locator('.switcher .popover a[aria-current="page"]').text_content() == first

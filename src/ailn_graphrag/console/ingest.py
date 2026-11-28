@@ -87,7 +87,10 @@ async def ingest_page(request: Request, store: str, mode: str = "files") -> Resp
         "ingest.html",
         {
             "current_area": "ingest",
-            "mode": mode if mode in ("files", "text") else "files",
+            "mode": mode if mode in ("files", "text", "loader") else "files",
+            "loaders": _loaders(),
+            "loader": _loader(request.query_params.get("loader")),
+            "values": {},
             "suffixes": suffixes,
             "upload_max": UPLOAD_MAX,
             "chunking": CHUNKING,
@@ -321,5 +324,91 @@ async def start_text(request: Request, store: str) -> Response:
         redact=form["redact"],  # type: ignore[arg-type]
         chunking=form["chunking"],
         background=True,
+    )
+    return Response(status_code=204, headers={"HX-Redirect": f"/stores/{store}/runs/{run_id}"})
+
+
+# ---- Loader (M4 step 7, LDR-0054) ----------------------------------------------------------------
+
+
+def _loaders() -> list[dict[str, Any]]:
+    """Loaders for Ingest → Loader: every installed one except ``text`` (it has its own mode)."""
+    from ailn_graphrag.ingest.loaders import describe_loaders
+
+    return [d for d in describe_loaders() if d["name"] != "text"]
+
+
+def _loader(name: str | None) -> dict[str, Any] | None:
+    loaders = _loaders()
+    return next((d for d in loaders if d["name"] == name), loaders[0] if loaders and not name else None)
+
+
+def _loader_token(store: str, name: str, values: dict[str, Any], redact: str) -> str:
+    return _token(store, name, json.dumps(values, sort_keys=True, default=str), redact)
+
+
+async def _loader_form(request: Request, store: str, name: str | None, values: Any, *, plan: bool) -> Response:
+    from ailn_graphrag.ingest.loaders import check_options
+
+    loader = _loader(name)
+    redact = (
+        str(values.get("redact") or request.app.state.settings.redact) if values else request.app.state.settings.redact
+    )
+    context: dict[str, Any] = {
+        "store": store,
+        "loader": loader,
+        "loaders": _loaders(),
+        "values": values or {},
+        "errors": {},
+        "redact": redact,
+    }
+    if loader is None:
+        context["errors"] = {"loader": "Choose a loader."}
+    elif plan:
+        options, errors = check_options(loader["options"], values)
+        context["errors"] = errors
+        if not errors:
+            handle = await request.app.state.rag.store(store)
+            try:
+                planned = await handle.plan_loader(loader["name"], options, redact=redact)  # type: ignore[arg-type]
+            except Exception as exc:  # noqa: BLE001 - the loader's own refusal, said at the form
+                context["errors"] = {"form": f"The {loader['name']} loader couldn't read its source: {exc}"}
+            else:
+                context.update(_plan_context(planned))
+                context["kind"] = "loader"
+                context["hidden"] = {"token": _loader_token(store, loader["name"], options, redact)}
+    response = request.app.state.console.templates.TemplateResponse(request, "_loader_form.html", context)
+    response.headers["HX-Retarget"] = "#loader-form"
+    response.headers["HX-Reswap"] = "outerHTML"
+    return response
+
+
+@router.get("/stores/{store}/ingest/loader/form")
+async def loader_form(request: Request, store: str, loader: str | None = None) -> Response:
+    return await _loader_form(request, store, loader, {}, plan=False)
+
+
+@router.post("/stores/{store}/ingest/loader/plan")
+async def plan_loader(request: Request, store: str) -> Response:
+    data = await request.form()
+    return await _loader_form(request, store, str(data.get("loader") or ""), data, plan=True)
+
+
+@router.post("/stores/{store}/ingest/loader/start")
+async def start_loader(request: Request, store: str) -> Response:
+    from ailn_graphrag.ingest.loaders import check_options
+
+    data = await request.form()
+    loader = _loader(str(data.get("loader") or ""))
+    if loader is None:
+        return await _loader_form(request, store, None, data, plan=False)
+    options, errors = check_options(loader["options"], data)
+    redact = str(data.get("redact") or request.app.state.settings.redact)
+    if errors or data.get("token") != _loader_token(store, loader["name"], options, redact):
+        response = await _loader_form(request, store, loader["name"], data, plan=True)
+        return response
+    handle = await request.app.state.rag.store(store)
+    run_id = await handle.ingest_loader(
+        loader["name"], options, source=f"loader {loader['name']}", started_by="console", redact=redact, background=True
     )
     return Response(status_code=204, headers={"HX-Redirect": f"/stores/{store}/runs/{run_id}"})

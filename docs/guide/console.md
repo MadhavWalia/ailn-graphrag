@@ -5,13 +5,26 @@ and Python, in a browser on your machine; it needs JavaScript for anything that 
 
 ```mermaid
 flowchart LR
-    stores["Stores"] --> docs["Documents"]
-    docs --> ingest["Ingest"]
+    stores["Stores"] --> overview["Overview"]
+    overview --> docs["Documents"]
+    overview --> ingest["Ingest"]
     ingest --> run["Run (live)"]
     run --> doc["A document"]
     docs --> doc
-    doc --> query["Query"]
+    doc --> graph["Graph"]
+    graph --> query["Query"]
 ```
+
+## Overview
+
+A store opens on its Overview:
+
+- its documents by status, as one bar with the counts beneath, each linking to Documents
+  filtered to that status;
+- its entities, relations and chunks;
+- **Needs attention**: failed documents (**Retry Failed**), documents processed with gateway
+  blocks, a run going, or a pipeline LightRAG says is busy with no run;
+- the latest runs.
 
 ## Stores
 
@@ -27,18 +40,55 @@ What Will Happen** uploads them and shows, for each document, whether it is new,
 unchanged, a duplicate or unreadable; nothing is written and no model is called until **Start
 Ingest**. A file from a folder is named by its path inside the folder, so uploading the folder
 again updates it. **Text**: one text under a source ID, with its title, URL and chunking.
+**Loader**: run an installed loader. The built-in `files` loader ingests a file or folder by its path
+on this machine. A plugin that declares its options gets a form; one that doesn't takes its options
+as JSON.
 
 ## Runs
 
 Every ingest, retry and import, newest first, in views (Running, Finished, Failed). A run's page
 follows it live, with LightRAG's own log; **Cancel Run** stops it. When it ends: what happened to
-each document, **Retry Failed Documents** and **Retry Blocked Documents Redacted**.
+each document, **Retry Failed Documents** and **Retry Blocked Documents Redacted**. **Started
+between** keeps the runs started in a span of days: type the dates or choose them in the calendar.
 
 ## Documents
 
 Filter by status, search titles and source IDs, sort, select and delete or retry redacted. A
 document's page says why it failed and what that usually means, and shows its chunks, the
-entities and relations it added, the gateway blocks, and its text.
+entities and relations it added (each opens in the Graph), the gateway blocks, and its text.
+**Check Sources** checks that every document still has the records LightRAG needs to delete or
+re-extract it. If some are missing, it offers to rebuild them.
+
+## Graph
+
+Start from an entity, one of the most connected, or the whole graph. Choose the depth (hops) and
+the most entities to show. Entity types have colours that stay the same across the store; the
+legend names them and hides or shows a type.
+
+**On the canvas:**
+
+- click an entity or a relation for its details;
+- double-click an entity to load its neighbours;
+- Shift+click a second entity to compare the two (their direct relations, shared neighbours and
+  the shortest path in view);
+- **Focus** lays out one entity's neighbours around it.
+
+**The toolbar:** layouts (Force Atlas, Force Directed, Circular, Circle Pack, Random, Spread Out
+Overlaps), rotation, zoom, fit and full screen, **View Settings** (labels, relation labels, hiding
+unselected relations, dragging), and **Find in view**.
+
+**Table view** lists the same entities and relations, sortable, paged and filterable. It is the
+way through the graph with a screen reader.
+
+**Edits:** edit, create, merge or delete entities and relations from the details panel, or New
+Entity. Renaming to a name that exists offers to merge. Deletes and merges ask you to type the
+name. While an ingest runs, an edit waits for it.
+
+## Settings
+
+The configuration in effect, where each value came from, with secrets masked, and the versions.
+**Run Doctor** checks Python, the packages, the config file and the database, with no model calls.
+**Check the Gateway** makes 6 small calls with made-up text.
 
 ## Query
 

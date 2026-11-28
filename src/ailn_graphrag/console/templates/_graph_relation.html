@@ -8,6 +8,11 @@
 <h3 class="panel-h">Documents <span class="count">{{ relation.documents|length|number }}</span></h3>
 {% if relation.documents %}<ul class="panel-list">{% for d in relation.documents %}<li>{% if d.title is not none %}<a href="/stores/{{ store }}/documents/{{ d.doc_id }}">{{ d.title or d.name }}</a>{% elif d.name == "manual_creation" %}<span class="muted">Added by a graph edit</span>{% else %}{{ d.name }} <span class="muted">(not in the catalog)</span>{% endif %}</li>{% endfor %}</ul>
 {% else %}<p class="muted">None recorded.</p>{% endif %}
+{% set qs = {'src': relation.source, 'tgt': relation.target}|urlencode %}
+<div class="panel-actions">
+  <button class="btn secondary sm" type="button" hx-get="/stores/{{ store }}/graph/edit/relation?{{ qs }}" hx-target="#dialog-slot">Edit Relation</button>
+  <button class="btn-text danger-text" type="button" hx-get="/stores/{{ store }}/graph/edit/delete-relation?{{ qs }}" hx-target="#dialog-slot">Delete Relation</button>
+</div>
 <h3 class="panel-h">Between</h3>
 <ul class="panel-list"><li><a href="/stores/{{ store }}/graph?{{ {'label': relation.source}|urlencode }}" data-select-node="{{ relation.source }}">{{ relation.source }}</a></li><li><a href="/stores/{{ store }}/graph?{{ {'label': relation.target}|urlencode }}" data-select-node="{{ relation.target }}">{{ relation.target }}</a></li></ul>
 {% else %}

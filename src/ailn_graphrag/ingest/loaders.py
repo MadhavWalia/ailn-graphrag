@@ -54,6 +54,91 @@ class SourceDocument:
 Loader = Callable[[Mapping[str, Any]], Iterable[SourceDocument]]
 
 
+@dataclass(frozen=True)
+class LoaderOption:
+    """One option a loader declares (LDR-0054), so the console can draw a form for it and check
+    the values before planning. A loader carries them as ``loader.options = [LoaderOption(...)]``;
+    a loader that declares none is given its options as JSON."""
+
+    name: str
+    label: str
+    kind: str = "text"  # text, path, number, yes_no, choice
+    hint: str = ""
+    required: bool = False
+    default: Any = None
+    choices: tuple[str, ...] = ()
+
+
+KINDS = ("text", "path", "number", "yes_no", "choice")
+
+
+def describe(name: str, loader: Loader) -> dict[str, Any]:
+    """A loader's name, its first doc line, and its declared options (``None`` when undeclared)."""
+    load = getattr(loader, "__load__", None)
+    try:
+        target = load() if load else loader
+    except Exception:  # noqa: BLE001 - a plugin that can't be imported shows as undeclared, and fails when run
+        target = loader
+    doc = " ".join((target.__doc__ or "").strip().split("\n\n")[0].split())
+    summary = doc.replace("``", "").replace("`", "")  # docstring markup isn't for a form
+    if summary and not summary.endswith("."):
+        summary += "."
+    return {
+        "name": name,
+        "summary": getattr(target, "summary", None) or summary,
+        "options": getattr(target, "options", None),
+    }
+
+
+def describe_loaders() -> list[dict[str, Any]]:
+    """Every installed loader (built-ins and plugins), described for forms and the API."""
+    return [describe(name, loader) for name, loader in sorted(available_loaders().items())]
+
+
+def check_options(
+    options: list[LoaderOption] | None, values: Mapping[str, Any]
+) -> tuple[dict[str, Any], dict[str, str]]:
+    """Values typed into a loader's form, converted to their kinds, with an error per field.
+    Undeclared loaders take one ``json`` field holding a JSON object."""
+    import json
+
+    if options is None:
+        text = str(values.get("json") or "").strip() or "{}"
+        try:
+            parsed = json.loads(text)
+        except ValueError as exc:
+            return {}, {"json": f"This isn't valid JSON ({exc.msg} at line {exc.lineno}, column {exc.colno})."}
+        if not isinstance(parsed, dict):
+            return {}, {"json": 'Enter a JSON object, such as {"path": "docs"}.'}
+        return parsed, {}
+    out: dict[str, Any] = {}
+    errors: dict[str, str] = {}
+    for o in options:
+        raw = values.get(o.name)
+        text = "" if raw is None else str(raw).strip()
+        if o.kind == "yes_no":
+            out[o.name] = text in ("on", "true", "yes", "1")
+            continue
+        if not text:
+            if o.required:
+                errors[o.name] = f"Enter {o.label[:1].lower() + o.label[1:]}."
+            elif o.default is not None:
+                out[o.name] = o.default
+            continue
+        if o.kind == "number":
+            try:
+                out[o.name] = float(text) if "." in text else int(text)
+            except ValueError:
+                errors[o.name] = "Enter a number."
+        elif o.kind == "choice" and text not in o.choices:
+            errors[o.name] = f"Choose one of: {', '.join(o.choices)}."
+        elif o.kind == "path" and not Path(text).expanduser().exists():
+            errors[o.name] = f"There's no file or folder at {text} on this machine."
+        else:
+            out[o.name] = text
+    return out, errors
+
+
 def load_files(options: Mapping[str, Any]) -> Iterator[SourceDocument]:
     """``path`` (a file or a folder), ``recursive`` (default true). A file's source id is its path
     from the folder's parent (``docs/a/b.md`` for ``docs/a/b.md`` under ``docs``), so it stays the
@@ -69,6 +154,17 @@ def load_files(options: Mapping[str, Any]) -> Iterator[SourceDocument]:
         rel = path.relative_to(root)
         if path.is_file() and not any(part.startswith(".") for part in rel.parts):
             yield SourceDocument(f"{root.name}/{rel.as_posix()}", path=path, title=path.stem)
+
+
+load_files.summary = "Files from a folder or a single file on this machine; subfolders included unless you say."  # type: ignore[attr-defined]
+load_files.options = [  # type: ignore[attr-defined]
+    LoaderOption(
+        "path", "File or folder", "path", "A path on this machine, such as ~/docs/help-center.", required=True
+    ),
+    LoaderOption(
+        "recursive", "Include subfolders", "yes_no", "Every file under the folder, not only its own.", default=True
+    ),
+]
 
 
 def load_texts(options: Mapping[str, Any]) -> Iterator[SourceDocument]:
@@ -92,6 +188,7 @@ def _lazy(load: Callable[[], Loader]) -> Loader:
     def loader(options: Mapping[str, Any]) -> Iterable[SourceDocument]:
         return load()(options)
 
+    loader.__load__ = load  # type: ignore[attr-defined]  # describe() imports it only when asked
     return loader
 
 

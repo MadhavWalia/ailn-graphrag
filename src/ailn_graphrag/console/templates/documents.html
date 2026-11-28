@@ -3,6 +3,7 @@
 {% set title = "Documents" %}
 {% block lede %}<p>{{ total_docs|number }} document{{ "" if total_docs == 1 else "s" }} in {{ store }}{% if counts.failed %}, <span class="text-critical">{{ counts.failed|number }} failed</span>{% endif %}{% if counts.processed_with_blocks %}, <span class="text-caution">{{ counts.processed_with_blocks|number }} processed with blocks</span>{% endif %}.</p>{% endblock %}
 {% block actions %}
+<div class="actions"><a class="btn-text" href="/stores/{{ store }}/documents/repair">Check Sources</a></div>
 {% if counts.failed %}<div class="actions"><button class="btn secondary" type="button" hx-post="/stores/{{ store }}/documents/actions/retry-failed" aria-describedby="retry-all-hint">Retry Failed Documents</button><span class="visually-hidden" id="retry-all-hint">Retries every failed and unfinished document in {{ store }}.</span></div>{% endif %}
 {% endblock %}
 {% block main %}

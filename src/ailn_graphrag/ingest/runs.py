@@ -421,14 +421,25 @@ class Ingestor:
     }
 
     async def run_summaries(
-        self, store: str, *, view: str = "all", limit: int = 25, offset: int = 0
+        self,
+        store: str,
+        *,
+        view: str = "all",
+        limit: int = 25,
+        offset: int = 0,
+        since: datetime | None = None,
+        until: datetime | None = None,
     ) -> tuple[list[dict[str, Any]], int]:
         """A page of the store's runs, newest first, each with its document counts (no documents),
         and how many runs the view holds."""
         where = self.RUN_VIEWS[view]
+        # Started within [since, until): either end may be open.
+        when = "($2::timestamptz IS NULL OR r.started_at >= $2) AND ($3::timestamptz IS NULL OR r.started_at < $3)"
         total = await self.pool.fetchval(
-            f"SELECT count(*) FROM ailn.ingest_run r WHERE r.store = $1 AND ({where})",
+            f"SELECT count(*) FROM ailn.ingest_run r WHERE r.store = $1 AND ({where}) AND {when}",
             store,
+            since,
+            until,
         )
         rows = await self.pool.fetch(
             "SELECT r.run_id, r.kind, r.source, r.status, r.started_by, r.started_at, r.finished_at, r.progress,"
@@ -439,9 +450,11 @@ class Ingestor:
             " AS skipped,"
             " (SELECT count(*) FROM ailn.block b WHERE b.run_id = r.run_id) AS blocks"
             f" FROM ailn.ingest_run r LEFT JOIN ailn.run_document d ON d.run_id = r.run_id"
-            f" WHERE r.store = $1 AND ({where})"
-            " GROUP BY r.run_id ORDER BY r.started_at DESC LIMIT $2 OFFSET $3",
+            f" WHERE r.store = $1 AND ({where}) AND {when}"
+            " GROUP BY r.run_id ORDER BY r.started_at DESC LIMIT $4 OFFSET $5",
             store,
+            since,
+            until,
             limit,
             offset,
         )

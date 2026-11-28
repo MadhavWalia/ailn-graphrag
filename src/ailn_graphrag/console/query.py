@@ -181,8 +181,12 @@ def parse(form: Any) -> tuple[dict[str, Any], dict[str, str]]:
     return {"question": question, "output": output, "mode": mode, "params": params, "turn": turn}, errors
 
 
-def evidence_context(retrieval: Any, store: str) -> dict[str, Any]:
-    """What the "How the answer was found" accordions show."""
+EMBED_MAX = 300  # Graph Looked At draws up to this many entities; beyond, the tables and Open in Graph
+
+
+def evidence_context(retrieval: Any, store: str, slots: dict[str, int] | None = None) -> dict[str, Any]:
+    """What the "How the answer was found" accordions show. ``slots`` colours entity types as the
+    Graph page does (the store's ranking), for the drawn Graph Looked At (LDR-0049)."""
     data = retrieval if isinstance(retrieval, dict) else retrieval.__dict__
     refs = []
     for r in data.get("references") or []:
@@ -202,12 +206,39 @@ def evidence_context(retrieval: Any, store: str) -> dict[str, Any]:
     chunks = [{**c, "ref": by_file.get(c.get("file_path"))} for c in data.get("chunks") or []]
     graph = data.get("graph")
     graph = graph if isinstance(graph, dict) else (graph.__dict__ if graph is not None else {})
+    nodes = [n if isinstance(n, dict) else n.__dict__ for n in graph.get("nodes") or []]
+    edges = [e if isinstance(e, dict) else e.__dict__ for e in graph.get("edges") or []]
+    degree: dict[str, int] = {}
+    for e in edges:
+        for end in (e.get("source"), e.get("target")):
+            degree[end] = degree.get(end, 0) + 1
+    embed_nodes = []
+    for n in nodes:
+        kind = ((n.get("properties") or {}).get("entity_type") or "UNKNOWN").strip() or "UNKNOWN"
+        embed_nodes.append(
+            {"id": n.get("id"), "type": kind, "slot": (slots or {}).get(kind, 0), "degree": degree.get(n.get("id"), 0)}
+        )
+    embed = {
+        "nodes": embed_nodes,
+        "edges": [
+            {
+                "source": e.get("source"),
+                "target": e.get("target"),
+                "keywords": ((e.get("properties") or {}).get("keywords") or "").strip(),
+            }
+            for e in edges
+        ],
+    }
+    hub = max(embed_nodes, key=lambda n: n["degree"])["id"] if embed_nodes else None
     return {
         "store": store,
         "mode": data.get("mode"),
         "keywords": data.get("keywords") or {},
-        "nodes": [n if isinstance(n, dict) else n.__dict__ for n in graph.get("nodes") or []],
-        "edges": [e if isinstance(e, dict) else e.__dict__ for e in graph.get("edges") or []],
+        "nodes": nodes,
+        "edges": edges,
+        "embed": embed,
+        "embed_drawn": 0 < len(nodes) <= EMBED_MAX,
+        "hub": hub,
         "entities": data.get("entities") or [],
         "relations": data.get("relations") or [],
         "chunks": chunks,
@@ -247,7 +278,7 @@ async def query_page(request: Request, store: str) -> Response:
 
 
 def _fragment(request: Request, template: str, context: dict[str, Any]) -> str:
-    return request.app.state.console.templates.get_template(template).render(context)
+    return request.app.state.console.templates.get_template(template).render({"request": request, **context})
 
 
 def _problem(kind: str, exc: BaseException | None = None) -> tuple[str, str]:
@@ -282,7 +313,12 @@ async def run(request: Request, store: str) -> Response:
             body = _fragment(
                 request,
                 "_query_result.html",
-                {"kind": "retrieval", **evidence_context(retrieval, store), "open": True, "turn": asked["turn"]},
+                {
+                    "kind": "retrieval",
+                    **evidence_context(retrieval, store, await _slots(handle)),
+                    "open": True,
+                    "turn": asked["turn"],
+                },
             )
         else:
             text = await handle.prompt(asked["question"], context_only=asked["output"] == "context", **asked["params"])
@@ -324,6 +360,8 @@ async def stream(request: Request, store: str) -> Response:
             _fragment(request, "_notice.html", {"tone": "critical", "heading": heading, "message": advice}), 200
         )
 
+    slots = await _slots(handle)
+
     async def gen() -> AsyncIterator[str]:
         text, rendered_at, evidence, seen_stage = "", 0.0, None, None
         turn, refs = asked["turn"], set()
@@ -346,7 +384,7 @@ async def stream(request: Request, store: str) -> Response:
                         seen_stage = stage
                         yield _sse("stage", stage)
                 elif event.kind == "evidence":
-                    evidence = evidence_context(event.data, store)
+                    evidence = evidence_context(event.data, store, slots)
                     refs = {str(r["id"]) for r in evidence["references"] if r.get("id")}
                     yield _sse(
                         "evidence",
@@ -413,3 +451,13 @@ async def stream(request: Request, store: str) -> Response:
 def _sse(name: str, data: str) -> str:
     lines = "\n".join(f"data: {line}" for line in data.splitlines() or [""])
     return f"event: {name}\n{lines}\n\n"
+
+
+async def _slots(handle: Any) -> dict[str, int]:
+    """Entity types' colour slots, as on the Graph page (one cheap SQL read)."""
+    from .graph import palette
+
+    try:
+        return palette((await handle.graph.summary()).types)
+    except Exception:  # noqa: BLE001 - colours are a nicety; the evidence still shows
+        return {}

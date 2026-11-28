@@ -59,6 +59,7 @@ def view_params(q: Any) -> dict[str, Any]:
         "rsrc": (q.get("rsrc") or "").strip()[:300] or None,
         "rtgt": (q.get("rtgt") or "").strip()[:300] or None,
         "webgl_off": q.get("webgl") == "0",
+        "q": (q.get("q") or "").strip()[:200],
         "esort": sort,
         "edir": q.get("edir") if q.get("edir") in ("asc", "desc") else ("desc" if sort == "relations" else "asc"),
         "rsort": rsort,
@@ -140,6 +141,7 @@ async def graph_page(request: Request, store: str) -> Response:
             "sel",
             "rsrc",
             "rtgt",
+            "q",
             "esort",
             "edir",
             "rsort",
@@ -167,6 +169,7 @@ async def graph_page(request: Request, store: str) -> Response:
         "legend": [],
         "selected": None,
         "relation": None,
+        "other_types": [],
         "link": link,
     }
     if summary.entities and (
@@ -181,6 +184,7 @@ async def graph_page(request: Request, store: str) -> Response:
         data = graph_data(sub, slots)
         page["data"] = data
         page["legend"] = legend(data["nodes"], slots)
+        page["other_types"] = sorted({n["type"] for n in data["nodes"] if not n["slot"]}, key=str.lower)[:12]
         if p["view"] == "table":
             page.update(_tables(data, p, link))
         if p["sel"]:
@@ -194,7 +198,20 @@ async def graph_page(request: Request, store: str) -> Response:
 def _tables(data: dict[str, Any], p: dict[str, Any], link: Any) -> dict[str, Any]:
     """The Table view's two tables, each sorted and paged on its own (DLS Table, Pagination)."""
     key = ENTITY_SORTS[p["esort"]]
-    nodes = sorted(data["nodes"], key=lambda n: (n[key].lower() if isinstance(n[key], str) else n[key], n["id"]))
+    text = p["q"].lower()
+    shown_nodes = (
+        [n for n in data["nodes"] if text in n["id"].lower() or text in n["type"].lower()] if text else data["nodes"]
+    )
+    shown_edges = (
+        [
+            e
+            for e in data["edges"]
+            if text in e["source"].lower() or text in e["target"].lower() or text in e["keywords"].lower()
+        ]
+        if text
+        else data["edges"]
+    )
+    nodes = sorted(shown_nodes, key=lambda n: (n[key].lower() if isinstance(n[key], str) else n[key], n["id"]))
     if p["edir"] == "desc":
         nodes.reverse()
     epg = paging(len(nodes), p["ep"], p["eper"] if p["eper"] in PER_PAGE else TABLE_PER)
@@ -206,7 +223,7 @@ def _tables(data: dict[str, Any], p: dict[str, Any], link: Any) -> dict[str, Any
         other = "target" if rkey == "source" else "source"
         return (e[rkey].lower(), e[other].lower())
 
-    edges = sorted(data["edges"], key=relation_order, reverse=p["rdir"] == "desc")
+    edges = sorted(shown_edges, key=relation_order, reverse=p["rdir"] == "desc")
     rpg = paging(len(edges), p["rp"], p["rper"] if p["rper"] in PER_PAGE else TABLE_PER)
 
     def entity_link(page: int | None = None, per: int | None = None) -> str:
@@ -248,7 +265,8 @@ async def _entity_context(handle: Any, name: str, slots: dict[str, int]) -> dict
     except EntityNotFoundError:
         return None
     kind = (entity.entity_type or "UNKNOWN").strip() or "UNKNOWN"
-    return {"entity": entity, "slot": slots.get(kind, 0), "type": kind}
+    relations = await handle.graph.relations_of(name, 200)
+    return {"entity": entity, "slot": slots.get(kind, 0), "type": kind, "relations": relations}
 
 
 async def _relation(handle: Any, src: str, tgt: str) -> Any:
@@ -284,3 +302,53 @@ async def suggest(request: Request, store: str, q: str = "") -> Response:
     handle = await request.app.state.rag.store(store)
     names = await suggestions(handle.graph, text, 10) if text else []
     return JSONResponse(names)
+
+
+@router.get("/stores/{store}/graph/fragment")
+async def fragment(request: Request, store: str, label: str, depth: int = 1, max: int = 200) -> Response:
+    """A subgraph as JSON for the island: Expand (one entity's neighbourhood) and Load More."""
+    handle = await request.app.state.rag.store(store)
+    slots = palette((await handle.graph.summary()).types)
+    depth = depth if depth in DEPTHS else 1
+    limit = max if max in MAX_NODES or max == 200 else 200
+    if label != "*" and not await handle.graph.entity_exists(label):
+        return JSONResponse({"nodes": [], "edges": [], "truncated": False, "missing": True})
+    sub = await handle.graph.subgraph(label, depth=depth, max_nodes=limit)
+    return JSONResponse(graph_data(sub, slots))
+
+
+@router.get("/stores/{store}/graph/compare")
+async def compare(request: Request, store: str, a: str, b: str) -> Response:
+    """Two entities side by side: their direct relations and shared neighbours (the island adds the
+    shortest paths it finds in the loaded graph)."""
+    handle = await request.app.state.rag.store(store)
+    try:
+        left, right = await handle.graph.entity(a), await handle.graph.entity(b)
+    except EntityNotFoundError:
+        left = right = None
+    direct = []
+    shared: list[str] = []
+    if left and right:
+        for src, tgt in ((a, b), (b, a)):
+            relation = await _relation(handle, src, tgt)
+            if relation is not None:
+                direct.append(relation)
+        shared = sorted(set(left.neighbours) & set(right.neighbours) - {a, b}, key=str.lower)
+    return request.app.state.console.templates.TemplateResponse(
+        request,
+        "_graph_compare.html",
+        {"store": store, "a": a, "b": b, "found": bool(left and right), "direct": direct, "shared": shared},
+    )
+
+
+@router.get("/stores/{store}/graph/entity-chunks")
+async def entity_chunks(request: Request, store: str, name: str) -> Response:
+    """An entity's source chunks, for the panel's Chunks accordion (loaded when opened)."""
+    handle = await request.app.state.rag.store(store)
+    try:
+        chunks = await handle.graph.entity_chunks(name, 20)
+    except EntityNotFoundError:
+        chunks = None
+    return request.app.state.console.templates.TemplateResponse(
+        request, "_graph_chunks.html", {"store": store, "chunks": chunks}
+    )

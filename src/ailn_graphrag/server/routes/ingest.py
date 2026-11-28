@@ -215,6 +215,19 @@ async def retry(request: Request, store: str, body: RetryIn) -> dict[str, Any]:
     return _accepted(run_id)
 
 
+@router.get("/loaders")
+async def loaders() -> list[dict[str, Any]]:
+    """Installed loaders, each with its declared options (LDR-0054; ``null`` when undeclared)."""
+    from dataclasses import asdict
+
+    from ailn_graphrag.ingest.loaders import describe_loaders
+
+    return [
+        {**d, "options": [asdict(o) for o in d["options"]] if d["options"] is not None else None}
+        for d in describe_loaders()
+    ]
+
+
 # --- runs -------------------------------------------------------------------------------------------
 
 

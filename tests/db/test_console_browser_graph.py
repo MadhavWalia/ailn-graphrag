@@ -37,12 +37,12 @@ def test_start_draw_and_select(chromium, site, graph_store, width, scheme):
     # Selecting a neighbour from the panel selects it in the canvas, updates the panel and the URL.
     page.goto(f"{site}/stores/{graph_store}/graph?label=*&sel=Hub%201")
     page.locator("#graph-panel .panel-name", has_text="Hub 1").wait_for()
-    page.locator("#graph-panel").get_by_role("link", name="Hub 2", exact=True).click()
-    page.locator("#graph-panel .panel-name", has_text="Hub 2").wait_for()
-    assert "sel=Hub+2" in page.url or "sel=Hub%202" in page.url
-    # Focus stays on the link; the selection is announced, and a ring marks the node on the canvas.
-    assert page.locator("#graph-announce").inner_text() == "Showing the details of Hub 2."
-    assert page.locator("[data-ring]").is_visible()
+    assert page.locator("[data-ring]").is_visible()  # a ring marks the selected entity on the canvas
+    # A relation in the panel's list selects that relation; focus stays, the change is announced.
+    page.locator("#graph-panel").get_by_role("link", name="To Hub 2").click()
+    page.locator("#graph-panel .panel-name", has_text="→").wait_for()
+    assert "rsrc=Hub" in page.url
+    assert page.locator("#graph-announce").inner_text() == "Showing the relation from Hub 1 to Hub 2."
     assert "Table view" in page.locator(".graph-keys").inner_text()  # the keyboard route is said
     _shot(page, f"graph-{width}-{scheme}")
     assert watch.problems == []

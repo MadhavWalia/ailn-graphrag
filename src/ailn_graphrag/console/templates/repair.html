@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% set title = "Check Sources" %}
+{% block lede %}<p>Checks that every document in {{ store }} still has the records LightRAG needs to delete or re-extract it, and that no entity or relation has lost its source.</p>{% endblock %}
+{% block main %}
+<p class="crumbs"><a href="/stores/{{ store }}/documents">Documents</a></p>
+{% if running %}<div class="notice caution"><strong>An ingest is running in {{ store }}.</strong><p>The check waits until it finishes, then runs.</p></div>{% endif %}
+<section class="panel repair" aria-labelledby="check-title">
+  <h2 id="check-title">Check the sources</h2>
+  <p>LightRAG keeps, for each document, the entities and relations it produced. When those records go missing (after an interrupted delete, for example), deleting or retrying that document fails with “recovery anchor row(s) missing”. The check reads them all; it changes nothing. On a large store it takes a while.</p>
+  <div id="repair-result" aria-live="polite">
+    <p><button class="btn primary" type="button" hx-post="/stores/{{ store }}/documents/repair/check" hx-target="#repair-result">Check Sources</button></p>
+  </div>
+</section>
+{% endblock %}

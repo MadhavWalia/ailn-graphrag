@@ -1,0 +1,4 @@
+{# The chunks an entity was extracted from (the panel's Chunks accordion). #}
+{% if chunks is none %}<p class="muted">It isn't in {{ store }} any more.</p>
+{% elif not chunks %}<p class="muted">No source chunks are recorded: it was added by a graph edit.</p>
+{% else %}<ol class="chunks entity-chunks">{% for c in chunks %}<li><p class="chunk-meta">{% if c.document and c.document.title is not none %}<a href="/stores/{{ store }}/documents/{{ c.document.doc_id }}">{{ c.document.title or c.document.name }}</a>{% elif c.document %}{{ c.document.name }}{% endif %}</p><div class="chunk-text">{{ c.content }}</div></li>{% endfor %}</ol>{% endif %}

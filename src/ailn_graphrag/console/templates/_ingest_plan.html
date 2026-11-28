@@ -16,7 +16,7 @@
   </ul>
   {% if counts.replaced %}<div class="notice caution"><p>{{ counts.replaced|number }} document{{ "" if counts.replaced == 1 else "s" }} will be replaced: the old version{{ "" if counts.replaced == 1 else "s" }} and what {{ "it" if counts.replaced == 1 else "they" }} added to the graph are deleted first.</p></div>{% endif %}
   {% if problems %}<div class="notice caution"><strong>Some files weren't uploaded.</strong><ul class="error-list">{% for p in problems %}<li>{{ p }}</li>{% endfor %}</ul></div>{% endif %}
-  {% if kind == "files" %}
+  {% if kind in ("files", "loader") %}
   <div class="table-wrap">
     <table class="stack">
       <caption class="visually-hidden">Each document and what will happen to it</caption>
@@ -27,10 +27,12 @@
     </table>
   </div>
   {% if more %}<p class="help">And {{ more|number }} more; the counts above cover them all.</p>{% endif %}
+  {% if kind == "files" %}
   {% for k, v in hidden.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}" form="files-start">{% endfor %}
   <form id="files-start" class="actions paired" hx-post="/stores/{{ store }}/ingest/files/start">
     {% if to_index %}<button class="btn primary" type="submit">Start Ingest</button>{% endif %}
   </form>
+  {% endif %}
   {% else %}
   <p class="plan-doc">{{ rows[0].source_id }}: {{ outcome_words.get(rows[0].outcome, rows[0].outcome) }}.</p>
   {% for k, v in hidden.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}

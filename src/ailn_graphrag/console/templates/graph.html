@@ -7,6 +7,7 @@
 </ol>
 <p class="actions-line"><a class="btn secondary cta" href="/stores/{{ store }}/graph?label=*&depth={{ p.depth }}&max={{ p.max }}{% if p.view == 'table' %}&view=table{% endif %}">Show the Whole Graph</a></p>
 {%- endmacro %}
+{% block actions %}{% if summary.entities %}<div class="actions"><button class="btn secondary" type="button" hx-get="/stores/{{ store }}/graph/edit/new-entity" hx-target="#dialog-slot">New Entity</button></div>{% endif %}{% endblock %}
 {% block main %}
 {% if not summary.entities %}
 <section class="empty" aria-labelledby="empty-title">
@@ -16,6 +17,11 @@
 </section>
 {% else %}
 {# The control bar: a GET form, so every view is a URL (Back, refresh, links). #}
+{% if data %}
+{# A graph is on screen: the query folds into a one-line summary, so the canvas gets the screen. #}
+<div class="graph-query-row">
+  <details class="graph-query fold" data-graph-query>
+    <summary><span class="when-closed">Change the start:</span><span class="when-open">Hide the start:</span> <span class="count">{{ "Every entity" if p.label == "*" else p.label }} · depth {{ p.depth }} · up to {{ p.max|number }} entities</span></summary>
 <div class="graph-bar-wrap">
 <form class="graph-bar" id="graph-bar" method="get" action="/stores/{{ store }}/graph" novalidate data-graph-bar>
   <div class="field graph-start">
@@ -53,7 +59,12 @@
     </details>
   </div>
   <div class="graph-bar-actions"><button class="btn primary" type="submit">{{ "Show Tables" if p.view == "table" else "Show Graph" }}</button></div>
-  {% if data and not p.webgl_off %}{# DLS segmented_control2: no disabled segment; the notice says why #}
+</form>
+</div>
+  </details>
+  {% if not p.webgl_off %}{# DLS segmented_control2: no disabled segment; the notice says why #}
+<form class="view-form" method="get" action="/stores/{{ store }}/graph">
+  {% for k in ("label", "depth", "max") %}<input type="hidden" name="{{ k }}" value="{{ p[k] }}">{% endfor %}
   <fieldset class="field graph-view">
     <legend class="visually-hidden">View</legend>
     <div class="segmented" role="radiogroup" aria-label="View">
@@ -61,9 +72,51 @@
       <label><input type="radio" name="view" value="table"{% if p.view == "table" %} checked{% endif %} data-view><svg class="icon" aria-hidden="true"><use href="#i-tick"/></svg>Table</label>
     </div>
   </fieldset>
+  <noscript><button class="btn secondary sm" type="submit">Switch View</button></noscript>
+</form>
   {% endif %}
+</div>
+{% else %}
+<div class="graph-bar-wrap">
+<form class="graph-bar" id="graph-bar" method="get" action="/stores/{{ store }}/graph" novalidate data-graph-bar>
+  <div class="field graph-start">
+    <label for="graph-label">Start from</label>
+    <p class="help" id="graph-label-hint">An entity's name, or * for every entity.</p>
+    <div class="search-input combo" data-combo>
+      <input id="graph-label" type="text" name="label" value="{{ p.label }}" placeholder="Search entities by name" autocomplete="off" spellcheck="false"
+        role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="graph-suggest" aria-describedby="graph-label-hint">
+      <button type="button" class="search-clear" data-clear aria-label="Clear the start"{% if not p.label %} hidden{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+      <span class="search-busy" data-busy hidden aria-hidden="true"></span>
+      <svg class="icon search-icon" aria-hidden="true"><use href="#i-search"/></svg>
+      <ul class="menu combo-list" id="graph-suggest" role="listbox" aria-label="Entities" hidden></ul>
+    </div>
+  </div>
+  <div class="field stepper-field">
+    <label for="graph-depth">Depth</label>
+    <p class="help" id="graph-depth-hint">1 to 5 hops.</p>
+    <div class="stepper" data-stepper data-min="1" data-max="5">
+      <input id="graph-depth" name="depth" value="{{ p.depth }}" inputmode="numeric" autocomplete="off" role="spinbutton"
+        aria-valuemin="1" aria-valuemax="5" aria-valuenow="{{ p.depth }}" aria-describedby="graph-depth-hint graph-depth-error">
+      <button type="button" class="step" data-step="-1" aria-label="Decrease depth"{% if p.depth <= 1 %} disabled{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-minus"/></svg></button>
+      <span class="step-divider" aria-hidden="true"></span>
+      <button type="button" class="step" data-step="1" aria-label="Increase depth"{% if p.depth >= 5 %} disabled{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
+    </div>
+    <p class="form-error" id="graph-depth-error" hidden></p>
+  </div>
+  <div class="field pick-field-wrap">
+    <span class="label" id="graph-max-label">Max entities</span>
+    <p class="help" id="graph-max-hint">Most shown at once.</p>
+    <details class="menu-pop composer-menu choose" data-choose>
+      <summary class="pick-field" aria-labelledby="graph-max-label graph-max-value" aria-describedby="graph-max-hint"><span id="graph-max-value" data-choice-label>{{ p.max|number }}</span><svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg></summary>
+      <div class="menu menu-choices" role="radiogroup" aria-labelledby="graph-max-label">
+        {% for n in max_options %}<label><input type="radio" name="max" value="{{ n }}"{% if n == p.max %} checked{% endif %}><span><strong>{{ n|number }}</strong></span><svg class="icon tick" aria-hidden="true"><use href="#i-tick"/></svg></label>{% endfor %}
+      </div>
+    </details>
+  </div>
+  <div class="graph-bar-actions"><button class="btn primary" type="submit">{{ "Show Tables" if p.view == "table" else "Show Graph" }}</button></div>
 </form>
 </div>
+{% endif %}
 
 {% if not p.label %}
 <section class="graph-start-empty" aria-labelledby="start-title">
@@ -97,20 +150,69 @@
   <div class="graph-legend">
     <h2 class="visually-hidden" id="legend-title">Entity types</h2>
     <ul class="legend" aria-labelledby="legend-title">
-      {% for row in legend %}<li><span class="swatch cat-{{ row.slot }}" aria-hidden="true"></span>{{ row.type }} <span class="count">{{ row.count|number }}</span></li>{% endfor %}
+      {% for row in legend %}<li>{% if p.view == "graph" %}<button type="button" class="legend-toggle" aria-pressed="true" data-slot="{{ row.slot }}"{% if row.slot == 0 %} data-other{% else %} data-type="{{ row.type }}"{% endif %}><span class="swatch cat-{{ row.slot }}" aria-hidden="true"></span>{{ row.type }} <span class="count">{{ row.count|number }}</span><span class="visually-hidden"> shown</span></button>{% else %}<span class="swatch cat-{{ row.slot }}" aria-hidden="true"></span>{{ row.type }} <span class="count">{{ row.count|number }}</span>{% endif %}</li>{% endfor %}
     </ul>
+    {% if other_types %}<p class="help legend-other">Other: {{ other_types|join(", ") }}.</p>{% endif %}
   </div>
 </div>
 <div class="graph-layout{% if data.truncated or p.webgl_off %} has-notice{% endif %}" data-graph data-store="{{ store }}" data-label="{{ p.label }}" data-view="{{ p.view }}" data-bundle="{{ console.asset('vendor/graph/graph-bundle.js') }}">
   <div class="graph-main">
     {% if p.view == "graph" %}
-    <div class="graph-canvas" id="graph-canvas" role="img" aria-label="Graph of {{ data.nodes|length|number }} entities and {{ data.edges|length|number }} relations{% if p.label != '*' %} around {{ p.label }}{% endif %}.">
+    <div class="graph-toolbar" role="toolbar" aria-label="Graph view" data-toolbar>
+      <details class="menu-pop" data-layout-menu>
+        <summary class="btn-text">Layout<svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg></summary>
+        <div class="menu">
+          {% for key, name in (("fa2", "Force Atlas"), ("force", "Force Directed"), ("circular", "Circular"), ("circlepack", "Circle Pack"), ("random", "Random"), ("noverlap", "Spread Out Overlaps")) %}<button type="button" class="layout-choice" data-layout="{{ key }}" aria-pressed="{{ 'true' if key == 'fa2' else 'false' }}"><span>{{ name }}</span><svg class="icon tick" aria-hidden="true"><use href="#i-tick"/></svg></button>{% endfor %}
+        </div>
+      </details>
+      <button class="btn-text" type="button" data-layout-stop hidden>Stop Layout</button>
+      <span class="toolbar-sep" aria-hidden="true"></span>
+      {% for key, label, icon in (("rotate-left", "Rotate Left", "rotate-left"), ("rotate-right", "Rotate Right", "rotate-right"), ("zoom-in", "Zoom In", "plus"), ("zoom-out", "Zoom Out", "minus"), ("fit", "Fit to View", "fit"), ("fullscreen", "Full Screen", "fullscreen")) %}
+      <button class="icon-btn" type="button" data-camera="{{ key }}" aria-label="{{ label }}" title="{{ label }}"><svg class="icon" aria-hidden="true"><use href="#i-{{ icon }}"/></svg></button>
+      {% endfor %}
+      <span class="toolbar-sep" aria-hidden="true"></span>
+      <details class="menu-pop" data-settings-menu>
+        <summary class="btn-text">View Settings<svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg></summary>
+        <div class="menu menu-checks">
+          {% for key, label, on in (("labels", "Entity labels", True), ("edgeLabels", "Relation labels", False), ("hideEdges", "Hide unselected relations", False), ("drag", "Drag entities", False)) %}
+          <label><input type="checkbox" data-setting="{{ key }}"{% if on %} checked{% endif %}> {{ label }}</label>
+          {% endfor %}
+          <button type="button" data-settings-reset>Reset to Default</button>
+        </div>
+      </details>
+      <div class="find-in-view">
+        <label class="find-label" for="graph-find">Find in view</label>
+        <input id="graph-find" type="text" placeholder="An entity's name" autocomplete="off" spellcheck="false" aria-describedby="graph-find-result" data-find>
+        <span class="find-result" id="graph-find-result" aria-live="polite"></span>
+      </div>
+    </div>
+    <div class="graph-canvas" id="graph-canvas" tabindex="0" role="application" aria-roledescription="graph" aria-describedby="graph-keys-hint" aria-label="Graph of {{ data.nodes|length|number }} entities and {{ data.edges|length|number }} relations{% if p.label != '*' %} around {{ p.label }}{% endif %}.">
       <p class="graph-loading" data-graph-loading>Drawing the graph…</p>
       <span class="graph-ring" data-ring hidden aria-hidden="true"></span>
     </div>
     <p class="graph-picked" data-picked hidden><span data-picked-name></span> is selected. <a href="#graph-panel">See its details below</a>.</p>
-    <p class="help graph-keys">To move through the graph with a keyboard or a screen reader, use the <a href="{{ link(view='table') }}">Table view</a>.</p>
+    <p class="help graph-keys" id="graph-keys-hint">On the graph, the arrow keys move between entities, Enter shows the details and Escape clears. With a screen reader, the <a href="{{ link(view='table') }}">Table view</a> lists everything shown here.</p>
+    <details class="fold graph-help"><summary><span class="when-closed">Show how to use the graph</span><span class="when-open">Hide how to use the graph</span></summary>
+      <dl class="keys">
+        <div><dt>Select</dt><dd>Click an entity or a relation. Shift+click a second entity to compare the two.</dd></div>
+        <div><dt>Expand</dt><dd>Double-click an entity to load its neighbours.</dd></div>
+        <div><dt>Move</dt><dd>Drag the background to pan; the wheel zooms. Turn on Drag Entities in View Settings to move entities.</dd></div>
+        <div><dt>Keyboard</dt><dd>Tab to the graph, then the arrow keys move to the nearest neighbour in that direction, Enter shows its details, + and − zoom, 0 fits, Escape clears the selection, and / finds in view.</dd></div>
+      </dl>
+    </details>
     {% else %}
+    <form class="table-filter" method="get" action="/stores/{{ store }}/graph" role="search">
+      {% for k in ("label", "depth", "max", "view", "esort", "edir", "rsort", "rdir", "eper", "rper") %}{% if p[k] not in (None, "") %}<input type="hidden" name="{{ k }}" value="{{ p[k] }}">{% endif %}{% endfor %}
+      <div class="field">
+        <label for="graph-filter">Filter the tables</label>
+        <p class="help" id="graph-filter-hint">Part of a name, a type or a keyword.</p>
+        <div class="filter-row">
+          <div class="search-input"><input id="graph-filter" type="search" name="q" value="{{ p.q }}" placeholder="Search names, types and keywords" autocomplete="off" aria-describedby="graph-filter-hint"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg></div>
+          <button class="btn secondary" type="submit">Filter</button>
+          {% if p.q %}<a class="btn-text" href="{{ link(q=None, ep=1, rp=1) }}">Clear Filter</a>{% endif %}
+        </div>
+      </div>
+    </form>
     {% include "_graph_table.html" %}
     {% endif %}
   </div>
@@ -124,6 +226,7 @@
   </aside>
 </div>
 <p class="visually-hidden" id="graph-announce" role="status" aria-live="polite"></p>
+<div id="dialog-slot"></div>
 <script type="application/json" id="graph-data">{{ data|tojson }}</script>
 {% endif %}
 {% endif %}

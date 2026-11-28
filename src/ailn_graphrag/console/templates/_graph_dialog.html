@@ -1,0 +1,118 @@
+{# Graph edit dialogs (C03 "Edit"): each says what it will do before it acts. #}
+{% import "_forms.html" as f %}
+{% macro textarea(id, name, label, value, error) -%}
+<div class="field{% if error %} has-error{% endif %}">
+  <label for="{{ id }}">{{ label }}</label>
+  <textarea id="{{ id }}" name="{{ name }}" rows="4" maxlength="4000"{% if error %} aria-invalid="true" aria-describedby="{{ id }}-error"{% endif %}>{{ value or "" }}</textarea>
+  {% if error %}<p class="form-error" id="{{ id }}-error">{{ error }}</p>{% endif %}
+</div>
+{%- endmacro %}
+{% set titles = {
+  "entity": "Edit " ~ (form.old or form.name or ""),
+  "new-entity": "New Entity",
+  "delete-entity": "Delete " ~ (form.old or form.name or "") ~ "?",
+  "relation": "Edit the relation",
+  "new-relation": "New Relation",
+  "delete-relation": "Delete the relation?",
+  "merge": "Merge entities",
+} %}
+<dialog class="confirm graph-dialog" id="graph-dialog" aria-labelledby="graph-dialog-title" data-auto-open>
+  <form hx-post="/stores/{{ store }}/graph/edit/{{ kind }}" novalidate>
+    <h2 id="graph-dialog-title">{{ titles[kind] }}</h2>
+    {% if running %}<div class="notice caution slim"><p>An ingest is running in {{ store }}. This edit waits until it finishes, then applies.</p></div>{% endif %}
+    {% if errors.form %}<div class="notice critical slim" role="alert"><p>LightRAG refused the edit: {{ errors.form }}</p></div>{% endif %}
+    {% if gone %}
+    <div class="notice caution slim"><p>It isn't in {{ store }} any more: it may have been renamed, merged or deleted. Close this and show the graph again.</p></div>
+    <div class="actions paired"><button class="btn secondary" type="button" data-close-dialog>Close</button></div>
+    {% else %}
+
+    {% if kind == "entity" %}
+    {% set old = form.old or form.name %}
+    <input type="hidden" name="old" value="{{ old }}">
+    {{ f.text("ge-name", "name", "Name", form.name, "Renaming moves its relations to the new name.", errors.name, extra='maxlength="300" data-focus data-name-check data-old="' ~ old|e ~ '"') }}
+    <div class="field check-field" data-merge-option{% if not clash %} hidden{% endif %}>
+      <label class="field check" for="ge-merge"><input id="ge-merge" type="checkbox" name="merge"{% if form.merge %} checked{% endif %} aria-describedby="ge-merge-hint"> Merge into it</label>
+      <p class="help" id="ge-merge-hint">That name is taken. Merging moves {{ old }}'s relations to it and combines the descriptions.</p>
+    </div>
+    {{ f.text("ge-type", "type", "Type", form.type, "Such as person, organization, product.", errors.type, extra='maxlength="100"') }}
+    {{ textarea("ge-description", "description", "Description", form.description, errors.description) }}
+    <div class="actions paired">
+      <button class="btn primary" type="submit">Save Entity</button>
+      <button class="btn secondary" type="button" data-close-dialog>Cancel</button>
+    </div>
+
+    {% elif kind == "new-entity" %}
+    <p>An entity added by hand. Its documents show as “Added by a graph edit”.</p>
+    {{ f.text("ge-name", "name", "Name", form.name, None, errors.name, extra='maxlength="300" data-focus data-name-check data-old=""') }}
+    {{ f.text("ge-type", "type", "Type", form.type, "Such as person, organization, product.", errors.type, extra='maxlength="100"') }}
+    {{ textarea("ge-description", "description", "Description", form.description, errors.description) }}
+    <div class="actions paired">
+      <button class="btn primary" type="submit">Create Entity</button>
+      <button class="btn secondary" type="button" data-close-dialog>Cancel</button>
+    </div>
+
+    {% elif kind == "delete-entity" %}
+    {% set old = form.old or form.name %}
+    <input type="hidden" name="old" value="{{ old }}">
+    <p id="ge-scope">This deletes {{ old }} and its {{ relations|number }} relation{{ "" if relations == 1 else "s" }}. The documents it came from stay. This can't be undone.</p>
+    {{ f.text("ge-confirm", "confirm", "Type " ~ old ~ " to confirm", form.confirm, None, errors.confirm, extra='spellcheck="false" autocapitalize="off" data-focus') }}
+    <div class="actions paired">
+      <button class="btn danger" type="submit">Delete Entity</button>
+      <button class="btn secondary" type="button" data-close-dialog>Cancel</button>
+    </div>
+
+    {% elif kind in ("relation", "new-relation") %}
+    {% if kind == "relation" %}
+    <input type="hidden" name="source" value="{{ form.source or relation.source }}"><input type="hidden" name="target" value="{{ form.target or relation.target }}">
+    <p>{{ form.source or relation.source }} <span aria-hidden="true">→</span><span class="visually-hidden"> to </span> {{ form.target or relation.target }}</p>
+    {% else %}
+    {{ f.text("ge-source", "source", "From", form.source, "An entity's name.", errors.source, extra='maxlength="300" data-focus') }}
+    {{ f.text("ge-target", "target", "To", form.target, "An entity's name.", errors.target, extra='maxlength="300"') }}
+    {% endif %}
+    {{ f.text("ge-keywords", "keywords", "Keywords", form.keywords, "Separated by commas, such as part of, owns.", errors.keywords, optional=True, extra='maxlength="500"' ~ (' data-focus' if kind == "relation" else '')) }}
+    {{ textarea("ge-description", "description", "Description", form.description, errors.description) }}
+    {{ f.text("ge-weight", "weight", "Weight", form.weight, "A number above 0; higher means stronger.", errors.weight, extra='inputmode="decimal"') }}
+    <div class="actions paired">
+      <button class="btn primary" type="submit">{{ "Save Relation" if kind == "relation" else "Create Relation" }}</button>
+      <button class="btn secondary" type="button" data-close-dialog>Cancel</button>
+    </div>
+
+    {% elif kind == "delete-relation" %}
+    <input type="hidden" name="source" value="{{ relation.source }}"><input type="hidden" name="target" value="{{ relation.target }}">
+    <p>This deletes the relation {{ relation.source }} → {{ relation.target }}. Both entities stay. This can't be undone.</p>
+    <div class="actions paired">
+      <button class="btn danger" type="submit" data-focus>Delete Relation</button>
+      <button class="btn secondary" type="button" data-close-dialog>Cancel</button>
+    </div>
+
+    {% elif kind == "merge" %}
+    <input type="hidden" name="a" value="{{ form.a }}">
+    {% if not right %}
+    <p>Merge {{ form.a }} with another entity. You choose which name survives on the next step.</p>
+    {{ f.text("ge-b", "b", "Merge with", form.b, "The other entity's exact name.", errors.b, extra='maxlength="300" data-focus') }}
+    <div class="actions paired">
+      <button class="btn primary" type="submit">Continue</button>
+      <button class="btn secondary" type="button" data-close-dialog>Cancel</button>
+    </div>
+    {% else %}
+    <input type="hidden" name="b" value="{{ form.b }}"><input type="hidden" name="step" value="confirm">
+    <fieldset class="field radio-group">
+      <legend>The name that stays</legend>
+      <p class="help">The other's relations move to it, and the descriptions are combined.</p>
+      {% for e in (left, right) %}
+      <label class="field check" for="ge-surv-{{ loop.index }}"><input id="ge-surv-{{ loop.index }}" type="radio" name="survivor" value="{{ e.name }}"{% if form.survivor == e.name %} checked{% endif %}> {{ e.name }} <span class="muted">({{ e.entity_type if e.entity_type and e.entity_type != "UNKNOWN" else "no type" }}, {{ e.degree|number }} relation{{ "" if e.degree == 1 else "s" }})</span></label>
+      {% endfor %}
+    </fieldset>
+    <details class="fold"><summary><span class="when-closed">Show the descriptions</span><span class="when-open">Hide the descriptions</span></summary>
+      {% for e in (left, right) %}<h3 class="panel-h">{{ e.name }}</h3><p>{{ (e.description or "No description.")|replace("<SEP>", " ") }}</p>{% endfor %}
+    </details>
+    {{ f.text("ge-confirm", "confirm", "Type the name that stays to confirm", form.confirm, None, errors.confirm, extra='spellcheck="false" autocapitalize="off" data-focus') }}
+    <div class="actions paired">
+      <button class="btn danger" type="submit">Merge Entities</button>
+      <button class="btn secondary" type="button" data-close-dialog>Cancel</button>
+    </div>
+    {% endif %}
+    {% endif %}
+    {% endif %}
+  </form>
+</dialog>

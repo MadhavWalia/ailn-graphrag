@@ -12,7 +12,8 @@ from __future__ import annotations
 import asyncio
 import math
 import time
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
+from datetime import time as clock
 from html import escape
 from typing import Any
 from urllib.parse import urlencode
@@ -112,6 +113,27 @@ def paging(total: int, page: int, per: int) -> dict[str, Any]:
     }
 
 
+def date_range(start: str | None, end: str | None) -> tuple[tuple[datetime | None, datetime | None], str | None]:
+    """The Started between filter: ``YYYY-MM-DD`` days, both ends included (UTC). A date that isn't
+    one, or an end before the start, gives a message and no filter."""
+    parsed: list[date | None] = []
+    for raw in (start, end):
+        text = (raw or "").strip()
+        if not text:
+            parsed.append(None)
+            continue
+        try:
+            parsed.append(date.fromisoformat(text))
+        except ValueError:
+            return (None, None), f"Enter dates as year-month-day, such as {date.today().isoformat()}."
+    first, last = parsed
+    if first and last and last < first:
+        return (None, None), "The end date is before the start date. Swap them, or change one."
+    since = datetime.combine(first, clock.min, tzinfo=UTC) if first else None
+    until = datetime.combine(last + timedelta(days=1), clock.min, tzinfo=UTC) if last else None
+    return (since, until), None
+
+
 def _int(value: str | None, default: int) -> int:
     try:
         return int(value) if value is not None else default
@@ -130,15 +152,18 @@ async def runs_page(request: Request, store: str) -> Response:
     view_name = q.get("view", "all") if q.get("view") in VIEWS else "all"
     handle = await request.app.state.rag.store(store)
     per = _int(q.get("per"), 25)
-    _, total = await handle.run_summaries(view=view_name, limit=1, offset=0)
+    dates, date_error = date_range(q.get("from"), q.get("to"))
+    since, until = dates
+    _, total = await handle.run_summaries(view=view_name, limit=1, offset=0, since=since, until=until)
     pg = paging(total, _int(q.get("page"), 1), per)
-    rows, _ = await handle.run_summaries(view=view_name, limit=pg["per"], offset=pg["offset"])
+    rows, _ = await handle.run_summaries(view=view_name, limit=pg["per"], offset=pg["offset"], since=since, until=until)
+    typed = {"from": (q.get("from") or "").strip()[:10], "to": (q.get("to") or "").strip()[:10]}
 
     def link(**changes: Any) -> str:
-        params = {"view": view_name, "per": pg["per"], "page": pg["page"], **changes}
+        params = {"view": view_name, "per": pg["per"], "page": pg["page"], **typed, **changes}
         if params["view"] == "all":
             params.pop("view")
-        return f"/stores/{store}/runs?{urlencode(params)}"
+        return f"/stores/{store}/runs?{urlencode({k: v for k, v in params.items() if v not in ('', None)})}"
 
     return render(
         request,
@@ -153,6 +178,9 @@ async def runs_page(request: Request, store: str) -> Response:
             "link": link,
             "per_page": PER_PAGE,
             "live": any(r["status"] == "running" for r in rows),
+            "dates": typed,
+            "date_error": date_error,
+            "dated": bool(since or until),
         },
         shell_context=context,
     )

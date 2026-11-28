@@ -20,15 +20,37 @@
     </dl>
     {% if kw %}<p><button class="btn secondary sm" type="button" data-use-keywords data-hl="{{ (keywords.high_level or [])|join(', ') }}" data-ll="{{ (keywords.low_level or [])|join(', ') }}">Ask Again With These Keywords</button></p>{% endif %}
   </details>
-  <details class="fold group"{% if open %} open{% endif %}><summary>Graph looked at <span class="count">{{ nodes|length }} entities, {{ edges|length }} relations</span></summary>
-    <p class="help">The part of the graph retrieval used. Drawing it comes with the Graph page.</p>
+  <details class="fold group" data-graph-embed{% if open %} open{% endif %}><summary>Graph looked at <span class="count">{{ nodes|length }} entities, {{ edges|length }} relations</span></summary>
+    <p class="help">The part of the graph retrieval used.</p>
     {% if nodes %}
+    {% set vid = (turn or "t") ~ "-gv" %}
+    {% if embed_drawn %}
+    <div class="segmented embed-switch" role="radiogroup" aria-label="Show the graph looked at as">
+      <label><input type="radio" name="{{ vid }}" value="graph" checked data-embed-view><svg class="icon" aria-hidden="true"><use href="#i-tick"/></svg>Graph</label>
+      <label><input type="radio" name="{{ vid }}" value="table" data-embed-view><svg class="icon" aria-hidden="true"><use href="#i-tick"/></svg>Table</label>
+    </div>
+    <div class="embed-graph" data-embed-graph data-module="{{ request.app.state.console.asset('graph_embed.js') }}" data-bundle="{{ request.app.state.console.asset('vendor/graph/graph-bundle.js') }}">
+      <div class="embed-tools" role="toolbar" aria-label="Graph looked at">
+        {% for key, label, icon in (("zoom-in", "Zoom In", "plus"), ("zoom-out", "Zoom Out", "minus"), ("fit", "Fit to View", "fit")) %}<button class="icon-btn" type="button" data-embed-camera="{{ key }}" aria-label="{{ label }}" title="{{ label }}"><svg class="icon" aria-hidden="true"><use href="#i-{{ icon }}"/></svg></button>{% endfor %}
+      </div>
+      <div class="embed-canvas" tabindex="0" role="application" aria-roledescription="graph" aria-label="The graph looked at: {{ nodes|length }} entities and {{ edges|length }} relations. Arrow keys move between entities; the Table view lists them all.">
+        <p class="graph-loading" data-embed-loading>Drawing the graph…</p>
+      </div>
+      <div class="embed-details" data-embed-details aria-live="polite"><p class="muted">Select an entity to see its relations here.</p></div>
+      <script type="application/json" data-embed-data>{{ embed|tojson }}</script>
+    </div>
+    {% else %}
+    <p class="help">{{ nodes|length }} entities are too many to draw here; the tables list them, and Open in Graph draws them.</p>
+    {% endif %}
+    <div class="embed-table" data-embed-table{% if embed_drawn %} hidden{% endif %}>
     <div class="table-wrap"><table class="stack"><caption class="visually-hidden">Entities looked at</caption><thead><tr><th scope="col">Entity</th><th scope="col">Type</th></tr></thead>
       <tbody>{% for n in nodes %}<tr><td data-label="Entity" class="wrap">{{ n.id }}</td><td data-label="Type">{{ (n.properties or {}).get("entity_type") or "—" }}</td></tr>{% endfor %}</tbody></table></div>
-    {% endif %}
     {% if edges %}
     <div class="table-wrap"><table class="stack"><caption class="visually-hidden">Relations looked at</caption><thead><tr><th scope="col">From</th><th scope="col">To</th></tr></thead>
       <tbody>{% for e in edges %}<tr><td data-label="From" class="wrap">{{ e.source }}</td><td data-label="To" class="wrap">{{ e.target }}</td></tr>{% endfor %}</tbody></table></div>
+    {% endif %}
+    </div>
+    {% if hub %}<p class="actions-line"><a class="btn secondary cta" href="/stores/{{ store }}/graph?{{ {'label': hub, 'depth': 1}|urlencode }}">Open in Graph</a></p>{% endif %}
     {% endif %}
   </details>
   <details class="fold group"><summary>Entities used <span class="count">{{ entities|length }}</span></summary>

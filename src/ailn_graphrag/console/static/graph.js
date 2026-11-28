@@ -156,6 +156,11 @@ if (bar) {
   field.addEventListener("blur", () => setTimeout(close, 100));
 }
 
+// Graph · Table: its own small form, switched at once.
+document.addEventListener("change", (e) => {
+  if (e.target.matches?.(".view-form [data-view]")) e.target.form.requestSubmit();
+});
+
 // ---- The panel ------------------------------------------------------------------------------------
 const root = $("[data-graph]");
 const panel = $("#graph-panel");
@@ -179,6 +184,7 @@ async function load(url) {
     const html = await response.text();
     if (ticket !== shown) return false;
     panel.innerHTML = response.ok ? html : failed("We couldn't load the details.", "Select it again, or reload the page.");
+    window.htmx?.process(panel);  // its Edit, Delete, menus and Chunks are htmx controls
     return response.ok;
   } catch {
     if (ticket === shown) panel.innerHTML = failed("We couldn't reach the console's server.", "Check that ailn-graphrag serve is running, then select it again.");
@@ -187,9 +193,9 @@ async function load(url) {
     if (ticket === shown) panel.removeAttribute("aria-busy");
   }
 }
-async function showEntity(name) {
+async function showEntity(name, { say = true } = {}) {
   setURL({ sel: name });
-  if (await load(`/stores/${encodeURIComponent(store)}/graph/entity?name=${encodeURIComponent(name)}`)) {
+  if (await load(`/stores/${encodeURIComponent(store)}/graph/entity?name=${encodeURIComponent(name)}`) && say) {
     announce(`Showing the details of ${name}.`);
   }
 }
@@ -249,6 +255,11 @@ function webglAvailable() {
   try { return !!document.createElement("canvas").getContext("webgl2"); } catch { return false; }
 }
 
+const SETTINGS_KEY = "ailn-graph-settings";
+const DEFAULTS = { labels: true, edgeLabels: false, hideEdges: false, drag: false };
+const readSettings = () => { try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}") }; } catch { return { ...DEFAULTS }; } };
+const saveSettings = (v) => { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(v)); } catch {} };
+
 async function draw() {
   if (!webglAvailable()) {  // the tables carry everything the drawing shows
     const url = new URL(location.href);
@@ -258,23 +269,44 @@ async function draw() {
     return;
   }
   const lib = await import(root.dataset.bundle);
-  const { Sigma, Graph, circular, forceAtlas2, FA2Layout, noverlap } = lib;
+  const { Sigma, Graph, circular, circlepack, random, forceLayout, forceAtlas2, FA2Layout, noverlap, shortestPath } = lib;
   const data = JSON.parse($("#graph-data").textContent);
   const graph = new Graph({ type: "undirected", multi: false, allowSelfLoops: false });
-  const maxDegree = Math.max(1, ...data.nodes.map((n) => n.degree));
-  for (const n of data.nodes) {
-    graph.addNode(n.id, { label: n.id, slot: n.slot, type: n.type, degree: n.degree, size: 4 + 12 * Math.sqrt(n.degree / maxDegree) });
-  }
-  for (const e of data.edges) {
-    if (graph.hasNode(e.source) && graph.hasNode(e.target) && !graph.hasEdge(e.source, e.target)) {
-      graph.addEdgeWithKey(e.id, e.source, e.target, { keywords: e.keywords, weight: Number(e.weight) || 1 });
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const settings = readSettings();
+  const hiddenSlots = new Set();
+
+  const addData = (d, near = null) => {
+    const added = [];
+    const maxDegree = Math.max(1, ...d.nodes.map((n) => n.degree), ...graph.mapNodes((_n, a) => a.degree || 0));
+    d.nodes.forEach((n, i) => {
+      if (graph.hasNode(n.id)) return;
+      let x = Math.random(), y = Math.random();
+      if (near && graph.hasNode(near)) {  // new neighbours start in a ring around the expanded entity
+        const c = graph.getNodeAttributes(near);
+        const angle = (2 * Math.PI * i) / Math.max(1, d.nodes.length);
+        x = c.x + Math.cos(angle) * 0.5; y = c.y + Math.sin(angle) * 0.5;
+      }
+      graph.addNode(n.id, { label: n.id, slot: n.slot, type: n.type, degree: n.degree, x, y });
+      added.push(n.id);
+    });
+    for (const e of d.edges) {
+      if (graph.hasNode(e.source) && graph.hasNode(e.target) && !graph.hasEdge(e.source, e.target)) {
+        graph.addEdgeWithKey(e.id, e.source, e.target, { keywords: e.keywords, label: e.keywords, weight: Number(e.weight) || 1 });
+      }
     }
-  }
+    graph.forEachNode((n) => graph.setNodeAttribute(n, "degree", graph.degree(n)));
+    const top = Math.max(1, ...graph.mapNodes((n) => graph.degree(n)));
+    graph.forEachNode((n) => graph.setNodeAttribute(n, "size", 4 + 12 * Math.sqrt(graph.degree(n) / top)));
+    void maxDegree;
+    return added;
+  };
+  addData(data);
 
   // Colours come from the CSS tokens, so the canvas follows the theme.
   const css = () => {
-    const s = getComputedStyle(document.documentElement);
-    const v = (name) => s.getPropertyValue(name).trim();
+    const st = getComputedStyle(document.documentElement);
+    const v = (name) => st.getPropertyValue(name).trim();
     return {
       slots: Array.from({ length: 9 }, (_, i) => v(`--cat-${i}`)),
       edge: v("--graph-edge"), edgeActive: v("--graph-edge-active"), label: v("--graph-label"), fade: v("--graph-fade"),
@@ -285,26 +317,50 @@ async function draw() {
   const paint = () => graph.updateEachNodeAttributes((_n, a) => ({ ...a, color: colours.slots[a.slot] || colours.slots[0] }));
   paint();
 
-  // Positions: a circle to start, then ForceAtlas2 (in its worker for large graphs), then noverlap
-  // with room for labels. With reduced motion, or a small graph, all of it happens before the first frame.
-  circular.assign(graph);
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const settings = forceAtlas2.inferSettings(graph);
+  // Positions: kept per view in this browser, so a revisit doesn't reshuffle; otherwise a circle,
+  // then ForceAtlas2 (before the first frame for small graphs or reduced motion, else in its worker).
+  const posKey = `ailn-graph-pos:${store}:${new URL(location.href).searchParams.get("label")}:${new URL(location.href).searchParams.get("depth") || ""}:${new URL(location.href).searchParams.get("max") || ""}`;
+  const savePositions = () => {
+    const pos = {};
+    graph.forEachNode((n, a) => { pos[n] = [a.x, a.y]; });
+    try { localStorage.setItem(posKey, JSON.stringify(pos)); } catch {}
+  };
+  let restored = false;
+  try {
+    const pos = JSON.parse(localStorage.getItem(posKey) || "null");
+    if (pos && graph.everyNode((n) => n in pos)) {
+      graph.forEachNode((n) => { graph.setNodeAttribute(n, "x", pos[n][0]); graph.setNodeAttribute(n, "y", pos[n][1]); });
+      restored = true;
+    }
+  } catch {}
+  const fa2Settings = () => forceAtlas2.inferSettings(graph);
   const spread = () => noverlap.assign(graph, { maxIterations: 120, settings: { margin: 12, ratio: 1.6 } });
-  const now = reduced || graph.order <= 400;
-  if (now) {
-    forceAtlas2.assign(graph, { iterations: graph.order <= 400 ? 200 : 100, settings });
-    spread();
+  const small = graph.order <= 400;
+  if (!restored) {
+    circular.assign(graph);
+    if (reduced || small) {
+      forceAtlas2.assign(graph, { iterations: small ? 200 : 100, settings: fa2Settings() });
+      spread();
+      savePositions();
+    }
   }
 
+  // Views of the graph: the selection, a comparison, a focus (ego view), a find.
+  let selected = null;
+  let compare = null;  // { a, b, path: [] }
+  let focus = null;    // { node, saved }
+  let found = null;    // Set of matches
+
   const renderer = new Sigma(graph, canvas, {
-    customNodeState: { isActive: false, isSelected: false },
-    customEdgeState: { isActive: false },
+    customNodeState: { isActive: false, isSelected: false, isOnPath: false },
+    customEdgeState: { isActive: false, isOnPath: false },
     customGraphState: { hasActiveSubgraph: false },
     primitives: { depthLayers: ["edges", "nodes", "activeEdges", "activeNodes", "topNodes"] },
     settings: {
       enableEdgeEvents: true, labelRenderedSizeThreshold: 10, labelDensity: 0.5, labelGridCellSize: 120, zIndex: true,
       itemSizesReference: "screen", autoRescaleContent: "nodes", minCameraRatio: 0.05, maxCameraRatio: 4,
+      renderLabels: settings.labels, renderEdgeLabels: settings.edgeLabels, enableNodeDrag: settings.drag,
+      autoRescale: settings.drag ? "once" : true,
     },
     styles: {
       nodes: [
@@ -316,40 +372,153 @@ async function draw() {
           labelFont: () => colours.font,
           labelSize: 13,
         },
+        { when: (a) => hiddenSlots.has(a.slot), then: { visibility: "hidden" } },
         { when: (_a, state, g) => g.hasActiveSubgraph && !state.isActive, then: { color: () => colours.fade, label: "" } },
-        { whenState: "isActive", then: { depth: "activeNodes" } },  // neighbours' labels by density: no pile-ups
+        { whenState: "isActive", then: { depth: "activeNodes" } },
+        { whenState: "isOnPath", then: { depth: "topNodes", labelVisibility: "visible" } },
         { whenState: "isHovered", then: { depth: "topNodes", labelVisibility: "visible" } },
         { whenState: "isSelected", then: { depth: "topNodes", labelVisibility: "visible" } },
       ],
       edges: [
-        { color: () => colours.edge, size: (attrs) => Math.min(4, 0.5 + Math.log2(1 + attrs.weight)) },
-        { when: (_a, state, g) => g.hasActiveSubgraph && !state.isActive, then: { color: () => colours.fade } },
+        { color: () => colours.edge, size: (a) => Math.min(4, 0.5 + Math.log2(1 + a.weight)), label: { attribute: "label" }, labelColor: () => colours.label, labelSize: 11 },
+        { when: (a) => a.hidden, then: { visibility: "hidden" } },
+        { when: (_a, state, gs) => gs.hasActiveSubgraph && !state.isActive, then: { color: () => colours.fade, label: "" } },
+        { when: (_a, state, gs) => settings.hideEdges && gs.hasActiveSubgraph && !state.isActive, then: { visibility: "hidden" } },
         { whenState: "isActive", then: { depth: "activeEdges", color: () => colours.edgeActive } },
+        { whenState: "isOnPath", then: { depth: "activeEdges", color: () => colours.label, size: 3 } },
         { whenState: "isHovered", then: { color: () => colours.edgeActive } },
       ],
     },
   });
+  // An edge whose end is hidden by the legend is hidden too.
+  const edgeHidden = (edge) => { const [s, t] = graph.extremities(edge); return hiddenSlots.has(graph.getNodeAttribute(s, "slot")) || hiddenSlots.has(graph.getNodeAttribute(t, "slot")); };
   canvas.querySelector("[data-graph-loading]")?.remove();
 
   let layout = null;
-  if (!now) {
-    layout = new FA2Layout(graph, { settings });
+  const stopButton = $("[data-layout-stop]");
+  const stopLayout = () => {
+    if (!layout) return;
+    layout.kill();
+    layout = null;
+    stopButton.hidden = true;
+    spread();
+    savePositions();
+    renderer.refresh();
+  };
+  const runFA2 = (seconds) => {
+    stopLayout();
+    if (reduced) { forceAtlas2.assign(graph, { iterations: 150, settings: fa2Settings() }); spread(); savePositions(); renderer.refresh(); return; }
+    layout = new FA2Layout(graph, { settings: fa2Settings() });
     layout.start();
-    setTimeout(() => { layout.stop(); spread(); }, Math.min(8000, 2000 + graph.order * 2));
-  }
+    stopButton.hidden = false;
+    if (seconds) setTimeout(stopLayout, seconds * 1000);
+  };
+  if (!restored && !(reduced || small)) runFA2(Math.min(8, 2 + graph.order / 500));
+  stopButton?.addEventListener("click", () => { stopLayout(); announce("Layout stopped."); });
+
+  // Layouts move entities to their new places (a short tween, none with reduced motion).
+  const moveTo = (target) => {
+    const from = {};
+    graph.forEachNode((n, a) => { from[n] = [a.x, a.y]; });
+    const done = () => { spread(); savePositions(); renderer.refresh(); };
+    if (reduced) {
+      graph.forEachNode((n) => { if (target[n]) { graph.setNodeAttribute(n, "x", target[n].x); graph.setNodeAttribute(n, "y", target[n].y); } });
+      done();
+      return;
+    }
+    const start = performance.now();
+    const step = (now) => {
+      const t = Math.min(1, (now - start) / 450);
+      const k = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
+      graph.forEachNode((n) => {
+        if (!target[n]) return;
+        graph.setNodeAttribute(n, "x", from[n][0] + (target[n].x - from[n][0]) * k);
+        graph.setNodeAttribute(n, "y", from[n][1] + (target[n].y - from[n][1]) * k);
+      });
+      if (t < 1) requestAnimationFrame(step); else done();
+    };
+    requestAnimationFrame(step);
+  };
+  const LAYOUTS = {
+    fa2: () => runFA2(0),
+    force: () => moveTo(forceLayout(graph, { maxIterations: 200 })),
+    circular: () => moveTo(circular(graph, { scale: 100 })),
+    circlepack: () => moveTo(circlepack(graph, { hierarchyAttributes: ["slot"], scale: 100 })),
+    random: () => moveTo(random(graph, { scale: 100 })),
+    noverlap: () => moveTo(noverlap(graph, { maxIterations: 200, settings: { margin: 12, ratio: 1.6 } })),
+  };
+  document.addEventListener("click", (e) => {
+    const button = e.target.closest("[data-layout]");
+    if (!button) return;
+    button.closest("details").open = false;
+    stopLayout();
+    LAYOUTS[button.dataset.layout]();
+    for (const b of document.querySelectorAll("[data-layout]")) b.setAttribute("aria-pressed", String(b === button));
+    announce(`Layout: ${button.textContent.trim()}.`);
+  });
+
+  // The camera: rotation, zoom, fit, full screen.
+  const camera = renderer.getCamera();
+  const duration = reduced ? 0 : 250;
+  const CAMERA = {
+    "rotate-left": () => camera.animate({ angle: camera.angle - Math.PI / 8 }, { duration }),
+    "rotate-right": () => camera.animate({ angle: camera.angle + Math.PI / 8 }, { duration }),
+    "zoom-in": () => camera.animate({ ratio: camera.ratio / 1.5 }, { duration }),
+    "zoom-out": () => camera.animate({ ratio: camera.ratio * 1.5 }, { duration }),
+    fit: () => camera.animate({ x: 0.5, y: 0.5, ratio: 1, angle: 0 }, { duration }),
+    fullscreen: () => {
+      const box = canvas.closest(".graph-main");
+      if (document.fullscreenElement) document.exitFullscreen(); else box.requestFullscreen?.();
+    },
+  };
+  document.addEventListener("click", (e) => {
+    const button = e.target.closest("[data-camera]");
+    if (button) CAMERA[button.dataset.camera]();
+  });
+  document.addEventListener("fullscreenchange", () => {
+    const button = $('[data-camera="fullscreen"]');
+    const on = !!document.fullscreenElement;
+    button?.setAttribute("aria-label", on ? "Leave Full Screen" : "Full Screen");
+    button?.setAttribute("title", on ? "Leave Full Screen" : "Full Screen");
+    setTimeout(() => renderer.refresh(), 50);
+  });
+
+  // View settings (kept in this browser).
+  const applySettings = () => {
+    renderer.setSetting("renderLabels", settings.labels);
+    renderer.setSetting("renderEdgeLabels", settings.edgeLabels);
+    renderer.setSetting("enableNodeDrag", settings.drag);
+    for (const box of document.querySelectorAll("[data-setting]")) box.checked = !!settings[box.dataset.setting];
+    renderer.refresh();
+  };
+  document.addEventListener("change", (e) => {
+    const box = e.target.closest("[data-setting]");
+    if (!box) return;
+    settings[box.dataset.setting] = box.checked;
+    saveSettings(settings);
+    applySettings();
+  });
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest("[data-settings-reset]")) return;
+    Object.assign(settings, DEFAULTS);
+    saveSettings(settings);
+    applySettings();
+    announce("View settings reset.");
+  });
+  applySettings();
+  renderer.on("nodeDragEnd", savePositions);
 
   // Follow the theme: re-read the tokens and redraw.
   const retheme = () => { colours = css(); paint(); renderer.refresh(); };
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", retheme);
   new MutationObserver(retheme).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 
-  // The selected entity's ring: an element over the canvas, kept on the node as the camera moves.
+  // The selected entity's ring, kept on the node as the camera moves.
   const ring = canvas.querySelector("[data-ring]");
-  let selected = null;
   const placeRing = () => {
     if (!selected || !graph.hasNode(selected)) { ring.hidden = true; return; }
     const display = renderer.getNodeDisplayData(selected);
-    if (!display) { ring.hidden = true; return; }
+    if (!display || display.hidden) { ring.hidden = true; return; }
     const at = renderer.framedGraphToViewport({ x: display.x, y: display.y });
     const d = 2 * renderer.scaleSize(display.size) + 7;
     Object.assign(ring.style, { left: `${at.x}px`, top: `${at.y}px`, width: `${d}px`, height: `${d}px` });
@@ -357,38 +526,297 @@ async function draw() {
   };
   renderer.on("afterRender", placeRing);
 
-  // Selection: the entity and its neighbours stand out, the rest fades; the panel shows its details.
-  const highlight = (nodes, edgeKey = null) => {
-    graph.forEachNode((n) => renderer.setNodeState(n, { isActive: !!nodes && nodes.has(n), isSelected: n === selected }));
+  // Highlighting: a set of active entities (the rest fades), edges between them, a path.
+  const highlight = (nodes, { edgeKey = null, path = [] } = {}) => {
+    const onPath = new Set(path);
+    const pathEdges = new Set();
+    for (let i = 1; i < path.length; i++) { const k = graph.edge(path[i - 1], path[i]); if (k) pathEdges.add(k); }
+    graph.forEachNode((n) => renderer.setNodeState(n, { isActive: !!nodes && nodes.has(n), isSelected: n === selected, isOnPath: onPath.has(n) }));
     graph.forEachEdge((edge, _a, s, t) => renderer.setEdgeState(edge, {
-      isActive: edgeKey ? edge === edgeKey : !!nodes && nodes.has(s) && nodes.has(t) && (s === selected || t === selected),
+      isActive: edgeKey ? edge === edgeKey : !!nodes && nodes.has(s) && nodes.has(t) && (path.length ? pathEdges.has(edge) : (s === selected || t === selected || !selected)),
+      isOnPath: pathEdges.has(edge),
     }));
     renderer.setGraphState({ hasActiveSubgraph: !!nodes });
     placeRing();
   };
-  const selectNode = (name) => {
+  const neighbourhood = (name) => new Set([name, ...graph.neighbors(name)]);
+  const counts = () => {
+    const status = $("#graph-status");
+    if (status) status.firstChild.textContent = status.firstChild.textContent.replace(/·\s[\d,]+ entit(?:y|ies)\s·\s[\d,]+ relations?/, `· ${graph.order.toLocaleString()} entit${graph.order === 1 ? "y" : "ies"} · ${graph.size.toLocaleString()} relation${graph.size === 1 ? "" : "s"}`);
+  };
+  const picked = (name) => {
+    const line = $("[data-picked]");
+    if (!line) return;
+    line.hidden = !name;
+    if (name) line.querySelector("[data-picked-name]").textContent = name;
+  };
+
+  const selectNode = (name, { fromKeyboard = false } = {}) => {
     if (!graph.hasNode(name)) return false;
+    if (compare && compare.waiting) { finishCompare(name); return true; }
     selected = name;
-    highlight(new Set([name, ...graph.neighbors(name)]));
+    compare = null;
+    highlight(neighbourhood(name));
     const pos = renderer.getNodeDisplayData(name);
-    if (pos) renderer.getCamera().animate({ x: pos.x, y: pos.y }, { duration: reduced ? 0 : 300 });
-    showEntity(name);
-    // Below 1200 px the panel is under the canvas: say what was selected and where its details are.
-    const picked = $("[data-picked]");
-    if (picked) { picked.querySelector("[data-picked-name]").textContent = name; picked.hidden = false; }
+    if (pos && !fromKeyboard) camera.animate({ x: pos.x, y: pos.y }, { duration });
+    showEntity(name, { say: !fromKeyboard });  // the keyboard says more itself (type, relations)
+    picked(name);
     return true;
   };
   const selectEdge = (s, t) => {
     selected = null;
-    highlight(new Set([s, t]), graph.edge(s, t) ?? null);
+    compare = null;
+    highlight(new Set([s, t]), { edgeKey: graph.edge(s, t) ?? null });
     showRelation(s, t);
+    picked(null);
   };
   selectInCanvas = selectNode;
-  renderer.on("clickNode", ({ node }) => selectNode(node));
+  const clearAll = () => {
+    selected = null; compare = null; found = null;
+    endFocus();
+    highlight(null);
+    clearPanel();
+    picked(null);
+  };
+
+  // Expand: load an entity's neighbourhood into the view. Hide: take it out of this view only.
+  const expand = async (name) => {
+    const response = await fetch(`/stores/${encodeURIComponent(store)}/graph/fragment?label=${encodeURIComponent(name)}&depth=1&max=200`);
+    if (!response.ok) { announce(`We couldn't load the neighbours of ${name}.`); return; }
+    const more = await response.json();
+    const added = addData(more, name);
+    paint();
+    if (added.length) {
+      forceAtlas2.assign(graph, { iterations: 30, settings: fa2Settings() });
+      spread();
+      savePositions();
+    }
+    counts();
+    renderer.refresh();
+    if (graph.hasNode(name)) { selected = name; highlight(neighbourhood(name)); }
+    announce(added.length ? `${added.length} entit${added.length === 1 ? "y" : "ies"} added around ${name}.` : `Everything around ${name} is already in view.`);
+  };
+  const prune = (name) => {
+    if (!graph.hasNode(name)) return;
+    graph.dropNode(name);
+    if (selected === name) { selected = null; clearPanel(); }
+    highlight(null);
+    counts();
+    savePositions();
+    announce(`${name} hidden from this view. Show the graph again to bring it back.`);
+  };
+  renderer.on("doubleClickNode", (e) => { e.preventSigmaDefault(); expand(e.node); });
+
+  // Focus (ego view): the entity in the middle, its neighbours around it, the rest faded.
+  const endFocus = () => {
+    if (!focus) return;
+    const saved = focus.saved;
+    focus = null;
+    $("[data-focus-end]")?.remove();
+    moveTo(saved);
+  };
+  const startFocus = (name) => {
+    if (!graph.hasNode(name)) return;
+    endFocus();
+    const saved = {};
+    graph.forEachNode((n, a) => { saved[n] = { x: a.x, y: a.y }; });
+    const c = graph.getNodeAttributes(name);
+    const around = graph.neighbors(name);
+    const target = { [name]: { x: c.x, y: c.y } };
+    const r = 30 + 4 * around.length;
+    around.forEach((n, i) => { const t = (2 * Math.PI * i) / around.length; target[n] = { x: c.x + r * Math.cos(t), y: c.y + r * Math.sin(t) }; });
+    focus = { node: name, saved };
+    selected = name;
+    highlight(neighbourhood(name));
+    const target2 = {};
+    for (const [k, v] of Object.entries(target)) target2[k] = v;
+    graph.forEachNode((n) => { if (!target2[n]) target2[n] = saved[n]; });
+    // moveTo saves positions; a focus is temporary, so keep the saved ones.
+    const keep = localStorage.getItem(posKey);
+    moveTo(target2);
+    setTimeout(() => { try { if (keep) localStorage.setItem(posKey, keep); } catch {} }, reduced ? 0 : 500);
+    const end = document.createElement("button");
+    end.type = "button";
+    end.className = "btn-text";
+    end.dataset.focusEnd = "";
+    end.textContent = `End Focus on ${name}`;
+    end.addEventListener("click", () => { endFocus(); announce("Focus ended."); });
+    $("[data-toolbar]")?.append(end);
+    announce(`Focused on ${name} and its ${around.length} neighbours.`);
+  };
+
+  // Compare two entities: the shortest path between them in this view, highlighted and listed.
+  const finishCompare = async (b) => {
+    const a = compare.a;
+    compare = { a, b, path: [] };
+    await showCompare(a, b);
+  };
+  const showCompare = async (a, b) => {
+    const path = graph.hasNode(a) && graph.hasNode(b) ? shortestPath(graph, a, b) || [] : [];
+    compare = { a, b, path };
+    selected = null;
+    highlight(new Set(path.length ? path : [a, b]), { path });
+    setURL({});
+    await load(`/stores/${encodeURIComponent(store)}/graph/compare?a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}`);
+    const box = panel.querySelector("[data-paths]");
+    if (box) {
+      if (path.length) {
+        // Each step: the entity, then the relation to the next (its keywords, a link that selects it).
+        const ol = document.createElement("ol");
+        ol.className = "path-list";
+        path.forEach((n, i) => {
+          const li = document.createElement("li");
+          li.append(n);
+          if (i < path.length - 1) {
+            const next = path[i + 1];
+            const key = graph.edge(n, next);
+            const [s, t] = key ? graph.extremities(key) : [n, next];
+            const a = document.createElement("a");
+            a.href = "#";
+            a.dataset.selectEdge = "";
+            a.dataset.src = s;
+            a.dataset.tgt = t;
+            a.textContent = (key && graph.getEdgeAttribute(key, "keywords")) || "related";
+            const via = document.createElement("span");
+            via.className = "path-via";
+            via.append(" → ", a, " →");
+            li.append(via);
+          }
+          ol.append(li);
+        });
+        box.replaceChildren(ol);
+        panel.querySelector("[data-load-more-line]")?.setAttribute("hidden", "");
+      } else {
+        panel.querySelector("[data-load-more-line]")?.removeAttribute("hidden");
+        const p = document.createElement("p");
+        p.className = "muted";
+        p.textContent = "No path in this view. Load More fetches what is around both.";
+        box.replaceChildren(p);
+      }
+    }
+    announce(path.length ? `${a} to ${b}: a path of ${path.length - 1} step${path.length === 2 ? "" : "s"}.` : `No path between ${a} and ${b} in this view.`);
+  };
+  const startCompare = (a) => {
+    compare = { a, waiting: true };
+    announce(`Select a second entity to compare with ${a}.`);
+    const note = panel.querySelector("[data-compare]")?.closest(".panel-actions");
+    if (note) {
+      const p = document.createElement("p");
+      p.className = "help";
+      p.textContent = `Now select a second entity in the graph to compare with ${a}.`;
+      note.after(p);
+    }
+  };
+  const loadMore = async (a, b) => {
+    for (const name of [a, b]) {
+      const response = await fetch(`/stores/${encodeURIComponent(store)}/graph/fragment?label=${encodeURIComponent(name)}&depth=2&max=500`);
+      if (response.ok) addData(await response.json(), name);
+    }
+    paint();
+    forceAtlas2.assign(graph, { iterations: 40, settings: fa2Settings() });
+    spread();
+    counts();
+    renderer.refresh();
+    await showCompare(a, b);
+  };
+
+  renderer.on("clickNode", ({ node, event }) => {
+    if (event?.original?.shiftKey && selected && selected !== node) { compare = { a: selected, b: node }; showCompare(selected, node); return; }
+    selectNode(node);
+  });
   renderer.on("clickEdge", ({ edge }) => { const [s, t] = graph.extremities(edge); selectEdge(s, t); });
-  renderer.on("clickStage", () => { selected = null; highlight(null); clearPanel(); const picked = $("[data-picked]"); if (picked) picked.hidden = true; });
+  renderer.on("clickStage", () => { if (!compare?.waiting) clearAll(); });
   renderer.on("enterNode", () => canvas.classList.add("pointing"));
   renderer.on("leaveNode", () => canvas.classList.remove("pointing"));
+
+  // The panel's view actions, and relations picked from the panel light up their edge.
+  panel.addEventListener("click", (e) => {
+    const t = e.target;
+    const by = (attr) => t.closest(`[${attr}]`)?.getAttribute(attr);
+    if (by("data-expand")) { e.preventDefault(); expand(by("data-expand")); }
+    else if (by("data-prune")) { e.preventDefault(); prune(by("data-prune")); }
+    else if (by("data-focus-node")) { e.preventDefault(); startFocus(by("data-focus-node")); }
+    else if (by("data-compare")) { e.preventDefault(); startCompare(by("data-compare")); }
+    else if (t.closest("[data-load-more]")) { const b = t.closest("[data-load-more]"); loadMore(b.dataset.a, b.dataset.b); }
+    else if (t.closest("[data-end-compare]")) { clearAll(); announce("Comparison ended."); }
+    const edge = t.closest("[data-select-edge]");
+    if (edge && graph.hasNode(edge.dataset.src) && graph.hasNode(edge.dataset.tgt)) {
+      highlight(new Set([edge.dataset.src, edge.dataset.tgt]), { edgeKey: graph.edge(edge.dataset.src, edge.dataset.tgt) ?? null });
+    }
+  }, true);
+
+  // Legend: a type's button hides or shows it.
+  document.addEventListener("click", (e) => {
+    const toggle = e.target.closest(".legend-toggle");
+    if (!toggle) return;
+    const slot = Number(toggle.dataset.slot);
+    const shown = toggle.getAttribute("aria-pressed") === "true";
+    toggle.setAttribute("aria-pressed", String(!shown));
+    toggle.querySelector(".visually-hidden").textContent = shown ? " hidden" : " shown";
+    if (shown) hiddenSlots.add(slot); else hiddenSlots.delete(slot);
+    graph.forEachEdge((edge) => graph.setEdgeAttribute(edge, "hidden", edgeHidden(edge)));
+    renderer.refresh();
+    announce(`${toggle.dataset.type || "Other"} ${shown ? "hidden" : "shown"}.`);
+  });
+
+  // Find in view: matching entities stand out; Enter selects the first.
+  const find = $("[data-find]");
+  const findResult = $("#graph-find-result");
+  find?.addEventListener("input", () => {
+    const q = find.value.trim().toLowerCase();
+    if (!q) { found = null; findResult.textContent = ""; highlight(selected ? neighbourhood(selected) : null); return; }
+    found = new Set(graph.filterNodes((n) => n.toLowerCase().includes(q)));
+    findResult.textContent = found.size ? `${found.size} found` : "None found";
+    highlight(found.size ? found : null);
+  });
+  find?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && found?.size) { e.preventDefault(); selectNode([...found][0]); }
+    if (e.key === "Escape") { find.value = ""; find.dispatchEvent(new Event("input")); }
+  });
+
+  // Keyboard on the canvas: arrows to the nearest neighbour that way, Enter to the details,
+  // Escape to clear, + − 0 for the camera, / to find (from anywhere outside a field).
+  const viewportOf = (n) => { const d = renderer.getNodeDisplayData(n); return d ? renderer.framedGraphToViewport({ x: d.x, y: d.y }) : null; };
+  const toward = (from, key) => {
+    const origin = viewportOf(from);
+    const dir = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }[key];
+    let best = null, bestScore = Infinity;
+    const candidates = graph.neighbors(from).length ? graph.neighbors(from) : graph.nodes().filter((n) => n !== from);
+    for (const n of candidates) {
+      if (hiddenSlots.has(graph.getNodeAttribute(n, "slot"))) continue;
+      const p = viewportOf(n);
+      if (!p) continue;
+      const dx = p.x - origin.x, dy = p.y - origin.y;
+      const along = dx * dir[0] + dy * dir[1];
+      if (along <= 0) continue;
+      const score = Math.hypot(dx, dy) + 2 * Math.abs(dx * dir[1] - dy * dir[0]);
+      if (score < bestScore) { bestScore = score; best = n; }
+    }
+    return best;
+  };
+  canvas.addEventListener("keydown", (e) => {
+    if (e.key.startsWith("Arrow")) {
+      e.preventDefault();
+      const start = selected && graph.hasNode(selected) ? selected : graph.nodes().sort((x, y) => graph.degree(y) - graph.degree(x))[0];
+      const next = selected ? toward(start, e.key) : start;
+      if (next) {
+        selectNode(next, { fromKeyboard: true });
+        const pos = renderer.getNodeDisplayData(next);
+        if (pos) camera.animate({ x: pos.x, y: pos.y }, { duration });
+        announce(`${next}, ${graph.getNodeAttribute(next, "type")}, ${graph.degree(next)} relation${graph.degree(next) === 1 ? "" : "s"} in view.`);
+      } else announce("No entity that way.");
+    } else if (e.key === "Enter" && selected) { e.preventDefault(); panel.focus(); }
+    else if (e.key === "Escape") { e.preventDefault(); clearAll(); }
+    else if (e.key === "+" || e.key === "=") { e.preventDefault(); CAMERA["zoom-in"](); }
+    else if (e.key === "-") { e.preventDefault(); CAMERA["zoom-out"](); }
+    else if (e.key === "0") { e.preventDefault(); CAMERA.fit(); }
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.target.closest?.("input, textarea, select, [contenteditable], dialog")) return;
+    e.preventDefault();
+    find?.focus();
+  });
 
   // A selection in the URL (a deep link, or a reload) is restored; the server already drew its panel.
   const params = new URL(location.href).searchParams;
@@ -396,9 +824,9 @@ async function draw() {
   const [rs, rt] = [params.get("rsrc"), params.get("rtgt")];
   if (sel && graph.hasNode(sel)) {
     selected = sel;
-    highlight(new Set([sel, ...graph.neighbors(sel)]));
+    highlight(neighbourhood(sel));
   } else if (rs && rt && graph.hasNode(rs) && graph.hasNode(rt) && graph.hasEdge(rs, rt)) {
-    highlight(new Set([rs, rt]), graph.edge(rs, rt));
+    highlight(new Set([rs, rt]), { edgeKey: graph.edge(rs, rt) });
   }
   window.addEventListener("pagehide", () => { layout?.kill(); renderer.kill(); });
 }

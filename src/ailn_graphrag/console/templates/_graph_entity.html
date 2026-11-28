@@ -3,12 +3,35 @@
 <h2 id="panel-title" class="panel-name">{{ e.name }}</h2>
 <p class="panel-meta"><span class="badge type-badge"><span class="swatch cat-{{ selected.slot }}" aria-hidden="true"></span>{{ selected.type }}</span></p>
 {% if e.description %}<div class="panel-description">{% for part in e.description.split("<SEP>") %}<p>{{ part }}</p>{% endfor %}</div>{% else %}<p class="muted">No description.</p>{% endif %}
+<details class="fold panel-chunks" hx-get="/stores/{{ store }}/graph/entity-chunks?{{ {'name': e.name}|urlencode }}" hx-trigger="toggle once" hx-target="find [data-chunks]">
+  <summary><span class="when-closed">Show the text it came from</span><span class="when-open">Hide the text it came from</span> <span class="count">{{ e.chunk_ids|length|number }} chunk{{ "" if e.chunk_ids|length == 1 else "s" }}</span></summary>
+  <div data-chunks><p class="muted">Loading the chunks…</p></div>
+</details>
 <h3 class="panel-h">Documents <span class="count">{{ e.documents|length|number }}</span></h3>
 {% if e.documents %}<ul class="panel-list">{% for d in e.documents %}<li>{% if d.title is not none %}<a href="/stores/{{ store }}/documents/{{ d.doc_id }}">{{ d.title or d.name }}</a>{% elif d.name == "manual_creation" %}<span class="muted">Added by a graph edit</span>{% else %}{{ d.name }} <span class="muted">(not in the catalog)</span>{% endif %}</li>{% endfor %}</ul>
 {% else %}<p class="muted">None recorded.</p>{% endif %}
-<h3 class="panel-h">Connected to <span class="count">{{ e.neighbours|length|number }} entit{{ "y" if e.neighbours|length == 1 else "ies" }} in this store</span></h3>
-{% if e.neighbours %}<ul class="panel-list">{% for n in e.neighbours[:50] %}<li><a href="/stores/{{ store }}/graph?{{ {'label': n}|urlencode }}" data-select-node="{{ n }}">{{ n }}</a></li>{% endfor %}</ul>
-{% if e.neighbours|length > 50 %}<p><a href="/stores/{{ store }}/graph?{{ {'label': e.name, 'depth': 1, 'max': 5000, 'view': 'table'}|urlencode }}">Show all {{ e.neighbours|length|number }} in the Table view</a></p>{% endif %}
+{% set qs = {'name': e.name}|urlencode %}
+<div class="panel-actions" role="group" aria-label="In this view">
+  <button class="btn-text" type="button" data-expand="{{ e.name }}">Expand</button>
+  <button class="btn-text" type="button" data-prune="{{ e.name }}">Hide From View</button>
+  <button class="btn-text" type="button" data-focus-node="{{ e.name }}">Focus</button>
+  <button class="btn-text" type="button" data-compare="{{ e.name }}">Compare</button>
+  <a class="btn-text" href="/stores/{{ store }}/graph?{{ {'label': e.name, 'depth': 1}|urlencode }}" data-view-link>Start From Here</a>
+</div>
+<div class="panel-actions">
+  <button class="btn secondary sm" type="button" hx-get="/stores/{{ store }}/graph/edit/entity?{{ qs }}" hx-target="#dialog-slot">Edit Entity</button>
+  <button class="btn-text danger-text" type="button" hx-get="/stores/{{ store }}/graph/edit/delete-entity?{{ qs }}" hx-target="#dialog-slot">Delete Entity</button>
+  <details class="menu-pop">
+    <summary class="icon-btn" aria-label="More actions for {{ e.name }}"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></summary>
+    <div class="menu">
+      <button type="button" hx-get="/stores/{{ store }}/graph/edit/new-relation?{{ {'src': e.name}|urlencode }}" hx-target="#dialog-slot">Add Relation</button>
+      <button type="button" hx-get="/stores/{{ store }}/graph/edit/merge?{{ {'a': e.name}|urlencode }}" hx-target="#dialog-slot">Merge With…</button>
+    </div>
+  </details>
+</div>
+<h3 class="panel-h">Relations <span class="count">{{ selected.relations|length|number }}{% if selected.relations|length >= 200 %}+{% endif %}</span></h3>
+{% if selected.relations %}<ul class="panel-list rel-list">{% for r in selected.relations[:50] %}<li><a href="#" data-select-edge data-src="{{ r.source }}" data-tgt="{{ r.target }}"><span class="visually-hidden">{{ "To" if r.outgoing else "From" }} </span><span aria-hidden="true">{{ "→" if r.outgoing else "←" }}</span> {{ r.other }}</a>{% if r.keywords %} <span class="muted">{{ r.keywords }}</span>{% endif %}</li>{% endfor %}</ul>
+{% if selected.relations|length > 50 %}<p><a href="/stores/{{ store }}/graph?{{ {'label': e.name, 'depth': 1, 'max': 5000, 'view': 'table'}|urlencode }}">Show all in the Table view</a></p>{% endif %}
 {% else %}<p class="muted">No relations.</p>{% endif %}
 {% else %}
 <h2 id="panel-title">Details</h2>

@@ -22,7 +22,7 @@ async def home(request: Request) -> Response:
 
 @router.get("/stores/{store}")
 async def store_home(request: Request, store: str) -> Response:
-    """A store's first page: its Documents until Overview arrives in M4. Remembers the store."""
+    """A store's first page: its Overview (LDR-0053). Remembers the store."""
     context = await shell(request, store)
     if context["shell_problem"]:
         return await error_response(request, 503, "database")

@@ -8,6 +8,7 @@
     <div class="segmented" role="radiogroup" aria-label="What to ingest">
       <label><input type="radio" name="mode" value="files"{% if mode == "files" %} checked{% endif %} data-mode><svg class="icon" aria-hidden="true"><use href="#i-tick"/></svg>Files</label>
       <label><input type="radio" name="mode" value="text"{% if mode == "text" %} checked{% endif %} data-mode><svg class="icon" aria-hidden="true"><use href="#i-tick"/></svg>Text</label>
+      <label><input type="radio" name="mode" value="loader"{% if mode == "loader" %} checked{% endif %} data-mode><svg class="icon" aria-hidden="true"><use href="#i-tick"/></svg>Loader</label>
     </div>
   </fieldset>
 
@@ -58,6 +59,10 @@
   <section class="mode-panel" data-when="text" aria-labelledby="panel-text">
     <h2 id="panel-text" class="visually-hidden">Text</h2>
     {% include "_text_form.html" %}
+  </section>
+  <section class="mode-panel" data-when="loader" aria-labelledby="panel-loader">
+    <h2 id="panel-loader" class="visually-hidden">Loader</h2>
+    {% with store = current_store, errors = {} %}{% include "_loader_form.html" %}{% endwith %}
   </section>
 </div>
 {% endblock %}

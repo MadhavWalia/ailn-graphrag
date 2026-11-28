@@ -17,7 +17,25 @@ flowchart TD
 - **Texts**: `store.ingest_texts(texts, sources=[...])`, or `POST …/documents/text`.
 - **Loaders**: `--loader files --option path=…`, or a plugin registered under the
   `ailn_graphrag.loaders` entry point (a callable taking the loader's options and returning
-  `SourceDocument`s).
+  `SourceDocument`s). A loader can declare its options, and the console then draws a form for it:
+
+    ```python
+    from ailn_graphrag.ingest.loaders import LoaderOption
+
+
+    def load_export(options):
+        """Articles from a help-center export."""
+        ...
+
+
+    load_export.options = [
+        LoaderOption("path", "Export file", "path", "The JSON export, on this machine.", required=True),
+        LoaderOption("language", "Language", "choice", choices=("en", "fr"), default="en"),
+    ]
+    ```
+
+    Kinds are `text`, `path`, `number`, `yes_no` and `choice`. `GET /api/v1/loaders` lists every
+    installed loader with its options.
 
 Every document has a **source id** that names it for good (a path, a URL, an article id). From it
 AILN derives the document's name and id, so ingesting the same source again updates it.

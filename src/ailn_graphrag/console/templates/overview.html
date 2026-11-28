@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% set title = "Overview" %}
+{% block lede %}<p>{{ record.label or store }}{% if record.label %} ({{ store }}){% endif %} · <span class="badge">Postgres</span> <span class="badge">{{ record.embedding_model }}</span></p>{% endblock %}
+{% block main %}
+{% if total == 0 and not summary.entities %}
+<section class="empty" aria-labelledby="empty-title">
+  <h2 id="empty-title">{{ store }} is empty</h2>
+  <p>Ingest documents to build its graph; you see what will happen to each before anything is written.</p>
+  <p class="actions-line"><a class="btn primary cta" href="/stores/{{ store }}/ingest">Ingest Documents</a></p>
+</section>
+{% else %}
+
+{% if attention %}
+<section class="attention" aria-labelledby="attention-title">
+  <h2 id="attention-title">Needs attention</h2>
+  <ul>
+    {% for a in attention %}
+    <li class="{{ a.tone }}">
+      {% if a.kind == "failed" %}
+      <span class="what">Failed</span><span class="text">{{ a.count|number }} document{{ "" if a.count == 1 else "s" }} failed.</span>
+      <span class="act"><button class="btn secondary sm" type="button" data-open-dialog="retry-failed-confirm">Retry Failed Documents</button></span>
+      {% elif a.kind == "blocks" %}
+      <span class="what">Blocked</span><span class="text">{{ a.count|number }} document{{ "" if a.count == 1 else "s" }} processed with gateway blocks: parts were left out.</span>
+      <span class="act"><a href="/stores/{{ store }}/documents?status=processed_with_blocks">Review Blocks</a></span>
+      {% elif a.kind == "running" %}
+      <span class="what">Running</span><span class="text">A run is going: {{ a.run.source }}, started {{ a.run.started_at|ago }}.</span>
+      <span class="act"><a href="/stores/{{ store }}/runs/{{ a.run.run_id }}">Follow the Run</a></span>
+      {% elif a.kind == "stuck" %}
+      <span class="what">Pipeline</span><span class="text">LightRAG says its pipeline is busy, but no run is going. It may have been stopped mid-run.</span>
+      <span class="act"><a href="/stores/{{ store }}/runs">See the Runs</a></span>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% if counts.failed %}
+<dialog class="confirm" id="retry-failed-confirm" aria-labelledby="retry-failed-title">
+  <h2 id="retry-failed-title">Retry the failed documents of {{ store }}?</h2>
+  <p>This starts a run that extracts the {{ counts.failed|number }} failed and any unfinished document{{ "" if counts.failed == 1 else "s" }} again. Each of their chunks costs one extraction call or more, through the gateway. <a href="/stores/{{ store }}/documents?status=failed">See why they failed</a> first.</p>
+  <div class="actions paired">
+    <button class="btn primary" type="button" hx-post="/stores/{{ store }}/documents/actions/retry-failed" data-close-dialog>Retry Failed Documents</button>
+    <button class="btn secondary" type="button" data-close-dialog>Cancel</button>
+  </div>
+</dialog>
+{% endif %}
+
+<section class="page-section" aria-labelledby="docs-title">
+  <h2 id="docs-title">Documents by status</h2>
+  <p class="caption"><span>{{ total|number }} document{{ "" if total == 1 else "s" }}</span><a href="/stores/{{ store }}/documents">All Documents</a></p>
+  <div class="bar{% if not total %} empty{% endif %}" aria-hidden="true">
+    {% for s in stages %}<span class="seg {{ 'done' if s.key == 'processed' else ('failed' if s.key == 'failed' else ('wait' if s.key == 'pending' else '')) }}" style="flex-grow: {{ s.count }}"></span>{% endfor %}
+  </div>
+  <ol class="line stages">
+    {% for s in stages %}
+    <li class="{{ 'has' if s.count else '' }} {{ 'done' if s.key == 'processed' else '' }}{{ ' failed' if s.key == 'failed' else '' }}">
+      <span class="key seg-key {{ 'done' if s.key == 'processed' else ('failed' if s.key == 'failed' else ('wait' if s.key == 'pending' else '')) }}" aria-hidden="true"></span>
+      <span class="label">{{ s.label }}</span>
+      {% if s.count %}<a class="n" href="/stores/{{ store }}/documents?status={{ s.key }}">{{ s.count|number }}<span class="visually-hidden"> {{ s.label|lower }}</span></a>{% else %}<span class="n">0</span>{% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+</section>
+
+<section class="page-section" aria-labelledby="figures-title">
+  <h2 id="figures-title">The graph</h2>
+  <dl class="figures">
+    <div><dt>Entities</dt><dd><a href="/stores/{{ store }}/graph">{{ summary.entities|number }}</a></dd></div>
+    <div><dt>Relations</dt><dd>{{ summary.relations|number }}</dd></div>
+    <div><dt>Chunks</dt><dd>{{ summary.chunks|number }}</dd></div>
+    <div><dt>Entity types</dt><dd>{{ summary.types|length|number }}</dd></div>
+  </dl>
+</section>
+
+<section class="page-section" aria-labelledby="runs-title">
+  <h2 id="runs-title">Latest runs</h2>
+  {% if runs %}
+  <div class="table-wrap">
+    <table class="stack">
+      <caption class="visually-hidden">The five latest runs</caption>
+      <thead><tr><th scope="col">Started</th><th scope="col">Source</th><th scope="col">Outcome</th><th scope="col">Status</th></tr></thead>
+      <tbody>{% for r in runs %}
+        <tr><td data-label="Started"><a href="/stores/{{ store }}/runs/{{ r.run_id }}"><time datetime="{{ r.started_at.isoformat() }}">{{ r.started_at|ago }}</time></a></td>
+          <td data-label="Source" class="wrap">{{ r.source }}</td>
+          <td data-label="Outcome">{% if r.status == "running" %}—{% elif r.kind == "import" %}{{ "Imported" if r.status == "succeeded" else "Not finished" }}{% else %}{{ r.processed|number }} processed{% if r.failed %}, <span class="text-critical">{{ r.failed|number }} failed</span>{% endif %}{% if r.blocks %}, <span class="text-caution">{{ r.blocks|number }} blocked</span>{% endif %}{% endif %}</td>
+          <td data-label="Status">{% if r.status == "succeeded" and r.failed %}<span class="pill blocked">finished with failures</span>{% else %}<span class="pill {{ {'running': 'running', 'succeeded': 'done', 'failed': 'failed'}.get(r.status, '') }}">{{ r.status }}</span>{% endif %}</td></tr>
+      {% endfor %}</tbody>
+    </table>
+  </div>
+  <p class="actions-line"><a class="btn secondary cta" href="/stores/{{ store }}/runs">All Runs</a></p>
+  {% else %}<p class="muted">No runs yet.</p>{% endif %}
+</section>
+{% endif %}
+{% endblock %}

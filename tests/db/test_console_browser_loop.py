@@ -31,7 +31,7 @@ def test_ingest_inspect_query_by_keyboard(chromium, site):
     page.goto(f"{site}/stores/new")
     tab_to(page, page.locator("#new-name"))
     page.keyboard.type(name)
-    with page.expect_navigation(url=f"**/stores/{name}/documents"):
+    with page.expect_navigation(url=f"**/stores/{name}/overview"):
         page.keyboard.press("Enter")  # Enter in a field sends its form
     assert f"Store {name} created." in page.locator("#notices").inner_text()
 
@@ -94,6 +94,21 @@ def test_ingest_inspect_query_by_keyboard(chromium, site):
     tab_to(page, turn.locator("details.fold.group summary").first)
     page.keyboard.press("Enter")
     assert turn.locator("details.fold.group").first.evaluate("e => e.open")
+    assert _axe(page) == []
+
+    # 5. Look at what it learned: the Graph, whole, by keyboard alone.
+    with page.expect_navigation(url=f"**/stores/{name}/graph"):
+        tab_to(page, page.get_by_role("link", name="Graph", exact=True))
+        page.keyboard.press("Enter")
+    with page.expect_navigation(url=f"**/stores/{name}/graph?*"):
+        tab_to(page, page.get_by_role("link", name="Show the Whole Graph"))
+        page.keyboard.press("Enter")
+    tab_to(page, page.locator("#graph-canvas"))
+    page.locator("#graph-canvas canvas").first.wait_for()
+    page.keyboard.press("ArrowRight")
+    page.locator("#graph-panel .panel-name").wait_for()
+    page.keyboard.press("Enter")  # to the details
+    assert page.evaluate("document.activeElement.id") == "graph-panel"
     assert _axe(page) == []
     assert watch.problems == []
     page.context.close()

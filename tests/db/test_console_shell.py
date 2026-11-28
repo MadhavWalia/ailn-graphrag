@@ -267,11 +267,16 @@ def test_budgets():
         "any page": base,
         "ingest": (*base, "ingest.js"),
         "a live run": (*base, "vendor/htmx-ext-sse-2.2.4.min.js"),
-        "query": (*base, "query.js"),
+        "query": (*base, "query.js"),  # Graph Looked At's island loads only when it is opened
+        "runs": (*base, "date_range.js"),
     }
     sizes = {name: size(*files) for name, files in pages.items()}
     assert all(n <= 100_000 for n in sizes.values()), sizes
     assert size("console.css") <= 50_000
+    # Graph: reported against its own budget (C06 quality bar; m4-plan: under 250 KB).
+    graph = size(*base, "graph.js", "vendor/graph/graph-bundle.js")
+    assert graph <= 250_000, graph
+    assert size("graph_embed.js", "vendor/graph/graph-bundle.js") <= 250_000
 
 
 def test_gallery_is_off_by_default(lightrag_db, tmp_path):

@@ -9,6 +9,7 @@ documents through their file names (LDR-0032).
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -60,6 +61,7 @@ class GraphSummary:
     entities: int
     relations: int
     types: list[tuple[str, int]]
+    chunks: int = 0
 
 
 @dataclass
@@ -141,7 +143,31 @@ class Graph:
             ws,
             ns,
         )
-        return GraphSummary(int(entities or 0), int(relations or 0), [(r["type"], int(r["n"])) for r in rows])
+        chunks = await self.pool.fetchval(
+            "SELECT COALESCE(SUM(chunks_count), 0) FROM lightrag_doc_status WHERE workspace = $1", ws
+        )
+        return GraphSummary(
+            int(entities or 0), int(relations or 0), [(r["type"], int(r["n"])) for r in rows], int(chunks or 0)
+        )
+
+    async def entity_chunks(self, store: str, name: str, limit: int = 20) -> list[dict[str, Any]]:
+        """The text chunks an entity was extracted from (its ``source_id`` chunk ids), with the
+        catalog document each came from: why the entity is in the store."""
+        entity = await self.entity(store, name)
+        ids = entity.chunk_ids[:limit]
+        opened = await self.registry.open(store)
+        rows = await opened.rag.text_chunks.get_by_ids(ids) if ids else []
+        docs = {
+            d.name: d
+            for d in await self._documents(store, "<SEP>".join(str(r.get("file_path") or "") for r in rows if r))
+        }
+        out = []
+        for cid, row in zip(ids, rows, strict=False):
+            if not row:
+                continue
+            doc = docs.get(str(row.get("file_path") or ""))
+            out.append({"id": cid, "content": row.get("content", ""), "document": doc})
+        return out
 
     async def top_entities(self, store: str, limit: int = 7) -> list[tuple[str, int]]:
         """The most connected entities with their relation counts (LightRAG's popular-labels
@@ -159,6 +185,36 @@ class Graph:
             limit,
         )
         return [(r["id"], int(r["degree"])) for r in rows]
+
+    async def relations_of(self, store: str, name: str, limit: int = 200) -> list[dict[str, Any]]:
+        """An entity's relations, strongest first: the other end, the direction, keywords,
+        description and weight (SQL on LightRAG's edge table; one read for the panel)."""
+        g = await self._graph(store)
+        rows = await self.pool.fetch(
+            "SELECT src_id, tgt_id, properties FROM lightrag_graph_edges"
+            " WHERE workspace = $1 AND namespace = $2 AND (src_id = $3 OR tgt_id = $3)"
+            " ORDER BY COALESCE((properties->>'weight')::float, 0) DESC, src_id, tgt_id LIMIT $4",
+            g.workspace,
+            g.namespace,
+            name,
+            limit,
+        )
+        out = []
+        for r in rows:
+            props = r["properties"] if isinstance(r["properties"], dict) else json.loads(r["properties"] or "{}")
+            outgoing = r["src_id"] == name
+            out.append(
+                {
+                    "other": r["tgt_id"] if outgoing else r["src_id"],
+                    "source": r["src_id"],
+                    "target": r["tgt_id"],
+                    "outgoing": outgoing,
+                    "keywords": (props.get("keywords") or "").strip(),
+                    "description": (props.get("description") or "").split("<SEP>")[0].strip(),
+                    "weight": props.get("weight"),
+                }
+            )
+        return out
 
     async def entity_exists(self, store: str, name: str) -> bool:
         return await (await self._graph(store)).has_node(name)

@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% set title = "Settings" %}
+{% block lede %}<p>How this AILN GraphRAG is set up, and whether it can reach what it needs.</p>{% endblock %}
+{% block main %}
+<section class="page-section" aria-labelledby="checks-title">
+  <h2 id="checks-title">Checks</h2>
+  <div class="check-cards">
+    <div class="check-card">
+      <h3>Doctor</h3>
+      <p>Python, the required packages, the config file and the database. Offline: no model calls.</p>
+      <p><button class="btn secondary" type="button" hx-post="/settings/doctor" hx-target="#doctor-result">Run Doctor</button></p>
+      <div id="doctor-result" aria-live="polite"></div>
+    </div>
+    <div class="check-card">
+      <h3>Gateway check</h3>
+      <p>Makes 6 small calls to the gateway with made-up text, never a store's content: 5 chat checks and 1 embedding. It takes up to a minute.</p>
+      <p><button class="btn secondary" type="button" hx-post="/settings/gateway-check" hx-target="#gateway-result">Check the Gateway</button></p>
+      <div id="gateway-result" aria-live="polite"></div>
+    </div>
+  </div>
+</section>
+
+<section class="page-section" aria-labelledby="versions-title">
+  <h2 id="versions-title">Versions</h2>
+  <dl class="figures versions">{% for name, v in versions.items() %}<div><dt>{{ name }}</dt><dd>{{ v }}</dd></div>{% endfor %}</dl>
+</section>
+
+<section class="page-section" aria-labelledby="config-title">
+  <h2 id="config-title">Configuration</h2>
+  <p class="help">Values from the environment win over <code>ailn.toml</code>, which wins over the defaults. Secrets are masked.</p>
+  <div class="table-wrap">
+    <table class="stack">
+      <caption class="visually-hidden">The effective configuration</caption>
+      <thead><tr><th scope="col">Setting</th><th scope="col">Value</th><th scope="col">From</th></tr></thead>
+      <tbody>{% for r in rows %}<tr><td data-label="Setting"><code>{{ r.name }}</code></td><td data-label="Value" class="wrap">{{ r.value or "—" }}</td><td data-label="From">{{ r.source }}</td></tr>{% endfor %}</tbody>
+    </table>
+  </div>
+</section>
+
+<section class="page-section" aria-labelledby="more-title">
+  <h2 id="more-title">Telemetry and API</h2>
+  <p>Telemetry is {{ "on" if telemetry else "off" }}{% if otlp %}, sending traces to {{ otlp }}{% endif %}. It never carries documents, chunks, prompts or queries.</p>
+  <p class="actions-line"><a class="btn secondary cta" href="/docs" target="_blank" rel="noopener">API Docs<span class="visually-hidden"> (opens a new tab)</span></a></p>
+</section>
+{% endblock %}

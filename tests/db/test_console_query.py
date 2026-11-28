@@ -180,7 +180,7 @@ def test_other_outputs(console, store):
     )
     assert "What retrieval found" in retrieval and "Chunks used" in retrieval and "every Chargeback" in retrieval
     assert "evidence-fold" not in retrieval  # the evidence is the result here, not folded away
-    assert retrieval.count('<details class="fold group" open>') == 3  # keywords, graph and references
+    assert len(re.findall(r'<details class="fold group"[^>]* open>', retrieval)) == 3  # keywords, graph, references
     context = unescape(
         console.post(f"/stores/{store}/query/run", data={"question": Q, "output": "context"}, headers=HX).text
     )

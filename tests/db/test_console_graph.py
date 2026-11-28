@@ -103,7 +103,7 @@ def test_whole_graph_data_legend_and_status(console, store):
     assert hub["degree"] == 7  # five leaves and two hubs, within the loaded part
     assert "Entity types" in html and ">Other <" in html.replace("Other <span", "Other <")
     assert "Depth 2 · 18 entities · 17 relations" in html
-    assert 'id="graph-canvas" role="img"' in page.text and "graph.js?v=" in page.text
+    assert 'id="graph-canvas" tabindex="0" role="application"' in page.text and "graph.js?v=" in page.text
     assert "vendor/graph/graph-bundle.js?v=" in page.text
 
 
@@ -158,7 +158,7 @@ def test_empty_store(console):
 def test_panels(console, store):
     entity = unescape(console.get(f"/stores/{store}/graph/entity", params={"name": "Hub 1"}).text)
     assert '<h2 id="panel-title" class="panel-name">Hub 1</h2>' in entity
-    assert "7 entities in this store" in entity and "Added by a graph edit" in entity and "Leaf 1.0" in entity
+    assert 'Relations <span class="count">7' in entity and "Added by a graph edit" in entity and "Leaf 1.0" in entity
     gone = unescape(console.get(f"/stores/{store}/graph/entity", params={"name": "Nobody"}).text)
     assert "“Nobody” isn't in" in gone
     relation = unescape(console.get(f"/stores/{store}/graph/relation", params={"src": "Hub 0", "tgt": "Leaf 0.1"}).text)

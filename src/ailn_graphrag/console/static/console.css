@@ -522,6 +522,7 @@ details[open] > summary .when-open { display: inline; }
 @media (max-width: 799px) {
   /* Tables become one labelled block per row. */
   table.stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  table.stack, table.stack tbody { display: block; width: 100%; }  /* blocks too, so the card never scrolls sideways */
   table.stack tr { display: block; padding: var(--s3) 0; border-bottom: 1px solid var(--border-subtle); }
   .table-wrap table.stack tr { padding: var(--s3) var(--s4); }
   table.stack tr:last-child { border-bottom: 0; }
@@ -757,7 +758,8 @@ dialog.confirm .actions { margin-top: var(--s2); }
 /* Files · Text: the chosen panel shows (works without JavaScript). */
 .mode-panel { display: none; }
 .ingest:has([data-mode][value="files"]:checked) .mode-panel[data-when="files"],
-.ingest:has([data-mode][value="text"]:checked) .mode-panel[data-when="text"] { display: grid; gap: var(--s5); }
+.ingest:has([data-mode][value="text"]:checked) .mode-panel[data-when="text"],
+.ingest:has([data-mode][value="loader"]:checked) .mode-panel[data-when="loader"] { display: grid; gap: var(--s5); }
 .field.wide { max-width: 48rem; }
 .field textarea { min-height: calc(3 * 1.5rem + 2 * var(--s2) + 2px); line-height: 1.5; }
 /* A radio with a line of hint text beneath its label. */
@@ -1201,3 +1203,195 @@ a.cite:hover { background: var(--tertiary-bg-hover); text-decoration: none; }
   .graph-canvas { height: 24rem; }
   .graph-bar-actions, .graph-bar-actions .btn { width: 100%; }
 }
+
+/* ---- M4 steps 2–4: exploring, relationships, edits ---------------------------------------------- */
+
+/* The canvas toolbar: DLS tertiary buttons and 44 px icon buttons, menus, and Find in view. */
+.graph-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); margin-bottom: var(--s2); }
+.graph-toolbar .btn-text { margin-left: 0; }
+.graph-toolbar .icon-btn { border: 0; background: none; padding: 0; }
+.graph-toolbar .icon-btn .icon { width: 1.25rem; height: 1.25rem; }
+.graph-toolbar .icon-btn:hover { background: var(--tertiary-bg-hover); }
+.graph-toolbar .icon-btn:active { background: var(--tertiary-bg-pressed); }
+.toolbar-sep { width: 1px; height: 1.5rem; background: var(--border-subtle); margin: 0 var(--s1); }
+.graph-toolbar .menu-pop .menu { left: 0; right: auto; }
+.menu-checks { padding: var(--s2) 0; }
+.menu-checks label { display: flex; align-items: center; gap: var(--s2); min-height: 2.75rem; padding: var(--s2) var(--s4); cursor: pointer; color: var(--text-regular); }
+.menu-checks label:hover { background: var(--gray-tertiary-bg-hover); }
+.menu-checks input { flex: none; width: 1.5rem; height: 1.5rem; margin: 0; accent-color: var(--primary-bg); }  /* DLS Checkbox: 24 px */
+.menu-pop .menu-checks button { border-top: 1px solid var(--border-subtle); }
+.find-in-view { position: relative; margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); max-width: 100%; min-width: 0; }
+.find-in-view input { height: 2.75rem; width: 14rem; padding: 0 var(--s3); border: 1px solid var(--border-emphasis); border-radius: var(--radius); background: var(--surface-foreground); color: var(--text-regular); font: inherit; }
+.find-in-view input:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; border-color: transparent; }
+.find-result { font-size: 0.875rem; color: var(--text-subtle); white-space: nowrap; }
+/* The legend's types as toggle buttons: pressed shows the type, not pressed hides it. */
+.legend-toggle { display: inline-flex; align-items: center; min-height: 2rem; padding: 0 var(--s2); margin: 0 calc(-1 * var(--s2)); border: 0; border-radius: var(--radius); background: none; font: inherit; color: var(--text-regular); cursor: pointer; }
+.legend-toggle:hover { background: var(--tertiary-bg-hover); }
+.legend-toggle:active { background: var(--tertiary-bg-pressed); }
+.legend-toggle[aria-pressed="false"] { color: var(--text-subtle); text-decoration: line-through; }
+.legend-toggle[aria-pressed="false"] .swatch { background: transparent; box-shadow: inset 0 0 0 2px var(--border-emphasis); }
+.legend-other, .legend-hint { margin: var(--s1) 0 0; font-size: 0.8125rem; }
+/* Full screen: the canvas fills the screen with its toolbar. */
+.graph-main:fullscreen { background: var(--surface-base); padding: var(--s4); overflow: auto; }
+.graph-main:fullscreen .graph-canvas { height: calc(100vh - 8rem); }
+.graph-canvas:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* Help under the canvas. */
+.graph-help { margin-top: var(--s1); }
+.keys { display: grid; gap: var(--s2); margin: var(--s2) 0 0; max-width: var(--measure); }
+.keys div { display: grid; grid-template-columns: 6rem minmax(0, 1fr); gap: var(--s3); }
+.keys dt { font-weight: 600; color: var(--text-emphasis); }
+.keys dd { margin: 0; color: var(--text-regular); }
+/* The panel's actions and relation list. */
+.panel-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); }
+.panel-actions .btn-text { margin-left: 0; }
+.panel-actions .menu-pop .menu { right: 0; left: auto; }
+.panel-actions .danger-text { color: var(--status-critical-text); }
+.rel-list li { display: flex; flex-wrap: wrap; gap: 0 var(--s2); align-items: baseline; }
+.rel-list .muted { font-size: 0.875rem; }
+.path-list { list-style: decimal; margin: 0; padding-left: var(--s5); display: grid; gap: var(--s1); }
+/* The Table view's filter. */
+.table-filter { margin-bottom: var(--s4); }
+.table-filter .field { margin: 0; max-width: 40rem; }
+.filter-row { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s3); align-items: center; }
+.filter-row .search-input { flex: 1 1 16rem; }
+/* Edit dialogs: wider than a confirmation, fields full width. */
+.graph-dialog { width: min(36rem, calc(100vw - 2rem)); max-height: calc(100vh - 4rem); overflow-y: auto; }
+.graph-dialog .field { margin-bottom: var(--s4); }
+.graph-dialog .radio-group { border: 0; padding: 0; margin: 0 0 var(--s4); }
+.graph-dialog .radio-group legend { font-weight: 500; margin-bottom: var(--s1); }
+.graph-dialog .radio-group .check { display: flex; gap: var(--s2); align-items: center; min-height: 2.75rem; }
+@media (max-width: 567px) {
+  .find-in-view { margin-left: 0; width: 100%; }
+  .find-in-view input { flex: 1; width: auto; min-width: 0; }
+  .find-result { white-space: normal; }
+  .keys div { grid-template-columns: minmax(0, 1fr); gap: 0; }
+}
+.graph-layout[data-view="table"] .panel-actions[aria-label="In this view"] .btn-text:not([data-view-link]) { display: none; }  /* canvas-only actions */
+
+/* ---- M4 step 5: Graph Looked At, drawn (LDR-0049) ----------------------------------------------- */
+.embed-switch { margin: var(--s2) 0; }
+.embed-graph { display: grid; gap: var(--s2); }
+.embed-tools { display: flex; gap: var(--s1); }
+.embed-tools .icon-btn { border: 0; background: none; padding: 0; }
+.embed-tools .icon-btn:hover { background: var(--tertiary-bg-hover); }
+.embed-tools .icon-btn .icon { width: 1.25rem; height: 1.25rem; }
+.embed-canvas { position: relative; height: 22.5rem; border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); background: var(--surface-foreground); overflow: hidden; }
+.embed-canvas:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.embed-details { min-height: 2rem; }
+.embed-details .panel-h { font-size: 0.9375rem; }
+@media (max-width: 567px) { .embed-canvas { height: 17.5rem; } }
+
+/* ---- M4 step 6: Overview ---------------------------------------------------------------------- */
+/* Needs attention (from cfr's Home): one row per problem, its status tint, its action. */
+.attention { margin-bottom: var(--s5); }
+.attention h2 { margin-bottom: var(--s3); font-size: 1.25rem; line-height: 1.75rem; font-weight: 500; }
+.attention ul { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); background: var(--surface-foreground); overflow: hidden; }
+.attention li { display: grid; grid-template-columns: 6.5em minmax(0, 1fr) auto; align-items: center; gap: var(--s3); padding: var(--s3) var(--s4); border-top: 1px solid var(--border-subtle); }
+.attention li:first-child { border-top: 0; }
+.attention li.failed { background: var(--status-critical-subtle); }
+.attention li.blocked { background: var(--status-caution-subtle); }
+.attention li.waiting { background: var(--status-neutral-subtle); }
+.attention .what { font-weight: 600; color: var(--text-emphasis); }
+.attention .text { color: var(--text-emphasis); overflow-wrap: anywhere; }
+.attention .act { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); justify-content: end; }
+.attention a { font-weight: 500; white-space: nowrap; }
+.caption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--s1) var(--s4); font-size: 0.875rem; color: var(--text-subtle); margin: 0 0 var(--s3); }
+/* The signature: documents by status as one proportional bar, the counts beneath. */
+.bar { display: flex; gap: 2px; height: 0.5rem; margin-bottom: var(--s4); }
+.bar .seg { flex-basis: 3px; min-width: 3px; border-radius: 2px; background: var(--graphic-brand); }
+.bar .seg.wait { background: var(--graphic-minimal); }
+.bar .seg.done { background: var(--graphic-brand-alt); }
+.bar .seg.failed { background: var(--status-critical); }
+.bar.empty .seg { background: var(--graphic-track); flex-grow: 1; }
+/* Columns sized in rem: enlarged text gets fewer columns, never a sideways scroll. */
+.stages { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(7.5rem, 100%), 1fr)); gap: var(--s4) var(--s3); }
+.stages li { display: grid; align-content: start; gap: var(--s1); padding-left: var(--s3); border-left: 1px solid var(--border-subtle); min-width: 0; overflow-wrap: anywhere; }
+.stages .seg-key { width: 0.75rem; height: 0.75rem; border-radius: 2px; background: var(--graphic-brand); }
+.stages .seg-key.wait { background: var(--graphic-minimal); }
+.stages .seg-key.done { background: var(--graphic-brand-alt); }
+.stages .seg-key.failed { background: var(--status-critical); }
+.stages .label { font-size: 0.875rem; color: var(--text-subtle); }
+.stages .n { font-size: 1.5rem; line-height: 2rem; font-weight: 600; color: var(--text-emphasis); width: fit-content; }
+.stages a.n { color: var(--text-link); }
+.stages a.n:hover { text-decoration: underline; text-underline-offset: 0.25rem; }
+.figures { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: var(--s4); margin: 0; }
+.figures div { padding: var(--s4); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); background: var(--surface-foreground); }
+.figures dt { font-size: 0.875rem; color: var(--text-subtle); }
+.figures dd { margin: var(--s1) 0 0; font-size: 1.5rem; line-height: 2rem; font-weight: 600; color: var(--text-emphasis); font-variant-numeric: tabular-nums; }
+.page-section + .page-section { margin-top: var(--s6); }
+.page-section > h2 { font-size: 1.25rem; line-height: 1.75rem; font-weight: 500; margin-bottom: var(--s3); }
+@media (max-width: 799px) {
+  .attention li { grid-template-columns: minmax(0, 1fr); }
+  .attention .act { justify-content: start; }
+}
+
+/* ---- M4 step 7: Settings ---------------------------------------------------------------------- */
+.check-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr)); gap: var(--s4); }
+.check-card { display: grid; gap: var(--s2); align-content: start; padding: var(--s5); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); background: var(--surface-foreground); }
+.check-card h3 { font-size: 1rem; font-weight: 600; }
+.check-card p { margin: 0; }
+.check-list { list-style: none; margin: var(--s2) 0 0; padding: 0; display: grid; gap: var(--s2); }
+.check-list li { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); gap: 0 var(--s3); }
+.check-list .check-detail { grid-column: 2; font-size: 0.875rem; color: var(--text-subtle); overflow-wrap: anywhere; }
+.status-word { font-weight: 600; }
+.status-word::before { content: ""; display: inline-block; width: 0.5rem; height: 0.5rem; border-radius: 50%; margin-right: var(--s1); vertical-align: 1px; background: var(--status-neutral); }
+.status-word.success { color: var(--status-success-text); } .status-word.success::before { background: var(--status-success); }
+.status-word.critical { color: var(--status-critical-text); } .status-word.critical::before { background: var(--status-critical); }
+.status-word.information { color: var(--status-information-text); } .status-word.information::before { background: var(--status-information); }
+.versions dd { font-size: 1.125rem; line-height: 1.75rem; overflow-wrap: anywhere; }
+
+/* ---- M4 step 7: Runs date filter (DLS Date Range Picker) -------------------------------------- */
+.date-filter { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s3) var(--s4); margin-bottom: var(--s5); }
+.date-filter .field { margin: 0; }
+.date-box { position: relative; display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s1); min-height: 3rem; max-width: 100%; padding: 0 0 0 var(--s3); border: 1px solid var(--border-emphasis); border-radius: var(--radius); background: var(--surface-foreground); }
+.date-box:focus-within { outline: 2px solid var(--focus); outline-offset: 1px; }
+.date-range.has-error .date-box { border-color: var(--status-critical); }
+.field .date-box input, .field .date-box input:focus-visible { flex: 1 1 6rem; min-width: 0; width: 7.5rem; height: 2.875rem; border: 0; padding: 0 var(--s1); background: transparent; font: inherit; color: var(--text-regular); outline: none; font-variant-numeric: tabular-nums; }
+.date-sep { color: var(--text-subtle); }
+.date-open { border: 0; background: none; margin-left: var(--s1); }
+.date-open .icon { width: 1.25rem; height: 1.25rem; }
+.date-open:hover { background: var(--tertiary-bg-hover); }
+.date-actions { display: flex; align-items: center; gap: var(--s3); }
+.calendar { position: absolute; z-index: 30; top: calc(100% + 0.25rem); left: 0; width: 20rem; padding: var(--s3); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); background: var(--surface-foreground); box-shadow: var(--shadow-popover); }
+.cal-head { display: flex; align-items: center; justify-content: space-between; }
+.cal-head .icon-btn { border: 0; background: none; }
+.cal-head .icon-btn:hover { background: var(--tertiary-bg-hover); }
+.cal-title { font-size: 1rem; font-weight: 600; margin: 0; }
+.cal-help { margin: var(--s1) 0 var(--s2); }
+.cal-grid { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.cal-grid th { font-size: 0.75rem; font-weight: 500; color: var(--text-subtle); padding-bottom: var(--s1); }
+.cal-grid td { padding: 1px; text-align: center; }
+.cal-grid button { width: 100%; aspect-ratio: 1; min-height: 2.25rem; border: 0; border-radius: 50%; background: none; font: inherit; font-size: 0.875rem; color: var(--text-regular); cursor: pointer; font-variant-numeric: tabular-nums; }
+.cal-grid button:hover { background: var(--tertiary-bg-hover); }
+.cal-grid button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.cal-grid button.today { text-decoration: underline; text-underline-offset: 3px; }  /* DESIGN.md: today underlined */
+.cal-grid button.in-range { background: var(--selected-bg); color: var(--selected-text); border-radius: 0; }
+.cal-grid button.edge { background: var(--primary-bg); color: var(--on-primary); border-radius: 50%; }
+@media (max-width: 567px) { .calendar { width: min(20rem, calc(100vw - 2rem)); } .field .date-box input { width: 6.5rem; } }
+
+/* A closed pop-over's menu isn't laid out at all (Chromium otherwise measures it: 200 % text). */
+details:not([open]) > .menu { display: none; }
+.graph-main > * { min-width: 0; }  /* grid items may shrink, so the toolbar wraps instead of overflowing */
+
+/* Check Sources: the reading measure and the DLS rhythm between its parts. */
+.panel.repair { display: grid; gap: var(--s4); }
+.panel.repair > p, #repair-result p { max-width: var(--measure); margin: 0; }
+#repair-result { display: grid; gap: var(--s4); }
+.status-word.caution { color: var(--status-caution-text); } .status-word.caution::before { background: var(--status-caution); }
+
+/* Final critique: the folded query, the view switch beside it, Find's label, layout ticks, the path. */
+.graph-query-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3) var(--s5); margin-bottom: var(--s4); }
+.graph-query { flex: 1 1 24rem; margin: 0; }
+.graph-query[open] { flex-basis: 100%; }
+.graph-query > summary .count { color: var(--text-regular); font-weight: 400; }
+.graph-query[open] > .graph-bar-wrap { margin-top: var(--s3); }
+.view-form { margin: 0; }
+.view-form .graph-view { margin: 0; }
+.find-label { font-size: 0.875rem; color: var(--text-regular); }
+.layout-choice { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
+.layout-choice .tick { width: 1.25rem; height: 1.25rem; visibility: hidden; }
+.layout-choice[aria-pressed="true"] { background: var(--selected-bg); color: var(--selected-text); }
+.layout-choice[aria-pressed="true"] .tick { visibility: visible; }
+.path-list li { overflow-wrap: anywhere; }
+.path-via { color: var(--text-subtle); }
+.panel-chunks .entity-chunks { margin-top: var(--s2); max-height: 20rem; overflow-y: auto; }

@@ -394,3 +394,26 @@
     }
   });
 })();
+
+// Graph Looked At (LDR-0049): drawn on the accordion's first open (the island loads only then);
+// Graph · Table switches between the drawing and the tables. Turns restored from the tab work too.
+(() => {
+  const embed = async (details) => {
+    const box = details.querySelector("[data-embed-graph]");
+    if (!box || box.dataset.drawn || box.hidden) return;
+    const { drawEmbed } = await import(box.dataset.module);
+    drawEmbed(box);
+  };
+  document.addEventListener("toggle", (e) => {
+    if (e.target.matches?.("details[data-graph-embed]") && e.target.open) embed(e.target);
+  }, true);
+  document.addEventListener("change", (e) => {
+    const radio = e.target.closest?.("[data-embed-view]");
+    if (!radio) return;
+    const details = radio.closest("details[data-graph-embed]");
+    const graph = radio.value === "graph";
+    details.querySelector("[data-embed-graph]").hidden = !graph;
+    details.querySelector("[data-embed-table]").hidden = graph;
+    if (graph) embed(details);
+  });
+})();

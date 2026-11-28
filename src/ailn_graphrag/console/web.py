@@ -58,12 +58,14 @@ class Area:
 
 # The areas in sidebar order; a page appears here once it exists (M3 plan: no dead links).
 AREAS: list[Area] = [
+    Area("overview", "Overview", "overview", "/overview"),
     Area("documents", "Documents", "documents", "/documents"),
     Area("ingest", "Ingest", "ingest", "/ingest"),
     Area("runs", "Runs", "runs", "/runs"),
     Area("graph", "Graph", "graph", "/graph"),
     Area("query", "Query", "query", "/query"),
     Area("stores", "Stores", "stores", "/stores", store_scoped=False),
+    Area("settings", "Settings", "settings", "/settings", store_scoped=False),
 ]
 
 
@@ -110,12 +112,16 @@ def install(app: FastAPI, *, gallery: bool = False) -> None:
             response.headers.setdefault("Referrer-Policy", "same-origin")
         return response
 
-    from . import documents, graph, ingest, pages, query, runs, stores
+    from . import documents, graph, graph_edit, ingest, overview, pages, query, repair, runs, settings_page, stores
 
     app.include_router(stores.router)  # before pages: /stores/new and /stores/import beat /stores/{store}
     app.include_router(ingest.router)
+    app.include_router(repair.router)  # before documents: /documents/repair beats /documents/{doc_id}
     app.include_router(documents.router)
+    app.include_router(overview.router)
+    app.include_router(settings_page.router)
     app.include_router(graph.router)
+    app.include_router(graph_edit.router)
     app.include_router(query.router)
     app.include_router(runs.router)
     app.include_router(pages.router)
