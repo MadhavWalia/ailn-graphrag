@@ -25,8 +25,8 @@
         <td data-label="Name"><a href="/stores/{{ name }}">{{ name }}</a></td>
         <td data-label="Label">{{ row.record.label or "—" }}</td>
         <td data-label="Documents" class="num">{{ row.documents|number }}</td>
-        <td data-label="Embedding Model">{{ row.record.embedding_model }} <span class="detail">{{ row.record.embedding_dimensions|number }} dimensions</span></td>
-        <td data-label="Last Run">{% if row.last_run_at %}<time datetime="{{ row.last_run_at.isoformat() }}">{{ row.last_run_at|ago }}</time><span class="detail">{{ row.last_run_at|when }}</span>{% else %}Never{% endif %}</td>
+        <td data-label="Embedding Model">{{ row.record.embedding_model }} <span class="detail nowrap">{{ row.record.embedding_dimensions|number }} dimensions</span></td>
+        <td data-label="Last Run">{% if row.last_run_at %}<time datetime="{{ row.last_run_at.isoformat() }}">{{ row.last_run_at|ago }}</time><span class="detail nowrap">{{ row.last_run_at|when }}</span>{% else %}Never{% endif %}</td>
         <td data-label="Actions" class="menu-col">
           <details class="menu-pop">
             <summary class="icon-btn" aria-label="Actions for {{ name }}"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></summary>

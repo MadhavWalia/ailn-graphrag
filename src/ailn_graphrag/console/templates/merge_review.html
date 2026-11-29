@@ -4,7 +4,7 @@
 {% block lede %}<p>Check these are the same thing, then choose the name that stays. The merge is logged and can be undone in Merges.</p>{% endblock %}
 {% block main %}
 {% include "_graph_tabs.html" %}
-<p class="resolve-back"><a href="{{ back }}">Back to the list</a></p>
+<p class="back-link"><a href="{{ back }}" aria-label="Back to Merges"><svg class="icon" aria-hidden="true"><use href="#i-prev"/></svg>Merges</a></p>
 <section class="page-section" aria-labelledby="side-title">
   <h2 id="side-title">The entities</h2>
   <div class="compare-cards">

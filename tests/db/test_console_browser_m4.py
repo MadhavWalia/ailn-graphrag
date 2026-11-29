@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import time
 import uuid
-from datetime import date
+from datetime import UTC, datetime
 
 import httpx
 import pytest
@@ -182,7 +182,7 @@ def test_overview_settings_loader_runs_repair(chromium, site, graph_store, width
     # Runs: the calendar picks a range by keyboard.
     page.goto(f"{site}/stores/{graph_store}/runs")
     page.get_by_role("button", name="Choose the dates in a calendar").click()
-    today = date.today()
+    today = datetime.now(UTC).date()  # the calendar opens on the UTC day (runs are filtered in UTC)
     assert page.evaluate("document.activeElement.dataset.day") == today.isoformat()
     page.keyboard.press("Enter")  # start: today
     page.keyboard.press("Enter")  # end: today

@@ -39,17 +39,17 @@
   <section class="panel" aria-labelledby="about-title">
     <h2 id="about-title">About</h2>
     <dl class="facts">
-      {% if info.title %}<div><dt>Title</dt><dd>{{ info.title }}</dd></div>{% endif %}
-      <div><dt>Source ID</dt><dd class="wrap">{{ info.source_id or "—" }}</dd></div>
-      <div><dt>URL</dt><dd class="wrap">{% if url %}<a href="{{ url }}" target="_blank" rel="noopener noreferrer">{{ url }} <svg class="icon" aria-hidden="true"><use href="#i-external"/></svg><span class="visually-hidden">(opens a new tab)</span></a>{% elif info.url %}{{ info.url }} <span class="muted">(not a web address, so not linked)</span>{% else %}—{% endif %}</dd></div>
-      <div><dt>Name in LightRAG</dt><dd class="wrap mono">{{ info.name }}</dd></div>
-      <div><dt>Document ID</dt><dd class="wrap mono">{{ info.doc_id }}</dd></div>
+      {% if info.title %}<div class="fact-wide"><dt>Title</dt><dd>{{ info.title }}</dd></div>{% endif %}
+      <div class="fact-wide"><dt>Source ID</dt><dd class="wrap">{{ info.source_id or "—" }}</dd></div>
+      <div class="fact-wide"><dt>URL</dt><dd class="wrap">{% if url %}<a href="{{ url }}" target="_blank" rel="noopener noreferrer">{{ url }} <svg class="icon" aria-hidden="true"><use href="#i-external"/></svg><span class="visually-hidden">(opens a new tab)</span></a>{% elif info.url %}{{ info.url }} <span class="muted">(not a web address, so not linked)</span>{% else %}—{% endif %}</dd></div>
+      <div class="fact-wide"><dt>Name in LightRAG</dt><dd class="wrap mono">{{ info.name }}</dd></div>
+      <div class="fact-wide"><dt>Document ID</dt><dd class="wrap mono">{{ info.doc_id }}</dd></div>
       {% if info.loader %}<div><dt>Loader</dt><dd>{{ info.loader }}</dd></div>{% endif %}
       <div><dt>Chunks</dt><dd>{{ info.chunks|number if info.chunks is not none else "—" }}</dd></div>
       <div><dt>Length</dt><dd>{{ info.content_length|number if info.content_length else "—" }} characters</dd></div>
       <div><dt>Created</dt><dd>{{ info.created_at|when_iso }}</dd></div>
       <div><dt>Updated</dt><dd>{{ info.updated_at|when_iso }}</dd></div>
-      {% if info.run_id %}<div><dt>Last run</dt><dd class="wrap mono"><a href="/stores/{{ store }}/runs/{{ info.run_id }}">{{ info.run_id }}</a></dd></div>{% endif %}
+      {% if info.run_id %}<div class="fact-wide"><dt>Last run</dt><dd class="wrap mono"><a href="/stores/{{ store }}/runs/{{ info.run_id }}">{{ info.run_id }}</a></dd></div>{% endif %}
       {% for k, v in d.loader_fields.items() %}<div><dt>{{ k }}</dt><dd class="wrap">{{ v }}</dd></div>{% endfor %}
     </dl>
   </section>

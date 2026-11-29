@@ -4,7 +4,7 @@
 {% block lede %}<p>Are these the same thing? Merge them into one name, or mark them as different.</p>{% endblock %}
 {% block main %}
 {% include "_graph_tabs.html" %}
-<p class="resolve-back"><a href="{{ back }}">Back to the groups</a></p>
+<p class="back-link"><a href="{{ back }}" aria-label="Back to Duplicates"><svg class="icon" aria-hidden="true"><use href="#i-prev"/></svg>Duplicates</a></p>
 {% if cand.decision != "pending" %}
 <div class="notice information" role="status"><strong>This group is {{ decisions[cand.decision]|lower }}.</strong>{% if cand.canonical %}<p>Merged into {{ cand.canonical }}.</p>{% endif %}</div>
 {% endif %}

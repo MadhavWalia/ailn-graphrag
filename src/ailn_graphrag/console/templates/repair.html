@@ -2,7 +2,7 @@
 {% set title = "Check Sources" %}
 {% block lede %}<p>Checks that every document in {{ store }} still has the records LightRAG needs to delete or re-extract it, and that no entity or relation has lost its source.</p>{% endblock %}
 {% block main %}
-<p class="crumbs"><a href="/stores/{{ store }}/documents">Documents</a></p>
+<p class="back-link"><a href="/stores/{{ store }}/documents"><svg class="icon" aria-hidden="true"><use href="#i-prev"/></svg>Documents</a></p>
 {% if running %}<div class="notice caution"><strong>An ingest is running in {{ store }}.</strong><p>The check waits until it finishes, then runs.</p></div>{% endif %}
 <section class="panel repair" aria-labelledby="check-title">
   <h2 id="check-title">Check the sources</h2>
