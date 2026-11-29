@@ -12,6 +12,7 @@ import asyncio
 import json
 import shutil
 import uuid
+from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -247,6 +248,39 @@ async def list_runs(
         offset,
     )
     return [await ingestor.run_status(r["run_id"]) for r in rows]
+
+
+class DeleteFailedIn(BaseModel):
+    since: datetime | None = Field(None, description="only runs started at or after this")
+    until: datetime | None = Field(None, description="only runs started before this")
+    expected: int | None = Field(None, ge=0, description="delete only if this is how many there are (409 otherwise)")
+
+
+@router.post("/stores/{store}/runs/delete-failed")
+async def delete_failed_runs(request: Request, store: str, body: DeleteFailedIn | None = None) -> dict[str, int]:
+    """Delete the store's failed runs (what ``GET .../runs`` calls failed: the run failed, or a
+    document in it did), optionally only those started in [since, until). Run history only: the
+    documents stay in the store."""
+    handle = await _store(request, store)
+    body = body or DeleteFailedIn()
+    from ailn_graphrag.ingest.runs import FailedRunsChangedError
+
+    try:
+        return {"deleted": await handle.delete_failed_runs(since=body.since, until=body.until, expected=body.expected)}
+    except FailedRunsChangedError as exc:
+        raise ApiError(409, "conflict", str(exc), "list the failed runs again") from None
+
+
+@router.delete("/stores/{store}/runs/{run_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_run(request: Request, store: str, run_id: str) -> None:
+    """Delete one failed run (history only). 404 when the store has no such run; 409 when it
+    isn't failed (running and succeeded runs are kept)."""
+    handle = await _store(request, store)
+    ingestor = request.app.state.rag.ingestor
+    if await ingestor.pool.fetchval("SELECT store FROM ailn.ingest_run WHERE run_id = $1", run_id) != store:
+        raise ApiError(404, "not_found", f"no run {run_id} in store {store}")
+    if not await handle.delete_run(run_id):
+        raise ApiError(409, "conflict", "only a failed run can be deleted", "running and succeeded runs are kept")
 
 
 @router.get("/runs/{run_id}")

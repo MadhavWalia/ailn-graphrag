@@ -410,6 +410,21 @@ class Store:
             self.name, view=view, limit=limit, offset=offset, since=since, until=until
         )
 
+    async def delete_failed_runs(
+        self, *, since: datetime | None = None, until: datetime | None = None, expected: int | None = None
+    ) -> int:
+        """Delete the store's failed runs (those the ``failed`` view lists), started in [since,
+        until). Only run history goes: documents stay in the store. Returns how many. With
+        ``expected``, nothing is deleted unless there are exactly that many."""
+        return await self.rag._ingestor().delete_failed_runs(self.name, since=since, until=until, expected=expected)
+
+    async def delete_run(self, run_id: str) -> bool:
+        """Delete one failed run of this store (history only); False when it isn't a failed run here."""
+        row = await self.rag._ingestor().pool.fetchval("SELECT store FROM ailn.ingest_run WHERE run_id = $1", run_id)
+        if row != self.name:
+            return False
+        return await self.rag._ingestor().delete_run(run_id)
+
     async def retry_failed(self, *, started_by: str = "python", background: bool = False) -> RunReport | str:
         """Retry the store's failed and unfinished documents, as a new run."""
         return await self.rag._ingestor().retry_failed(self.name, started_by=started_by, background=background)  # type: ignore[arg-type]

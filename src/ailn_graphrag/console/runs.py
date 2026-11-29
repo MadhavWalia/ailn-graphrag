@@ -181,6 +181,7 @@ async def runs_page(request: Request, store: str) -> Response:
             "dates": typed,
             "date_error": date_error,
             "dated": bool(since or until),
+            "failed_total": total if view_name == "failed" and not date_error else 0,
         },
         shell_context=context,
     )
@@ -235,7 +236,13 @@ async def run_page(request: Request, store: str, run_id: str) -> Response:
     return render(
         request,
         "run.html",
-        {"current_area": "runs", "run": state, "v": v, **await detail(request, store, run_id, state)},
+        {
+            "current_area": "runs",
+            "run": state,
+            "v": v,
+            "deletable": await request.app.state.rag.ingestor.is_failed(run_id),
+            **await detail(request, store, run_id, state),
+        },
         shell_context=context,
     )
 
@@ -275,6 +282,62 @@ async def cancel(request: Request, store: str, run_id: str) -> Response:
             "Cancel requested.",
             "The run stops after the documents in progress; documents it hadn't finished end failed.",
         )
+    return response
+
+
+@router.post("/stores/{store}/runs/delete-failed")
+async def delete_failed(request: Request, store: str) -> Response:
+    """Delete the runs the Failed view lists, within the dates it shows (history only)."""
+    form = await request.form()
+    dates, date_error = date_range(str(form.get("from") or "") or None, str(form.get("to") or "") or None)
+    typed = {k: str(form.get(k) or "").strip()[:10] for k in ("from", "to")}
+    back = f"/stores/{store}/runs?{urlencode({'view': 'failed', **{k: v for k, v in typed.items() if v}})}"
+    response = Response(status_code=204, headers={"HX-Redirect": back})
+    if date_error:
+        flash(request, response, "caution", "Nothing was deleted.", date_error)
+        return response
+    handle = await request.app.state.rag.store(store)
+    from ailn_graphrag.ingest.runs import FailedRunsChangedError
+
+    try:
+        n = await handle.delete_failed_runs(
+            since=dates[0], until=dates[1], expected=_int(str(form["expected"]), -1) if form.get("expected") else None
+        )
+    except FailedRunsChangedError:
+        flash(
+            request,
+            response,
+            "caution",
+            "Nothing was deleted: the failed runs changed.",
+            "Check the list and try again.",
+        )
+        return response
+    if n:
+        flash(
+            request,
+            response,
+            "success",
+            f"Deleted {n:,} failed run{'' if n == 1 else 's'}.",
+            "Their documents are still in the store, on the Documents page.",
+        )
+    else:
+        flash(request, response, "information", "There were no failed runs to delete.")
+    return response
+
+
+@router.post("/stores/{store}/runs/{run_id}/delete")
+async def delete_one(request: Request, store: str, run_id: str) -> Response:
+    """Delete one failed run (history only), then go to the Failed runs."""
+    state = await _state(request, store, run_id)
+    if state is None:
+        return await error_response(request, 404, "not_found")
+    handle = await request.app.state.rag.store(store)
+    if not await handle.delete_run(run_id):
+        response = Response(status_code=204, headers={"HX-Redirect": f"/stores/{store}/runs/{run_id}"})
+        flash(request, response, "caution", "The run wasn't deleted.", "Only a failed run can be deleted.")
+        return response
+    response = Response(status_code=204, headers={"HX-Redirect": f"/stores/{store}/runs?view=failed"})
+    flash(request, response, "success", "Run deleted.", "Its documents are still in the store, on the Documents page.")
     return response
 
 

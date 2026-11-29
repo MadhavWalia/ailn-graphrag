@@ -188,3 +188,45 @@ def test_live_stream_of_an_ingest_ends_with_its_documents(console):
     assert events[-1] == "done"
     done = unescape(body.rsplit("event: done", 1)[1])
     assert 'id="documents"' in done and "document done." in done
+
+
+def test_delete_failed_runs(console):
+    store = _store(console)
+    ok = _ingest(console, store, [("a", "The CHC handles a Chargeback.")])
+    bad1 = _ingest(console, store, [("long1", "TOOLONG the CHC.")])
+    bad2 = _ingest(console, store, [("long2", "TOOLONG the Merchant.")])
+    bad3 = _ingest(console, store, [("long3", "TOOLONG a Fee.")])
+    # The Failed tab offers the bulk delete with its count; other tabs don't.
+    failed = _text(console.get(f"/stores/{store}/runs?view=failed"))
+    assert "Delete 3 Failed Runs" in failed and 'id="delete-failed"' in failed
+    assert "Delete 3 Failed Runs" not in _text(console.get(f"/stores/{store}/runs"))
+    # A failed run's page offers Delete This Run; a succeeded one's doesn't.
+    assert "Delete This Run" in _text(console.get(f"/stores/{store}/runs/{bad1}"))
+    assert "Delete This Run" not in _text(console.get(f"/stores/{store}/runs/{ok}"))
+    # One from the console: gone, back to Failed; a succeeded run is refused.
+    r = console.post(f"/stores/{store}/runs/{bad1}/delete", headers=HX)
+    assert r.status_code == 204 and r.headers["HX-Redirect"] == f"/stores/{store}/runs?view=failed"
+    assert console.get(f"/stores/{store}/runs/{bad1}").status_code == 404
+    kept = console.post(f"/stores/{store}/runs/{ok}/delete", headers=HX)
+    assert kept.headers["HX-Redirect"] == f"/stores/{store}/runs/{ok}"
+    assert console.get(f"/stores/{store}/runs/{ok}").status_code == 200
+    # The bulk delete keeps to the dates shown: none started next century.
+    none = console.post(f"/stores/{store}/runs/delete-failed", data={"from": "2199-01-01"}, headers=HX)
+    assert none.status_code == 204 and "from=2199-01-01" in none.headers["HX-Redirect"]
+    assert bad2 in console.get(f"/stores/{store}/runs?view=failed").text
+    # A count that no longer matches what the dialog showed deletes nothing.
+    stale = console.post(f"/stores/{store}/runs/delete-failed", data={"expected": "5"}, headers=HX)
+    assert stale.status_code == 204 and bad2 in console.get(f"/stores/{store}/runs?view=failed").text
+    # The API: one run (404 elsewhere, 409 not failed), then the rest.
+    assert console.delete(f"/api/v1/stores/{store}/runs/{ok}").status_code == 409
+    assert console.delete(f"/api/v1/stores/{store}/runs/nope").status_code == 404
+    assert console.delete(f"/api/v1/stores/{store}/runs/{bad2}").status_code == 204
+    assert console.post(f"/api/v1/stores/{store}/runs/delete-failed", json={"expected": 3}).status_code == 409
+    assert console.post(f"/api/v1/stores/{store}/runs/delete-failed", json={"expected": 1}).json() == {"deleted": 1}
+    assert bad3 not in console.get(f"/stores/{store}/runs?view=failed").text
+    assert "No failed runs" in _text(console.get(f"/stores/{store}/runs?view=failed"))
+    # History only: the failed documents are still in the store, and the succeeded run stays.
+    docs = console.get(f"/api/v1/stores/{store}/documents").json()
+    names = {d.get("name") or d.get("source_id") for d in (docs["documents"] if isinstance(docs, dict) else docs)}
+    assert all(any(n.startswith(f"long{i}-") for n in names) for i in (1, 2, 3))
+    assert ok in console.get(f"/stores/{store}/runs").text

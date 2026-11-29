@@ -187,3 +187,36 @@ def test_live_log_and_list_refresh(chromium, site, monkeypatch):
     assert page.locator("tr", has=page.locator(f'a[href$="{second}"]')).locator(".pill").inner_text() == "succeeded"
     assert watch.problems == []
     page.context.close()
+
+
+@pytest.mark.parametrize("width,scheme", [(1440, "light"), (390, "dark")])
+def test_delete_failed_runs(chromium, site, width, scheme):
+    store = _store(site)
+    _ingest(site, store, [("ok", "The CHC handles a Chargeback.")])
+    one = _ingest(site, store, [("long1", "TOOLONG the CHC.")])
+    _ingest(site, store, [("long2", "TOOLONG the Merchant.")])
+    page, watch = _page(chromium, width, scheme)
+    # One run, from its own page.
+    page.goto(f"{site}/stores/{store}/runs/{one}")
+    page.get_by_role("button", name="Delete This Run").click()
+    dialog = page.get_by_role("dialog", name="Delete this run?")
+    dialog.wait_for()
+    assert dialog.get_by_role("button", name="Cancel").evaluate("b => b === document.activeElement")
+    assert _axe(page) == []
+    _shot(page, f"run-delete-{width}-{scheme}")
+    with page.expect_navigation():
+        dialog.get_by_role("button", name="Delete Run").click()
+    assert "Run deleted." in page.locator("#notices").inner_text()
+    # The rest, from the Failed tab.
+    page.get_by_role("button", name="Delete 1 Failed Run").click()
+    dialog = page.get_by_role("dialog", name="Delete 1 failed run?")
+    dialog.wait_for()
+    assert _axe(page) == [] and _no_sideways_scroll(page)
+    _shot(page, f"runs-delete-failed-{width}-{scheme}")
+    with page.expect_navigation():
+        dialog.get_by_role("button", name="Delete 1 Run").click()
+    assert "Deleted 1 failed run." in page.locator("#notices").inner_text()
+    page.get_by_role("heading", name="No failed runs").wait_for()
+    assert _axe(page) == [] and _no_sideways_scroll(page)
+    assert watch.problems == []
+    page.context.close()

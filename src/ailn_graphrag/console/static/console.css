@@ -1477,6 +1477,7 @@ details:not([open]) > .menu { display: none; }
   table.stack.legend-table td.row-actions::before { display: none; }
 }
 .bulk-line { margin-bottom: var(--s5); }
+.runs-delete .help { margin: var(--s1) 0 0; }
 
 /* Graph → Merges: the picker (C05, merges made by hand). Suggestions and chips carry each entity's
    type and relation count, so look-alikes can be told apart. */

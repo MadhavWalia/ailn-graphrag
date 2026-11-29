@@ -27,6 +27,21 @@
     {% if dated or date_error %}<a class="btn-text" href="{{ link(**{'from': None, 'to': None, 'page': 1}) }}">Clear Dates</a>{% endif %}
   </div>
 </form>
+{% if failed_total %}
+{% set span = (" that started " ~ (("from " ~ dates.from) if dates.from else "") ~ (" " if dates.from and dates.to else "") ~ (("to " ~ dates.to) if dates.to else "")) if dated else "" %}
+<div class="bulk-line runs-delete">
+  <button class="btn secondary" type="button" data-open-dialog="delete-failed" aria-describedby="delete-failed-hint">Delete {{ failed_total|number }} Failed Run{{ "" if failed_total == 1 else "s" }}</button>
+  <p class="help" id="delete-failed-hint">Every run under Failed{{ span }}, on every page.</p>
+</div>
+<dialog class="confirm" id="delete-failed" aria-labelledby="delete-failed-title" aria-describedby="delete-failed-body">
+  <h2 id="delete-failed-title">Delete {{ failed_total|number }} failed run{{ "" if failed_total == 1 else "s" }}?</h2>
+  <p id="delete-failed-body">The record of every run under Failed{{ span }} is deleted. The documents stay in <span class="nowrap">{{ store }}</span>, on the Documents page. This can't be undone.</p>
+  <div class="actions paired">
+    <button class="btn danger" type="button" hx-post="/stores/{{ store }}/runs/delete-failed" hx-vals='{{ {"from": dates.from, "to": dates.to, "expected": failed_total}|tojson }}' data-close-dialog>Delete {{ failed_total|number }} Run{{ "" if failed_total == 1 else "s" }}</button>
+    <button class="btn secondary" type="button" data-close-dialog data-focus>Cancel</button>
+  </div>
+</dialog>
+{% endif %}
 <div id="runs-table"{% if live %} hx-get="{{ link() }}" hx-trigger="every 5s" hx-select="#runs-table" hx-swap="outerHTML"{% endif %}>
 {% if rows %}
 <div class="table-wrap">

@@ -126,6 +126,10 @@ class IngestPlan:
         return sum(d.outcome in ("new", "replaced", "resumed") for d in self.documents)
 
 
+class FailedRunsChangedError(ValueError):
+    """The failed runs aren't the ones a confirmation counted: nothing was deleted."""
+
+
 class Ingestor:
     def __init__(
         self,
@@ -459,6 +463,49 @@ class Ingestor:
             offset,
         )
         return [{**dict(r), "progress": _json(r["progress"])} for r in rows], total
+
+    async def is_failed(self, run_id: str) -> bool:
+        """Whether the run is one the Failed view lists (and so can be deleted)."""
+        return bool(
+            await self.pool.fetchval(
+                f"SELECT EXISTS (SELECT 1 FROM ailn.ingest_run r WHERE r.run_id = $1 AND ({self.RUN_VIEWS['failed']}))",
+                run_id,
+            )
+        )
+
+    async def delete_run(self, run_id: str) -> bool:
+        """Delete one failed run's record: its document rows and blocks go with it; catalogued
+        documents stay (their ``run_id`` is cleared) and nothing in LightRAG changes. Only a run the
+        Failed view lists, never a running one; False when it isn't one."""
+        done = await self.pool.execute(
+            f"DELETE FROM ailn.ingest_run r WHERE r.run_id = $1 AND ({self.RUN_VIEWS['failed']})", run_id
+        )
+        return done.endswith(" 1")
+
+    async def delete_failed_runs(
+        self,
+        store: str,
+        *,
+        since: datetime | None = None,
+        until: datetime | None = None,
+        expected: int | None = None,
+    ) -> int:
+        """Delete every run of the store the Failed view lists, started in [since, until) (either end
+        open), as ``delete_run`` does each. Returns how many went. With ``expected``, deletes nothing
+        unless that is how many there are (``FailedRunsChangedError``): what a confirmation showed."""
+        where = (
+            f"r.store = $1 AND ({self.RUN_VIEWS['failed']})"
+            " AND ($2::timestamptz IS NULL OR r.started_at >= $2) AND ($3::timestamptz IS NULL OR r.started_at < $3)"
+        )
+        async with self.pool.acquire() as conn, conn.transaction():
+            if expected is not None:
+                ids = await conn.fetch(
+                    f"SELECT r.run_id FROM ailn.ingest_run r WHERE {where} FOR UPDATE", store, since, until
+                )
+                if len(ids) != expected:
+                    raise FailedRunsChangedError(f"{len(ids)} failed runs now, not {expected}")
+            done = await conn.execute(f"DELETE FROM ailn.ingest_run r WHERE {where}", store, since, until)
+        return int(done.split()[-1])
 
     async def pipeline_history(self, run_id: str, tail: int = 200) -> list[str] | None:
         """The last lines of LightRAG's pipeline log while this run holds its store, else None."""

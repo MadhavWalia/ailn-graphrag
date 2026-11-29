@@ -227,6 +227,7 @@ document.addEventListener("htmx:afterSettle", (event) => {
     const dialog = document.getElementById(opener.dataset.openDialog);
     if (!dialog) return;
     dialog.showModal();
+    dialog.querySelector("[data-focus]")?.focus();  // a destructive dialog opens on Cancel
     dialog.addEventListener("close", () => opener.focus(), { once: true });
   });
 })();

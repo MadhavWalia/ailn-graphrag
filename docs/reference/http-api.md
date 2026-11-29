@@ -61,6 +61,8 @@ Long work answers **202** with `{run_id, run, events}`.
 | `GET /runs/{run_id}` | A run's report, every document included |
 | `GET /runs/{run_id}/events` | Server-Sent Events: `status` on change, then `done` |
 | `POST /runs/{run_id}/cancel` | `cancelled`, `cancellation_requested` or `not_running` |
+| `DELETE /stores/{store}/runs/{run_id}` | Delete a failed run's history (204); 409 when it isn't failed |
+| `POST /stores/{store}/runs/delete-failed` | Delete every failed run, optionally `since`/`until`, and `expected` (409 unless that many); `{"deleted": n}` |
 | `GET /stores/{store}/pipeline` | LightRAG's pipeline status for the store |
 
 ## Documents

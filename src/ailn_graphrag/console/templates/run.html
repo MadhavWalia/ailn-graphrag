@@ -1,6 +1,15 @@
 {% extends "base.html" %}
 {% set src = run.source or "Run" %}{% set title = src[:1]|upper ~ src[1:] %}
-{% block actions %}{% if v.status == "running" %}<div class="actions"><button class="btn secondary" type="button" hx-get="/stores/{{ store }}/runs/{{ run.run_id }}/dialog/cancel" hx-target="#dialog-slot" data-cancel-run>Cancel Run</button></div>{% endif %}{% endblock %}
+{% block actions %}{% if v.status == "running" %}<div class="actions"><button class="btn secondary" type="button" hx-get="/stores/{{ store }}/runs/{{ run.run_id }}/dialog/cancel" hx-target="#dialog-slot" data-cancel-run>Cancel Run</button></div>
+{% elif deletable %}<div class="actions"><button class="btn secondary" type="button" data-open-dialog="delete-run">Delete This Run</button></div>
+<dialog class="confirm" id="delete-run" aria-labelledby="delete-run-title" aria-describedby="delete-run-body">
+  <h2 id="delete-run-title">Delete this run?</h2>
+  <p id="delete-run-body">{% if v.kind == "import" %}The run's record is deleted. What the import wrote stays in <span class="nowrap">{{ store }}</span>.{% else %}The run's record is deleted: its list of documents and their outcomes. The documents stay in <span class="nowrap">{{ store }}</span>, on the Documents page.{% endif %} This can't be undone.</p>
+  <div class="actions paired">
+    <button class="btn danger" type="button" hx-post="/stores/{{ store }}/runs/{{ run.run_id }}/delete" data-close-dialog>Delete Run</button>
+    <button class="btn secondary" type="button" data-close-dialog data-focus>Cancel</button>
+  </div>
+</dialog>{% endif %}{% endblock %}
 {% block lede %}
 <p class="run-meta">
   <span class="badge">{{ "Import" if v.kind == "import" else "Ingest" }}</span>

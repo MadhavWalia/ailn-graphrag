@@ -60,7 +60,7 @@
             <p>{{ m.sources|join(", ") }} come{{ "s" if m.sources|length == 1 else "" }} back with {{ "its" if m.sources|length == 1 else "their" }} relations; the relations the merge moved to {{ m.target }} leave it, and {% if m.target_existed %}{{ m.target }} gets its own description and type back{% else %}{{ m.target }}, which the merge created, is deleted{% endif %}. The aliases the merge added go too. Edits made to {{ m.target }} since the merge are lost.</p>
             <div class="actions paired">
               <button class="btn danger" type="button" hx-post="/stores/{{ store }}/graph/merges/{{ m.merge_id }}/undo" data-close-dialog>Undo the Merge</button>
-              <button class="btn secondary" type="button" data-close-dialog>Cancel</button>
+              <button class="btn secondary" type="button" data-close-dialog data-focus>Cancel</button>
             </div>
           </dialog>{% endif %}
         </td>

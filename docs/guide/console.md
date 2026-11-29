@@ -53,6 +53,12 @@ follows it live, with LightRAG's own log; **Cancel Run** stops it. When it ends:
 each document, **Retry Failed Documents** and **Retry Blocked Documents Redacted**. **Started
 between** keeps the runs started in a span of days: type the dates or choose them in the calendar.
 
+To clear out failed runs, open the **Failed** view and choose **Delete N Failed Runs**. It deletes
+every run that view lists, within the dates shown. To delete just one, use **Delete This Run** on a
+failed run's page. Only the run history goes: the run's list of documents, their outcomes and any
+blocks. The documents stay in the store, on the Documents page, where you can retry or delete them.
+Running and succeeded runs can't be deleted.
+
 ## Documents
 
 Filter by status, search titles and source IDs, sort, select and delete or retry redacted. A
