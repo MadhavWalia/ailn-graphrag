@@ -125,7 +125,7 @@ def date_range(start: str | None, end: str | None) -> tuple[tuple[datetime | Non
         try:
             parsed.append(date.fromisoformat(text))
         except ValueError:
-            return (None, None), f"Enter dates as year-month-day, such as {date.today().isoformat()}."
+            return (None, None), f"Enter dates as year-month-day, such as {datetime.now(UTC).date().isoformat()}."
     first, last = parsed
     if first and last and last < first:
         return (None, None), "The end date is before the start date. Swap them, or change one."

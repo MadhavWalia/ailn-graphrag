@@ -7,7 +7,7 @@ import json
 import re
 import time
 import uuid
-from datetime import date, timedelta
+from datetime import UTC, datetime, timedelta
 from html import unescape
 
 import pytest
@@ -247,11 +247,11 @@ def test_runs_dates(console):
             json={"texts": [{"source_id": "a", "text": "The CHC."}], "redact": "never"},
         ).json()["run_id"],
     )
-    today = date.today().isoformat()
+    today = datetime.now(UTC).date().isoformat()  # the filter is in UTC days
     page = unescape(console.get(f"/stores/{name}/runs", params={"from": today, "to": today}).text)
     assert "Started between (YYYY-MM-DD)" in page and 'value="' + today in page and "Clear Dates" in page
     assert page.count('data-label="Started"') == 1
-    tomorrow = (date.today() + timedelta(days=1)).isoformat()
+    tomorrow = (datetime.now(UTC).date() + timedelta(days=1)).isoformat()
     later = unescape(console.get(f"/stores/{name}/runs", params={"from": tomorrow}).text)
     assert "No runs started between those dates" in later
     bad = unescape(console.get(f"/stores/{name}/runs", params={"from": "28/11/2026"}).text)

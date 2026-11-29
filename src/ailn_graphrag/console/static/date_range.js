@@ -22,7 +22,7 @@
     const first = new Date(shown.getFullYear(), shown.getMonth(), 1);
     const lead = (first.getDay() + 6) % 7;  // weeks start on Monday
     const days = new Date(shown.getFullYear(), shown.getMonth() + 1, 0).getDate();
-    const today = iso(new Date());
+    const today = new Date().toISOString().slice(0, 10);  // the UTC day: runs are filtered and shown in UTC
     let html = `<div class="cal-head"><button type="button" class="icon-btn" data-cal-step="-1" aria-label="Previous month"><svg class="icon" aria-hidden="true"><use href="#i-prev"/></svg></button>
       <h2 class="cal-title" id="cal-title" aria-live="polite">${MONTHS[shown.getMonth()]} ${shown.getFullYear()}</h2>
       <button type="button" class="icon-btn" data-cal-step="1" aria-label="Next month"><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></button></div>
@@ -44,7 +44,7 @@
   const focusActive = () => cal.querySelector(`[data-day="${iso(active)}"]`)?.focus();
   const show = () => {
     picking = "from";
-    active = parse(from.value) || parse(to.value) || new Date();
+    active = parse(from.value) || parse(to.value) || parse(new Date().toISOString().slice(0, 10));  // UTC today
     shown = new Date(active.getFullYear(), active.getMonth(), 1);
     cal.hidden = false;
     open.setAttribute("aria-expanded", "true");
