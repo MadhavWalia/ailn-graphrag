@@ -32,6 +32,10 @@ PIPELINE_FIELDS = (
 
 @dataclass
 class DocumentInfo:
+    """A document in a list: LightRAG's ``doc_id``, ``name``, ``status``, ``chunks``, length and
+    times, with the catalog's ``source_id``, ``title``, ``url``, ``loader`` and last ``run_id``, and
+    its gateway ``blocks``. ``with_blocks`` is true when it was processed with blocks."""
+
     doc_id: str
     name: str
     status: str
@@ -58,6 +62,8 @@ class DocumentInfo:
 
 @dataclass
 class DocumentPage:
+    """A page of documents, with the ``total`` that match and the page asked for."""
+
     documents: list[DocumentInfo]
     total: int
     page: int
@@ -66,6 +72,8 @@ class DocumentPage:
 
 @dataclass
 class Block:
+    """One blocked gateway call: its ``kind`` (``chat`` or ``embedding``), the chunk, and when."""
+
     kind: str
     chunk_id: str | None
     blocked_at: Any
@@ -73,6 +81,9 @@ class Block:
 
 @dataclass
 class DocumentDetail:
+    """One document: its :class:`DocumentInfo`, LightRAG's ``error`` for a failed one, its
+    loader's fields, the ``entities`` and ``relations`` it contributed, and its ``blocks``."""
+
     info: DocumentInfo
     error: str | None  # LightRAG's message for a failed document; shown, never logged
     loader_fields: dict[str, Any] = field(default_factory=dict)
@@ -83,6 +94,8 @@ class DocumentDetail:
 
 @dataclass
 class Chunk:
+    """One chunk of a document: its id, its ``order`` in the document, its ``tokens`` and its text."""
+
     chunk_id: str
     order: int | None
     tokens: int | None
@@ -91,6 +104,9 @@ class Chunk:
 
 @dataclass
 class DeleteResult:
+    """The result of deleting one document: LightRAG's ``status`` (``success``, ``not_found``,
+    ``not_allowed`` or ``fail``)."""
+
     doc_id: str
     status: str  # LightRAG's: success, not_found, not_allowed, fail
 

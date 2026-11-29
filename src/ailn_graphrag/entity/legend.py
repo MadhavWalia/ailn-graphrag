@@ -33,6 +33,9 @@ class LegendError(ValueError):
 
 @dataclass
 class LegendType:
+    """One legend type: its ``name``, the ``description`` extraction is given, its colour
+    ``slot`` (1–16, or none), and its ``position`` in the legend."""
+
     name: str
     description: str = ""
     slot: int | None = None

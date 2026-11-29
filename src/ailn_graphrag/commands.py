@@ -37,7 +37,7 @@ def make_graphrag(settings: Settings) -> Any:
 
 
 def add_commands(commands: Any) -> None:
-    serve = commands.add_parser("serve", help="Run the localhost server (API now, console in M3) on 127.0.0.1")
+    serve = commands.add_parser("serve", help="Run the localhost server (the HTTP API and the console) on 127.0.0.1")
     serve.add_argument("--port", type=int, help="default: AILN_PORT")
     serve.set_defaults(handler=_serve)
 
@@ -112,7 +112,7 @@ def add_commands(commands: Any) -> None:
     dshow.add_argument("--json", action="store_true", help="as JSON")
     dshow.set_defaults(handler=_documents_show)
 
-    aliases = commands.add_parser("aliases", help="Names that mean an entity, renamed to it at ingest (C05)")
+    aliases = commands.add_parser("aliases", help="Names that mean an entity, renamed to it at ingest")
     asub = aliases.add_subparsers(dest="aliases_command", metavar="aliases-command", required=True)
     alist = asub.add_parser("list", help="Every alias of the store")
     alist.add_argument("--store", help="store name (default: AILN_DEFAULT_STORE)")
@@ -134,7 +134,9 @@ def add_commands(commands: Any) -> None:
     aimp.add_argument("--json", action="store_true", help="the plan as JSON")
     aimp.set_defaults(handler=_aliases_import)
 
-    resolve = commands.add_parser("resolve", help="Find duplicate entities; review them in the console (C05)")
+    resolve = commands.add_parser(
+        "resolve", help="Find duplicate entities; decide on them in the console or through the API"
+    )
     resolve.add_argument("--store", help="store name (default: AILN_DEFAULT_STORE)")
     resolve.add_argument(
         "--source", action="append", choices=["alias", "acronym", "name", "meaning"], help="only these (repeatable)"
@@ -144,7 +146,7 @@ def add_commands(commands: Any) -> None:
     resolve.add_argument("--json", action="store_true", help="the job and its groups as JSON")
     resolve.set_defaults(handler=_resolve)
 
-    legend = commands.add_parser("legend", help="The entity types extraction uses, and their colours (C05)")
+    legend = commands.add_parser("legend", help="The entity types extraction uses, and their colours")
     lsub = legend.add_subparsers(dest="legend_command", metavar="legend-command", required=True)
     lshow = lsub.add_parser("show", help="The legend and the types the graph holds")
     lshow.add_argument("--store", help="store name (default: AILN_DEFAULT_STORE)")
@@ -394,7 +396,9 @@ def _resolve(args: argparse.Namespace, settings: Settings) -> int:
         for g in groups[:50]:
             sources = ", ".join(sorted({e["source"] for e in g.evidence}))
             print(f"  {g.score:.2f}  {'  ·  '.join(g.names)}  ({sources})")
-        print(f"{total} group{'' if total == 1 else 's'} to review (search {job.job_id}); review them in the console")
+        print(
+            f"{total} group{'' if total == 1 else 's'} to review (search {job.job_id}); decide on them in the console or through the API"
+        )
         return DONE
 
     return _run(settings, work)

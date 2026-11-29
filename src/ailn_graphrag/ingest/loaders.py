@@ -22,6 +22,11 @@ ENTRY_POINT_GROUP = "ailn_graphrag.loaders"
 
 @dataclass(frozen=True)
 class SourceDocument:
+    """One document to ingest: a ``text`` or a ``path`` (exactly one), named for good by ``source_id``
+    (a path, a URL, an article id). ``title`` and ``url`` go into the catalog and come back in query
+    references; ``fields`` are a loader's own; ``file_name`` gives the stored name a suffix when the
+    source id isn't a file name."""
+
     source_id: str
     text: str | None = None
     path: Path | None = None
@@ -56,8 +61,8 @@ Loader = Callable[[Mapping[str, Any]], Iterable[SourceDocument]]
 
 @dataclass(frozen=True)
 class LoaderOption:
-    """One option a loader declares (LDR-0054), so the console can draw a form for it and check
-    the values before planning. A loader carries them as ``loader.options = [LoaderOption(...)]``;
+    """One option a loader declares, so a form can be drawn for it and its values checked before
+    planning. A loader carries them as ``loader.options = [LoaderOption(...)]``;
     a loader that declares none is given its options as JSON."""
 
     name: str

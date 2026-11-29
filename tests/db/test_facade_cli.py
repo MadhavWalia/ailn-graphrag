@@ -164,6 +164,11 @@ def _sync_round(settings, name, root):
         assert store.answer("how is a chargeback handled?").text == "An answer from the fake model."
         kinds = [e.kind for e in store.answer_stream("how is a chargeback handled?")]
         assert kinds[-1] == "done"
+        # Aliases, duplicate searches and the legend block too (they once came back as coroutines).
+        assert store.aliases.add("CB", "Chargeback").canonical == "Chargeback"
+        assert [a.alias for a in store.aliases.list()] == ["CB"]
+        assert store.resolution.scope()["aliases"] == 1
+        assert [t.name for t in store.legend.set([{"name": "Process"}])] == ["Process"]
         rag.delete_store(name)
     with pytest.raises(RuntimeError, match="closed"):  # the private loop is gone after close
         rag.stores()

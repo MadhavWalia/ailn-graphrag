@@ -52,4 +52,5 @@ The gateway clients take `AILN_LLM_*` and `AILN_EMBEDDING_*` settings:
 | `AILN_EMBEDDING_BATCH_SIZE` | `64` | Texts per embedding call |
 | `AILN_EMBEDDING_MAX_CONCURRENCY` / `AILN_EMBEDDING_START_CONCURRENCY` | `5` / `2` | As for chat |
 
-`ailn-graphrag settings` lists the rest (retries, back-off, cool-downs).
+Every setting, with retries, back-off and cool-downs, is in [Settings](../reference/settings.md);
+`ailn-graphrag settings` shows the values in effect.

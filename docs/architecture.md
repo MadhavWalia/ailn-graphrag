@@ -14,13 +14,13 @@ flowchart TD
     cli -- "server running" --> http
     cli -- "no server" --> py
     http --> py
-    py --> svc["Ingest · Documents · Graph · Query · Import"]
+    py --> svc["Ingest · Documents · Graph · Query · Import<br/>Aliases · Resolution · Legend"]
     svc --> reg["Store registry<br/>(a store = a LightRAG workspace)"]
     reg --> lr["LightRAG"]
     lr --> bridge["Bridge: model calls, embeddings,<br/>extraction hook"]
     bridge --> gw["Gateway clients<br/>(rate gate, retries, telemetry)"]
     lr --> pg[("Postgres: LightRAG's tables")]
-    svc --> ailn[("Postgres: AILN's tables<br/>stores, runs, catalog, blocks")]
+    svc --> ailn[("Postgres: AILN's tables<br/>stores, runs, catalog, blocks,<br/>aliases, merges, legend")]
 ```
 
 ## Stores
@@ -38,6 +38,19 @@ source id, the title and the URL, so references come back as documents, not file
 When the gateway **blocks** a call, LightRAG carries on with an empty answer. AILN's bridge notices,
 works out which document and chunk it belonged to, and records it (a hash, never the text), so
 those documents are reported as *processed with blocks* and can be retried redacted.
+
+## Aliases, merges and the legend
+
+LightRAG merges entities only when extraction gives them the same name. AILN adds, per store:
+
+- an **alias table**, applied by an **extraction hook** in the bridge: as each chunk's extraction
+  comes back, an alias is renamed to its entity before LightRAG merges it into the graph;
+- a **merge log**: every merge goes through one path, records the state it changed, and adds the
+  merged names as aliases, so it can be undone and later documents follow it;
+- **duplicate searches**, which read LightRAG's graph and vector tables directly (no model calls,
+  unless the judge is on) and keep their groups and decisions;
+- a **legend**, written into LightRAG's entity types guidance, so extraction uses it from the next
+  chunk; retyping existing entities changes only the graph's type property.
 
 ## The gateway
 

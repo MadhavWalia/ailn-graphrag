@@ -273,11 +273,11 @@ class Store:
         self.graph = StoreGraph(self)
         """The store's knowledge graph."""
         self.aliases = StoreAliases(self)
-        """Names that mean an entity, mapped to it at ingest (C05)."""
+        """Names that mean an entity, mapped to it at ingest."""
         self.resolution = StoreResolution(self)
-        """Finding duplicate entities, and reviewing them (C05)."""
+        """Finding duplicate entities, and reviewing them."""
         self.legend = StoreLegend(self)
-        """The entity types extraction uses, and their colours (C05)."""
+        """The entity types extraction uses, and their colours."""
 
     def __repr__(self) -> str:
         return f"Store({self.name!r})"
@@ -510,7 +510,7 @@ class StoreDocuments:
         return await self._svc().delete(self._store.name, doc_ids, **kwargs)
 
     async def reset_pipeline(self) -> dict[str, Any]:
-        """Clear a ``recovery_required`` fence, as LightRAG's force reset does (LDR-0056). It repairs
+        """Clear a ``recovery_required`` fence, as LightRAG's force reset does. It repairs
         nothing: check the sources first. Refused while a run of the store is running."""
         return await self._svc().reset_pipeline(self._store.name)
 

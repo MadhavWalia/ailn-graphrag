@@ -6,7 +6,7 @@
 
 [project]
 site_name = "AILN GraphRAG"
-site_description = "LightRAG knowledge graphs on Postgres, as a Python package, a CLI and a localhost server"
+site_description = "LightRAG knowledge graphs on Postgres, as a Python package, a CLI and a local HTTP API"
 site_url = "http://localhost:8000/"
 docs_dir = "docs"
 site_dir = "site"
@@ -22,13 +22,15 @@ nav = [
   { "Guide" = [
     "guide/index.md",
     { "Command line" = "guide/cli.md" },
+    { "Stores" = "guide/stores.md" },
     { "Ingest documents" = "guide/ingest.md" },
+    { "Runs" = "guide/runs.md" },
+    { "Documents" = "guide/documents.md" },
     { "Query a store" = "guide/query.md" },
     { "The knowledge graph" = "guide/graph.md" },
     { "Duplicates, aliases and the legend" = "guide/entity-resolution.md" },
     { "Import a LightRAG store" = "guide/import-lightrag.md" },
     { "Run the server" = "guide/server.md" },
-    { "The console" = "guide/console.md" },
     { "Troubleshooting" = "guide/troubleshooting.md" },
   ] },
   { "Reference" = [
@@ -37,6 +39,7 @@ nav = [
     { "Python: blocking wrappers" = "reference/python-sync.md" },
     { "Python: results" = "reference/python-results.md" },
     { "HTTP API" = "reference/http-api.md" },
+    { "Settings" = "reference/settings.md" },
   ] },
   { "Architecture" = "architecture.md" },
 ]

@@ -5,10 +5,34 @@ A store LightRAG built with its default file storages lives in a folder of
 into a new Postgres store **without any LLM call**, and without embedding calls when the folder's
 vectors have the size AILN uses.
 
-```bash
-ailn-graphrag stores import ./data/stores/lightrag --store chc --create --plan   # what it would do
-ailn-graphrag stores import ./data/stores/lightrag --store chc --create          # the import
-```
+=== "CLI"
+
+    ```bash
+    ailn-graphrag stores import ./data/stores/lightrag --store chc --create --plan   # what it would do
+    ailn-graphrag stores import ./data/stores/lightrag --store chc --create          # the import
+    ailn-graphrag stores import ./data/stores/lightrag --store chc --create --re-embed
+    ```
+
+=== "Python"
+
+    ```python
+    plan = await rag.plan_import("./data/stores/lightrag", "chc", new_store=True)
+    report = await rag.import_lightrag("./data/stores/lightrag", "chc", create=True, label="CHC")
+    run_id = await rag.start_import("./data/stores/lightrag", "chc", create=True)  # in the background
+    ```
+
+=== "HTTP"
+
+    ```bash
+    # Over HTTP the store must exist (create it with POST /api/v1/stores), and be empty.
+    curl -s -X POST http://127.0.0.1:8621/api/v1/stores/chc/import/plan -H 'X-AILN-Client: me' \
+      -H 'Content-Type: application/json' -d '{"folder": "/Users/me/lightrag-store"}'
+    curl -s -X POST http://127.0.0.1:8621/api/v1/stores/chc/import -H 'X-AILN-Client: me' \
+      -H 'Content-Type: application/json' -d '{"folder": "/Users/me/lightrag-store", "re_embed": false}'
+    ```
+
+An import is a run of kind `import`: follow, cancel and look it up as any other
+([Runs](runs.md)).
 
 ## What the plan shows
 

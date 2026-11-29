@@ -27,7 +27,7 @@ def build_parser() -> argparse.ArgumentParser:
     show = commands.add_parser("settings", help="Show the resolved settings and where each came from")
     show.set_defaults(handler=_settings)
 
-    db = commands.add_parser("db", help="AILN's database schema (LDR-0023)")
+    db = commands.add_parser("db", help="AILN's database schema: migrations")
     db_commands = db.add_subparsers(dest="db_command", metavar="db-command", required=True)
     db_commands.add_parser("migrate", help="Apply pending migrations").set_defaults(handler=_db_migrate)
     db_commands.add_parser("status", help="List migrations and whether each is applied").set_defaults(

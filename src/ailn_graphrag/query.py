@@ -61,6 +61,8 @@ KEYWORD_INSTRUCTIONS = (
 
 @dataclass
 class Reference:
+    """A document used to answer: its reference id in the answer, and its catalog entry (title, URL)."""
+
     reference_id: str
     name: str
     document: SourceDocument
@@ -68,6 +70,11 @@ class Reference:
 
 @dataclass
 class Retrieval:
+    """What a question found: the ``keywords`` searched with, the ``graph`` looked at, the
+    ``entities``, ``relations`` and ``chunks`` of the context, the ``references`` (documents, by title
+    and URL), LightRAG's ``processing`` counts and timings, and how many of the question's gateway
+    calls were ``blocked``."""
+
     query: str
     status: str  # LightRAG's: success, failure
     message: str
@@ -84,6 +91,8 @@ class Retrieval:
 
 @dataclass
 class Answer:
+    """An answer: its ``text`` and the :class:`Retrieval` it was built from."""
+
     text: str
     retrieval: Retrieval
     from_model: bool = True
@@ -91,6 +100,9 @@ class Answer:
 
 @dataclass
 class StreamEvent:
+    """One event of a streamed answer: ``kind`` is ``progress``, ``evidence``, ``delta``, ``done``
+    or ``error``, with its ``data``."""
+
     kind: str  # progress, evidence, delta, done, error
     data: Any = None
 

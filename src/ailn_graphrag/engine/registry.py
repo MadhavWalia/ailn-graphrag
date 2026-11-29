@@ -57,6 +57,9 @@ class StoreMismatchError(RuntimeError):
 
 @dataclass(frozen=True)
 class StoreRecord:
+    """A store: its ``name`` and ``label``, the embedding model and vector size it was built with,
+    its chunking, the AILN and LightRAG versions that created it, and when."""
+
     name: str
     label: str
     embedding_model: str

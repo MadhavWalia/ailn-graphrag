@@ -48,6 +48,12 @@ PLAIN_TEXT_SUFFIXES = frozenset({".txt", ".md", ".mdx", ".markdown", ".text", ".
 
 @dataclass
 class RunDocument:
+    """What a run did with one document: its ``outcome`` (``new``, ``replaced``, ``unchanged``,
+    ``resumed``, ``duplicate``, ``unsupported``, ``refused``, ``failed``, ``removed``), LightRAG's
+    ``status`` (or ``skipped`` when the run didn't hand it to LightRAG), its ``chunks``, whether it was
+    ``redacted``, an ``error_class`` without content, and how many of its gateway calls were blocked
+    (``blocks``)."""
+
     doc_id: str
     name: str
     outcome: Outcome
@@ -60,6 +66,11 @@ class RunDocument:
 
 @dataclass
 class RunReport:
+    """A run: its ``status`` (``running``, ``succeeded``, ``failed``, ``cancelled``), ``kind``
+    (``ingest`` or ``import``), ``source``, who started it and when, its ``options``, the total
+    ``blocks``, an import's ``progress``, and one :class:`RunDocument` per document. ``counts()``
+    totals the documents by status."""
+
     run_id: str
     store: str
     source: str
@@ -101,6 +112,8 @@ class _Item:
 
 @dataclass
 class PlannedDocument:
+    """One document in a plan: its source id, LightRAG doc id, stored name, and the outcome it would have."""
+
     source_id: str
     doc_id: str
     name: str

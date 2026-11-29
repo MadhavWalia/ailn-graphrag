@@ -73,6 +73,10 @@ class Pair:
 
 @dataclass
 class Candidate:
+    """A group a duplicate search proposes: its ``names``, the ``evidence`` per pair, its ``score``
+    (the strongest evidence), the judge's ``verdict`` when there was one, and the ``decision``
+    (``pending``, ``accepted``, ``rejected``, ``stale``) with its ``canonical`` name, who decided and when."""
+
     job_id: str
     group_id: int
     names: list[str]
@@ -87,6 +91,9 @@ class Candidate:
 
 @dataclass
 class Job:
+    """A duplicate search: its ``status``, ``options`` (sources, judge), ``progress``, ``counts``
+    (entities, pairs, groups, judged), an ``error`` if it failed, who started it and when."""
+
     job_id: str
     store: str
     options: dict[str, Any]

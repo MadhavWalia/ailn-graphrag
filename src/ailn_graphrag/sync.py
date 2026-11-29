@@ -1,4 +1,4 @@
-"""Blocking wrappers over the Python API, for notebooks and scripts (P6, LDR-0039).
+"""Blocking wrappers over the Python API, for notebooks and scripts.
 
 LightRAG's storages and AILN's gateway clients belong to the event loop that opened them, and a
 notebook already runs a loop of its own, so ``GraphRAG`` here runs one private loop in a daemon
@@ -62,7 +62,8 @@ class _Loop:
 
 class _Sync:
     """Mirrors an async object: coroutine methods block, async generators become generators, and
-    ``Store`` and its ``documents`` / ``graph`` come back wrapped too."""
+    ``Store`` and its ``documents``, ``graph``, ``aliases``, ``resolution`` and ``legend`` come back
+    wrapped too."""
 
     def __init__(self, target: Any, loop: _Loop) -> None:
         self._target = target
@@ -91,7 +92,10 @@ class _Sync:
 
 
 def _wrap(value: Any, loop: _Loop) -> Any:
-    if isinstance(value, api.Store | api.StoreDocuments | api.StoreGraph):
+    if isinstance(
+        value,
+        api.Store | api.StoreDocuments | api.StoreGraph | api.StoreAliases | api.StoreResolution | api.StoreLegend,
+    ):
         return _Sync(value, loop)
     return value
 

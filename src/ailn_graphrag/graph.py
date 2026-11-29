@@ -33,6 +33,8 @@ class GraphEditError(ValueError):
 
 @dataclass
 class Node:
+    """An entity in a subgraph: its id (the name), labels, and properties (type, description, …)."""
+
     id: str
     labels: list[str]
     properties: dict[str, Any]
@@ -40,6 +42,9 @@ class Node:
 
 @dataclass
 class Edge:
+    """A relation in a subgraph: its two ends and properties (keywords, description, weight).
+    Relations have no direction: ``source`` and ``target`` are only the ends in a fixed order."""
+
     id: str
     source: str
     target: str
@@ -49,6 +54,8 @@ class Edge:
 
 @dataclass
 class Subgraph:
+    """Entities and relations around a start; ``truncated`` when it was cut at the node limit."""
+
     nodes: list[Node]
     edges: list[Edge]
     truncated: bool
@@ -57,7 +64,7 @@ class Subgraph:
 @dataclass
 class GraphSummary:
     """A store's graph at a glance: entity and relation counts, and entity types with their counts,
-    most frequent first (the order the console colours them in)."""
+    most frequent first (the order colours follow when a store has no legend)."""
 
     entities: int
     relations: int
@@ -75,6 +82,10 @@ class SourceDocument:
 
 @dataclass
 class EntityDetail:
+    """An entity: its ``entity_type``, ``description``, the ``chunk_ids`` it came from, the
+    ``documents`` behind it (catalog titles and URLs), its ``degree`` (relation count), its
+    ``neighbours``, and LightRAG's raw ``properties``."""
+
     name: str
     entity_type: str | None
     description: str | None
@@ -87,6 +98,8 @@ class EntityDetail:
 
 @dataclass
 class RelationDetail:
+    """A relation between two entities: keywords, description, weight, and the documents behind it."""
+
     source: str
     target: str
     description: str | None
@@ -575,6 +588,10 @@ class MergeUndoError(ValueError):
 
 @dataclass
 class MergeRecord:
+    """One logged merge: the ``sources`` merged ``into`` the ``target``, whether the target existed
+    before, who merged and when, the duplicate search it came from (``job_id``), when it was undone,
+    and ``blocked_by``: why it can't be undone now, when it can't."""
+
     merge_id: str
     job_id: str | None
     sources: list[str]

@@ -34,6 +34,9 @@ class GlossaryError(ValueError):
 
 @dataclass(frozen=True)
 class Alias:
+    """A name that means an entity: the ``alias``, its ``canonical`` entity, where it came from
+    (``source``: ``glossary``, ``merge`` or ``manual``), who added it and when."""
+
     alias: str
     canonical: str
     source: str
