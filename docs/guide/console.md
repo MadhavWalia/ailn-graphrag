@@ -93,7 +93,8 @@ The Graph's other tabs:
 
 - **Duplicates**: find duplicate entities, review each group with its evidence, and merge or mark
   them as different.
-- **Merges**: every merge, with Undo.
+- **Merges**: merge entities yourself (search for them, pick up to 10, review them side by side,
+  choose the name that stays), and every merge, with Undo.
 - **Aliases**: add an alias, or import a glossary after seeing what it would change.
 - **Legend**: the entity types extraction uses and their colours, and mapping the types existing
   entities have.

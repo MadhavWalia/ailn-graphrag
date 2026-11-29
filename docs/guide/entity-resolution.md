@@ -104,6 +104,21 @@ Undo does these things:
 
 Undo is refused when a later merge touched the same entities: undo that one first.
 
+## Merging entities yourself
+
+When you know some entities are the same and no search found them, merge them by hand on the
+console's **Graph → Merges** tab:
+
+1. Under **Merge entities yourself**, search for an entity. Each suggestion shows its type and
+   relation count, so look-alikes can be told apart. Pick it to add it to the list.
+2. Add the others the same way, up to 10. Take one off with its ✕.
+3. **Review and Merge** shows them side by side: type, relations, documents and description.
+   **Leave Out** drops one that isn't the same.
+4. Choose **the name that stays** (the one with the most relations is chosen to start with), then
+   **Merge Into the Chosen Name**.
+
+It is the same merge as everywhere else: logged, aliased, and undone from the log below.
+
 ## The legend
 
 ```python
@@ -135,7 +150,7 @@ await store.legend.map_types({"organisation": "Organization"}, apply=True)
 In the console, **Graph** has tabs:
 
 - **Duplicates**: the search, the groups and the review;
-- **Merges**: the log, with Undo;
+- **Merges**: merge entities yourself (search, pick, review), and the log, with Undo;
 - **Aliases**: add an alias, import a glossary;
 - **Legend**: the editor, and mapping existing types.
 

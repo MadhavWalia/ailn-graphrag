@@ -1,0 +1,12 @@
+{# One entity as a card, for deciding whether entities are the same (Review Duplicates, Merge
+   Entities). The caller adds its own actions after "Show in the Graph". #}
+{% macro entity_card(store, name, d, idx) %}
+<article class="panel entity-card" aria-labelledby="ent-{{ idx }}">
+  <h3 id="ent-{{ idx }}">{{ name }}</h3>
+  {% if d %}
+  <p class="panel-meta"><span class="badge type-badge">{{ d.entity_type if d.entity_type and d.entity_type != "UNKNOWN" else "no type" }}</span> <span class="muted">{{ d.degree|number }} relation{{ "" if d.degree == 1 else "s" }} · {% set docs = d.documents|rejectattr("name", "equalto", "manual_creation")|list %}{{ docs|length|number }} document{{ "" if docs|length == 1 else "s" }}</span></p>
+  <div class="panel-description">{% for part in (d.description or "").split("<SEP>")[:3] %}<p>{{ part }}</p>{% endfor %}</div>
+  <p class="card-links"><a href="/stores/{{ store }}/graph?{{ {'label': name, 'depth': 1}|urlencode }}">Show in the Graph</a>{{ caller() if caller else "" }}</p>
+  {% else %}<p class="muted">It isn't in {{ store }} any more.</p>{% endif %}
+</article>
+{% endmacro %}

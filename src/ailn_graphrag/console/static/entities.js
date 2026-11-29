@@ -139,3 +139,96 @@ document.addEventListener("click", (e) => {
 });
 document.addEventListener("htmx:afterSwap", () => syncLegend(document.querySelector("[data-legend]")));
 syncLegend(document.querySelector("[data-legend]"));
+
+// Graph → Merges: the picker's suggestions as you type (a combobox and listbox), each with its type
+// and relation count so look-alikes can be told apart. Picking one adds it (the form's GET).
+(() => {
+  const form = document.querySelector("[data-merge-pick]");
+  if (!form) return;
+  const field = form.querySelector("#merge-add");
+  const list = form.querySelector("#merge-suggest");
+  const busy = form.querySelector("[data-busy]");
+  const clear = form.querySelector("[data-clear]");
+  const picked = new Set([...form.querySelectorAll("input[name='pick']")].map((i) => i.value));
+  let active = -1;
+  let timer = null;
+  let asked = 0;
+  const close = () => { list.hidden = true; field.setAttribute("aria-expanded", "false"); field.removeAttribute("aria-activedescendant"); active = -1; };
+  const choose = (li) => { field.value = li.dataset.value; close(); form.requestSubmit(); };
+  const status = document.querySelector("[data-suggest-status]");
+  const say = (text) => { if (status) status.textContent = text; };
+  const note = (text) => { const li = document.createElement("li"); li.className = "none"; li.setAttribute("role", "presentation"); li.textContent = text; say(text); return li; };
+  const option = (b, i) => {
+    const li = document.createElement("li");
+    li.id = `merge-suggest-${i}`;
+    li.setAttribute("role", "option");
+    li.setAttribute("aria-selected", "false");
+    li.dataset.value = b.name;
+    const name = document.createElement("span");
+    name.className = "combo-name";
+    name.textContent = b.name;
+    const meta = document.createElement("span");
+    meta.className = "combo-meta";
+    meta.textContent = `${b.type || "no type"} · ${b.degree.toLocaleString()} relation${b.degree === 1 ? "" : "s"}`;
+    li.append(name, meta);
+    return li;
+  };
+  const mark = (i) => {
+    const items = [...list.querySelectorAll("li[data-value]")];
+    if (!items.length) return;
+    active = (i + items.length) % items.length;
+    items.forEach((li, j) => li.setAttribute("aria-selected", String(j === active)));
+    field.setAttribute("aria-activedescendant", items[active].id);
+    items[active].scrollIntoView({ block: "nearest" });
+  };
+  const ask = async (q) => {
+    const ticket = ++asked;
+    busy.hidden = false;
+    field.setAttribute("aria-busy", "true");
+    let rows = null;
+    try {
+      const response = await fetch(`/stores/${encodeURIComponent(form.dataset.store)}/graph/merges/suggest?q=${encodeURIComponent(q)}`);
+      if (response.ok) rows = await response.json();
+    } catch { rows = null; }
+    if (ticket !== asked) return;  // a newer question was asked meanwhile
+    busy.hidden = true;
+    field.removeAttribute("aria-busy");
+    const fresh = (rows || []).filter((b) => !picked.has(b.name));
+    if (rows === null) list.replaceChildren(note("Suggestions aren't available. Press Enter to add this name."));
+    else if (!fresh.length) list.replaceChildren(note(rows.length ? "Every similar entity is already picked." : "No entity has a similar name."));
+    else { list.replaceChildren(...fresh.map(option)); say(`${fresh.length} suggestion${fresh.length === 1 ? "" : "s"}. Use the arrow keys to choose.`); }
+    list.hidden = false;
+    field.setAttribute("aria-expanded", "true");
+    active = -1;
+  };
+  clear.addEventListener("click", () => { field.value = ""; clear.hidden = true; asked++; busy.hidden = true; close(); field.focus(); });
+  field.addEventListener("input", () => {
+    clear.hidden = !field.value;
+    clearTimeout(timer);
+    const q = field.value.trim();
+    if (!q) { asked++; busy.hidden = true; field.removeAttribute("aria-busy"); close(); return; }
+    timer = setTimeout(() => ask(q), 200);
+  });
+  field.addEventListener("keydown", (e) => {
+    if (list.hidden) return;
+    if (e.key === "ArrowDown") { e.preventDefault(); mark(active + 1); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); mark(active - 1); }
+    else if (e.key === "Escape") { e.preventDefault(); close(); }
+    else if (e.key === "Enter" && active >= 0) { e.preventDefault(); choose(list.querySelectorAll("li[data-value]")[active]); }
+  });
+  list.addEventListener("mousedown", (e) => e.preventDefault());  // keep focus in the field
+  list.addEventListener("click", (e) => { const li = e.target.closest("li[data-value]"); if (li) choose(li); });
+  field.addEventListener("blur", () => setTimeout(close, 100));
+  if (field.getAttribute("aria-invalid") !== "true" && new URLSearchParams(location.search).has("pick")) field.focus();  // ready for the next one
+})();
+
+// The review's Leave Out links keep the name chosen to stay.
+document.addEventListener("change", (e) => {
+  if (!e.target.matches?.("input[name='canonical']")) return;
+  document.querySelectorAll("[data-leave-out]").forEach((a) => {
+    const url = new URL(a.href);
+    if (url.searchParams.getAll("pick").includes(e.target.value)) url.searchParams.set("keep", e.target.value);
+    else url.searchParams.delete("keep");
+    a.href = url.toString();
+  });
+});

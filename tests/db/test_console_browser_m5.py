@@ -1,7 +1,7 @@
 """M5 in a real browser: Resolve (search, live progress, review, merge), Merges (undo through the
-DLS dialog), Aliases (add, glossary plan and import), Legend (rows added, moved, removed; colours
-picked from a DLS menu by keyboard; save; map). Every page is checked with axe and for sideways
-scroll, at 390 and 1440, light and dark."""
+DLS dialog; a merge by hand: search, pick, review), Aliases (add, glossary plan and import), Legend
+(rows added, moved, removed; colours picked from a DLS menu by keyboard; save; map). Every page is
+checked with axe and for sideways scroll, at 390 and 1440, light and dark."""
 
 from __future__ import annotations
 
@@ -145,5 +145,53 @@ def test_legend_editor_by_keyboard(chromium, site, width, scheme):
     assert "Legend saved." in page.locator("#notices").inner_text()
     page.get_by_role("heading", name="Types in the graph").wait_for()
     assert _axe(page) == [] and _no_sideways_scroll(page)
+    assert watch.problems == []
+    page.context.close()
+
+
+@pytest.mark.parametrize("width,scheme", [(1440, "light"), (390, "dark")])
+def test_merge_by_hand(chromium, site, width, scheme):
+    s = f"h-{uuid.uuid4().hex[:8]}"
+    httpx.post(f"{site}/api/v1/stores", json={"name": s}, headers=H).raise_for_status()
+    for name in ("Card Member", "Cardmember", "Merchant"):
+        httpx.post(
+            f"{site}/api/v1/stores/{s}/graph/entities",
+            json={"name": name, "data": {"entity_type": "role", "description": f"{name}."}},
+            headers=H,
+        ).raise_for_status()
+    httpx.post(
+        f"{site}/api/v1/stores/{s}/graph/relations",
+        json={"source": "Card Member", "target": "Merchant", "data": {"keywords": "pays", "description": "d"}},
+        headers=H,
+    ).raise_for_status()
+    page, watch = _page(chromium, width, scheme)
+    page.goto(f"{site}/stores/{s}/graph/merges")
+    assert _axe(page) == [] and _no_sideways_scroll(page)
+    field = page.get_by_role("combobox", name="Entity")
+    # A suggestion picked with the mouse, with its type and relation count shown.
+    field.fill("Card")
+    option = page.get_by_role("option", name="Card Member role · 1 relation")
+    option.wait_for()
+    assert _axe(page) == []
+    with page.expect_navigation():
+        option.click()
+    # The next one by keyboard; the one already picked isn't offered again.
+    page.get_by_role("combobox", name="Entity").fill("Card")
+    page.get_by_role("option", name="Cardmember role · 0 relations").wait_for()
+    assert page.get_by_role("option", name="Card Member role · 1 relation").count() == 0
+    page.keyboard.press("ArrowDown")
+    with page.expect_navigation():
+        page.keyboard.press("Enter")
+    chips = page.get_by_role("list", name="Entities to merge")
+    assert "Card Member" in chips.inner_text() and "Cardmember" in chips.inner_text()
+    assert _axe(page) == [] and _no_sideways_scroll(page)
+    page.get_by_role("link", name="Review and Merge 2").click()
+    page.get_by_role("group", name="The name that stays").wait_for()
+    assert page.get_by_role("radio", name="Card Member · role · 1 relation · most relations").is_checked()
+    assert _axe(page) == [] and _no_sideways_scroll(page)
+    with page.expect_navigation():
+        page.get_by_role("button", name="Merge Into the Chosen Name").click()
+    assert "Cardmember merged into Card Member." in page.locator("#notices").inner_text()
+    assert page.get_by_role("button", name="Undo the merge into Card Member").count() == 1
     assert watch.problems == []
     page.context.close()

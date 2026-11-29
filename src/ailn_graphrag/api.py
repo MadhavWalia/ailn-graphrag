@@ -676,6 +676,10 @@ class StoreGraph:
         """The graph around an entity, ``depth`` hops out, at most ``max_nodes``; ``"*"`` for the whole graph."""
         return await self._svc().subgraph(self._store.name, label, depth=depth, max_nodes=max_nodes)
 
+    async def briefs(self, names: list[str]) -> list[dict[str, Any]]:
+        """Each named entity's type and relation count (``name``, ``type``, ``degree``), in order."""
+        return await self._svc().briefs(self._store.name, names)
+
     async def relations_of(self, name: str, limit: int = 200) -> list[dict[str, Any]]:
         """An entity's relations (other end, keywords, description, weight), strongest first. Undirected."""
         return await self._svc().relations_of(self._store.name, name, limit)

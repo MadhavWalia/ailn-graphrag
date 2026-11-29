@@ -493,6 +493,60 @@ def test_console_resolve_review_merge_and_undo(console):
     assert "Undone" in unescape(console.get(f"/stores/{store}/graph/merges").text)
 
 
+def test_console_merge_by_hand(console):
+    store = _store(console)
+    for n in ("Card Member", "Cardmember", "card members", "Merchant", "Dispute"):
+        _entity(console, store, n)
+    _relate(console, store, "Card Member", "Merchant")
+    _relate(console, store, "Card Member", "Dispute")
+    _relate(console, store, "Cardmember", "Dispute", "files")
+    base = f"/stores/{store}/graph/merges"
+    page = unescape(console.get(base).text)
+    assert "Merge entities yourself" in page and "Add at least two entities" in page and "Past merges" in page
+    # Suggestions carry the type and relation count.
+    found = console.get(f"{base}/suggest", params={"q": "Card"}).json()
+    assert {"name": "Card Member", "type": "concept", "degree": 2} in found
+    assert console.get(f"{base}/suggest", params={"q": " "}).json() == []
+    # Adding: an unknown name is refused in place with look-alikes; a known one is added (303).
+    nope = unescape(console.get(base, params={"add": "Card Membr"}).text)
+    assert "No entity is named Card Membr." in nope and 'aria-invalid="true"' in nope and "Did you mean" in nope
+    assert "None picked yet." in nope
+    added = console.get(base, params={"add": "Card Member"}, follow_redirects=False)
+    assert added.status_code == 303 and added.headers["location"] == f"{base}?pick=Card+Member"
+    picked = [("pick", "Card Member"), ("pick", "Cardmember")]
+    again = unescape(console.get(base, params=[*picked, ("add", "Cardmember")]).text)
+    assert "Cardmember is already picked." in again
+    listed = unescape(console.get(base, params=[*picked, ("pick", "Gone"), ("pick", "Card Member")]).text)
+    assert "Gone isn't in" in listed and "Review and Merge 2" in listed
+    assert "2 of 10 picked." in listed and "Card Member: concept, 2 relations" in listed
+    many = unescape(console.get(base, params=[("pick", f"E{i}") for i in range(12)]).text)
+    assert many.count('type="hidden" name="pick"') == 0  # none exist; at most ten are ever read
+    # Review: fewer than two goes back; three side by side, the most related one chosen to start.
+    alone = console.get(f"{base}/review", params={"pick": "Card Member"}, follow_redirects=False)
+    assert alone.status_code == 303 and alone.headers["location"] == f"{base}?pick=Card+Member"
+    three = [*picked, ("pick", "card members")]
+    review = unescape(console.get(f"{base}/review", params=three).text)
+    assert "The name that stays" in review and "Leave Out" in review and "Merge Into the Chosen Name" in review
+    assert 'value="Card Member" aria-describedby="canonical-hint" checked' in review
+    assert "· concept · 2 relations · most relations" in review
+    kept = unescape(console.get(f"{base}/review", params=[*three, ("keep", "Cardmember")]).text)
+    assert 'value="Cardmember" aria-describedby="canonical-hint" checked' in kept
+    # Merging: the name that stays must be one of them; then it is merged, logged and undoable.
+    form = {"pick": [v for _, v in three]}
+    refused = _post(console, f"{base}/merge", {**form, "canonical": "Merchant"})
+    assert refused.status_code == 204 and "/merges/review?" in refused.headers["HX-Redirect"]
+    done = _post(console, f"{base}/merge", {**form, "canonical": "Card Member"})
+    assert done.status_code == 204 and done.headers["HX-Redirect"] == base
+    assert _neighbours(console, store, "Card Member") == {"Merchant", "Dispute"}
+    labels = console.get(f"/api/v1/stores/{store}/graph/labels/all").json()
+    assert "Cardmember" not in labels and "card members" not in labels
+    log = console.get(f"/api/v1/stores/{store}/merges").json()[0]
+    assert log["target"] == "Card Member" and sorted(log["sources"]) == ["Cardmember", "card members"]
+    assert log["merged_by"] == "console"
+    gone = _post(console, f"{base}/merge", {**form, "canonical": "Card Member"})
+    assert "/merges/review?" in gone.headers["HX-Redirect"]  # they've been merged since
+
+
 def test_console_aliases_and_glossary(console):
     store = _store(console)
     page = unescape(console.get(f"/stores/{store}/graph/aliases").text)

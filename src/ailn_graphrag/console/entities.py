@@ -12,17 +12,18 @@ from typing import Annotated, Any
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, File, Form, Request, UploadFile
-from fastapi.responses import Response
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 
 from ailn_graphrag.entity import AliasError, GlossaryError
 from ailn_graphrag.entity.legend import SLOTS, LegendError, LegendType, default_types, type_key
 from ailn_graphrag.entity.resolution import SOURCES, DecisionError, ResolutionBusyError
-from ailn_graphrag.graph import MergeUndoError
+from ailn_graphrag.graph import EntityNotFoundError, GraphEditError, MergeUndoError
 
 from .documents import _context
+from .graph import suggestions
 from .runs import PER_PAGE, _int, paging
 from .stores import _fragment, _redirect
-from .web import render
+from .web import flash, render
 
 router = APIRouter(include_in_schema=False)
 
@@ -53,6 +54,8 @@ COLOURS = {
 }
 DECISIONS = {"pending": "To Review", "accepted": "Merged", "rejected": "Not the Same", "stale": "Out of Date"}
 GLOSSARY_MAX = 5_000_000
+PICK_MAX = 10  # entities in one merge made by hand
+NAME_MAX = 300
 
 
 def _same_page(request: Request, path: str) -> str:
@@ -182,8 +185,6 @@ async def resolve_group(request: Request, store: str, job_id: str, group_id: int
         cand = await handle.resolution.candidate(job_id, group_id)
     except LookupError:
         return _redirect(request, f"/stores/{store}/graph/resolve", "caution", "That group isn't there.", "")
-    from ailn_graphrag.graph import EntityNotFoundError
-
     entities = []
     for name in cand.names:
         try:
@@ -267,25 +268,161 @@ async def resolve_decide(request: Request, store: str, job_id: str, group_id: in
 # ---- Merges -----------------------------------------------------------------------------------------
 
 
+def _picks(values: list[str]) -> list[str]:
+    """The entities picked for a merge, in order, without repeats or blanks, at most ``PICK_MAX``."""
+    return list(dict.fromkeys(v.strip()[:NAME_MAX] for v in values if v.strip()))[:PICK_MAX]
+
+
+def _merges_link(store: str, picks: list[str], **params: Any) -> str:
+    query = urlencode([*(("pick", p) for p in picks), *params.items()], doseq=True)
+    return f"/stores/{store}/graph/merges" + (f"?{query}" if query else "")
+
+
 @router.get("/stores/{store}/graph/merges")
 async def merges_page(request: Request, store: str) -> Response:
+    """The merge log, and above it a picker: search entities, add them, then review and merge them."""
     context, problem = await _context(request, store)
     if problem:
         return problem
     handle = await request.app.state.rag.store(store)
     q = request.query_params
+    picks = _picks(q.getlist("pick"))
+    added = (q.get("add") or "").strip()[:NAME_MAX]
+    add_error, did_you_mean = "", []
+    if "add" in q:
+        if not added:
+            add_error = "Enter the name of an entity."
+        elif added in picks:
+            add_error = f"{added} is already picked."
+        elif len(picks) >= PICK_MAX:
+            add_error = f"One merge takes at most {PICK_MAX} entities."
+        elif not await handle.graph.entity_exists(added):
+            add_error = f"No entity is named {added}."
+            did_you_mean = await handle.graph.briefs(
+                [n for n in await suggestions(handle.graph, added, 6) if n not in picks]
+            )
+        else:
+            return RedirectResponse(_merges_link(store, [*picks, added]), status_code=303)
+    picked = await handle.graph.briefs(picks)  # an entity merged or deleted since is dropped
+    gone = [p for p in picks if p not in {b["name"] for b in picked}]
+    picks = [b["name"] for b in picked]
     per = _int(q.get("per"), 25)
     pg = paging(await handle.graph.merge_count(), _int(q.get("page"), 1), per)
     rows = await handle.graph.merges(limit=pg["per"], offset=pg["offset"])
 
     def link(**changes: Any) -> str:
-        return f"/stores/{store}/graph/merges?{urlencode({'per': pg['per'], 'page': pg['page'], **changes})}"
+        return _merges_link(store, picks, **{"per": pg["per"], "page": pg["page"], **changes})
 
     return render(
         request,
         "merges.html",
-        {**_sub("merges"), "store": store, "rows": rows, "pg": pg, "link": link, "per_page": PER_PAGE},
+        {
+            **_sub("merges"),
+            "store": store,
+            "rows": rows,
+            "pg": pg,
+            "link": link,
+            "per_page": PER_PAGE,
+            "picked": picked,
+            "picks": picks,
+            "gone": gone,
+            "added": added if add_error else "",
+            "add_error": add_error,
+            "did_you_mean": did_you_mean,
+            "pick_max": PICK_MAX,
+            "without": lambda name: _merges_link(store, [p for p in picks if p != name]),
+            "with_name": lambda name: _merges_link(store, picks, add=name),
+            "review": f"/stores/{store}/graph/merges/review?{urlencode([('pick', p) for p in picks])}",
+        },
         shell_context=context,
+    )
+
+
+@router.get("/stores/{store}/graph/merges/suggest")
+async def merges_suggest(request: Request, store: str, q: str = "") -> Response:
+    """Entity names like the text, each with its type and relation count, for the picker."""
+    text = q.strip()[:NAME_MAX]
+    handle = await request.app.state.rag.store(store)
+    names = await suggestions(handle.graph, text, 10) if text else []
+    return JSONResponse(await handle.graph.briefs(names))
+
+
+@router.get("/stores/{store}/graph/merges/review")
+async def merges_review(request: Request, store: str) -> Response:
+    """The picked entities side by side, and the choice of the name that stays."""
+    context, problem = await _context(request, store)
+    if problem:
+        return problem
+    handle = await request.app.state.rag.store(store)
+    entities = []
+    for name in _picks(request.query_params.getlist("pick")):
+        try:
+            entities.append({"name": name, "detail": await handle.graph.entity(name)})
+        except EntityNotFoundError:
+            continue
+    names = [e["name"] for e in entities]
+    if len(entities) < 2:
+        response = RedirectResponse(_merges_link(store, names), status_code=303)
+        flash(
+            request,
+            response,
+            "caution",
+            "Pick at least two entities to merge.",
+            "One of them may have been merged or deleted since.",
+        )
+        return response
+    keep = request.query_params.get("keep")
+    suggested = keep if keep in names else max(entities, key=lambda e: e["detail"].degree)["name"]
+    return render(
+        request,
+        "merge_review.html",
+        {
+            **_sub("merges"),
+            "store": store,
+            "entities": entities,
+            "names": names,
+            "suggested": suggested,
+            "back": _merges_link(store, names),
+            "leave_out": {
+                n: f"/stores/{store}/graph/merges/review?{urlencode([('pick', m) for m in names if m != n])}"
+                for n in names
+            },
+            "most": max(entities, key=lambda e: e["detail"].degree)["name"],
+        },
+        shell_context=context,
+    )
+
+
+@router.post("/stores/{store}/graph/merges/merge")
+async def merges_merge(request: Request, store: str) -> Response:
+    """Merge the picked entities into the one chosen to stay; it is logged and can be undone."""
+    form = await request.form()
+    names = _picks([str(v) for v in form.getlist("pick")])
+    canonical = str(form.get("canonical", ""))
+    handle = await request.app.state.rag.store(store)
+    review = f"/stores/{store}/graph/merges/review?{urlencode([('pick', n) for n in names])}"
+    if canonical not in names:
+        return _redirect(request, review, "caution", "Choose the name that stays.", "")
+    missing = [n for n in names if not await handle.graph.entity_exists(n)]
+    if missing:
+        return _redirect(
+            request,
+            review,
+            "caution",
+            "The entities have changed.",
+            f"{', '.join(missing)} {'isn’t' if len(missing) == 1 else 'aren’t'} in {store} any more. Check the rest and merge again.",
+        )
+    others = [n for n in names if n != canonical]
+    try:
+        await handle.graph.merge_entities(others, into=canonical, merged_by="console")
+    except (GraphEditError, EntityNotFoundError, ValueError) as exc:
+        return _redirect(request, review, "caution", "The merge couldn't be done.", str(exc))
+    return _redirect(
+        request,
+        f"/stores/{store}/graph/merges",
+        "success",
+        f"{', '.join(others)} merged into {canonical}.",
+        "Their relations moved to it and their names became its aliases. You can undo it below.",
     )
 
 

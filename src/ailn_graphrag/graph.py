@@ -187,6 +187,26 @@ class Graph:
         )
         return [(r["id"], int(r["degree"])) for r in rows]
 
+    async def briefs(self, store: str, names: list[str]) -> list[dict[str, Any]]:
+        """Each named entity's type and relation count, in the order given (missing ones left out):
+        enough to tell look-alikes apart in a list. One SQL read on LightRAG's graph tables."""
+        if not names:
+            return []
+        g = await self._graph(store)
+        rows = await self.pool.fetch(
+            "SELECT n.id, NULLIF(NULLIF(n.properties->>'entity_type', ''), 'UNKNOWN') AS type, COALESCE(d.degree, 0) AS degree"
+            " FROM lightrag_graph_nodes n LEFT JOIN (SELECT id, count(*) AS degree FROM ("
+            "   SELECT src_id AS id FROM lightrag_graph_edges WHERE workspace = $1 AND namespace = $2 AND src_id = ANY($3)"
+            "   UNION ALL SELECT tgt_id FROM lightrag_graph_edges WHERE workspace = $1 AND namespace = $2"
+            "   AND tgt_id = ANY($3)) e GROUP BY id) d ON d.id = n.id"
+            " WHERE n.workspace = $1 AND n.namespace = $2 AND n.id = ANY($3)",
+            g.workspace,
+            g.namespace,
+            list(names),
+        )
+        found = {r["id"]: {"name": r["id"], "type": r["type"], "degree": int(r["degree"])} for r in rows}
+        return [found[n] for n in dict.fromkeys(names) if n in found]
+
     async def relations_of(self, store: str, name: str, limit: int = 200) -> list[dict[str, Any]]:
         """An entity's relations, strongest first: the other end, keywords, description and weight
         (SQL on LightRAG's edge table; one read for the panel). Relations have no direction:

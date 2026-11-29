@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% from "_entity_card.html" import entity_card %}
+{% set title = "Merge Entities" %}
+{% block lede %}<p>Check these are the same thing, then choose the name that stays. The merge is logged and can be undone in Merges.</p>{% endblock %}
+{% block main %}
+{% include "_graph_tabs.html" %}
+<p class="resolve-back"><a href="{{ back }}">Back to the list</a></p>
+<section class="page-section" aria-labelledby="side-title">
+  <h2 id="side-title">The entities</h2>
+  <div class="compare-cards">
+    {% for e in entities %}
+    {% call entity_card(store, e.name, e.detail, loop.index) %}{% if entities|length > 2 %} <a href="{{ leave_out[e.name] }}" data-leave-out>Leave Out<span class="visually-hidden">: {{ e.name }}</span></a>{% endif %}{% endcall %}
+    {% endfor %}
+  </div>
+</section>
+<section class="panel decide" aria-labelledby="decide-title">
+  <h2 id="decide-title">Merge</h2>
+  <form hx-post="/stores/{{ store }}/graph/merges/merge" novalidate>
+    {% for n in names %}<input type="hidden" name="pick" value="{{ n }}">{% endfor %}
+    <fieldset class="field radio-group">
+      <legend class="label">The name that stays</legend>
+      <p class="help" id="canonical-hint">The others are merged into it: their relations move to it, and their names become its aliases, so later documents use it too.</p>
+      {% for e in entities %}{% set d = e.detail %}<label class="radio" for="keep-{{ loop.index }}"><input id="keep-{{ loop.index }}" type="radio" name="canonical" value="{{ e.name }}" aria-describedby="canonical-hint"{% if e.name == suggested %} checked{% endif %}> <span>{{ e.name }} <span class="muted">· {{ d.entity_type if d.entity_type and d.entity_type != "UNKNOWN" else "no type" }} · {{ d.degree|number }} relation{{ "" if d.degree == 1 else "s" }}{% if e.name == most %} · most relations{% endif %}</span></span></label>{% endfor %}
+    </fieldset>
+    <div class="actions paired">
+      <button class="btn primary" type="submit">Merge Into the Chosen Name</button>
+      <a class="btn secondary" href="{{ back }}">Cancel</a>
+    </div>
+  </form>
+</section>
+{% endblock %}
+{% block scripts %}<script src="{{ console.asset('entities.js') }}" defer></script>{% endblock %}

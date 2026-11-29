@@ -1477,3 +1477,26 @@ details:not([open]) > .menu { display: none; }
   table.stack.legend-table td.row-actions::before { display: none; }
 }
 .bulk-line { margin-bottom: var(--s5); }
+
+/* Graph → Merges: the picker (C05, merges made by hand). Suggestions and chips carry each entity's
+   type and relation count, so look-alikes can be told apart. */
+.merge-pick { display: grid; gap: var(--s3); margin-bottom: var(--s6); }
+.merge-pick > h2, .merge-pick > p { margin: 0; }
+.merge-pick > p:not(.muted) { max-width: var(--measure); }
+.merge-find { margin-bottom: 0; }
+.merge-find .field.wide { max-width: 28rem; flex-basis: 20rem; }
+.merge-chips { margin: 0; }
+.merge-chips li { max-width: 100%; }
+.merge-chips .chip-name { max-width: 20ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }  /* DLS tag: one line, about 20 characters */
+.combo-list li:has(.combo-meta) { flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; }
+.combo-meta { font-size: 0.875rem; color: var(--text-subtle); }
+.combo-list li[aria-selected="true"] .combo-meta { color: inherit; }
+.merge-log > h2 { margin-top: 0; }
+.pick-count { margin: 0; font-size: 0.875rem; }
+.merge-chips .clear .btn-text { width: auto; height: auto; min-height: 2rem; margin-left: 0; border-radius: var(--radius); white-space: nowrap; }
+.merge-chips a:not(.btn-text) { position: relative; }
+.merge-chips a:not(.btn-text)::after { content: ""; position: absolute; inset: -0.625rem; }  /* a 44px hit area around the 24px ✕ */
+/* DLS Radio: a 24px control on a 48px row (Resolve's and Merge's "The name that stays"). */
+.radio-group .radio { display: flex; align-items: center; gap: var(--s2); min-height: 3rem; }
+.radio-group .radio input { flex: none; }
+.panel.decide > h2 { margin-bottom: var(--s4); }

@@ -1,9 +1,44 @@
 {% extends "base.html" %}
 {% from "_pager.html" import pager %}
 {% set title = "Merges" %}
-{% block lede %}<p>Every merge in {{ store }}, newest first. Undo brings the merged entities back with their relations.</p>{% endblock %}
+{% block lede %}<p>Merge entities you know are the same, and see every merge in {{ store }}. Undo brings merged entities back with their relations.</p>{% endblock %}
 {% block main %}
 {% include "_graph_tabs.html" %}
+<section class="panel merge-pick" aria-labelledby="pick-title">
+  <h2 id="pick-title">Merge entities yourself</h2>
+  <p>Search for the entities that are the same thing, add each one, then review them side by side. Up to {{ pick_max }} in one merge.</p>
+  {% if gone %}<div class="notice caution" role="status"><strong>{{ gone|join(", ") }} {{ "isn't" if gone|length == 1 else "aren't" }} in {{ store }} any more.</strong><p>{{ "It was" if gone|length == 1 else "They were" }} taken off the list.</p></div>{% endif %}
+  <form class="find merge-find" method="get" action="/stores/{{ store }}/graph/merges" novalidate data-merge-pick data-store="{{ store }}">
+    {% for p in picks %}<input type="hidden" name="pick" value="{{ p }}">{% endfor %}
+    <div class="field wide{% if add_error %} has-error{% endif %}">
+      <label for="merge-add">Entity</label>
+      <p class="help" id="merge-add-hint">Type part of a name, then pick from the suggestions.</p>
+      <div class="search-input combo" data-combo>
+        <input id="merge-add" type="text" name="add" value="{{ added }}" placeholder="Search entities by name" autocomplete="off" spellcheck="false"
+          role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="merge-suggest" aria-describedby="merge-add-hint pick-count{% if add_error %} merge-add-error{% endif %}"{% if add_error %} aria-invalid="true"{% endif %}{% if picks|length >= pick_max %} readonly aria-disabled="true"{% endif %}>
+        <button type="button" class="search-clear" data-clear aria-label="Clear the entity field"{% if not added %} hidden{% endif %}><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+        <span class="search-busy" data-busy hidden aria-hidden="true"></span>
+        <svg class="icon search-icon" aria-hidden="true"><use href="#i-search"/></svg>
+        <ul class="menu combo-list" id="merge-suggest" role="listbox" aria-label="Entities" hidden></ul>
+      </div>
+      {% if add_error %}<p class="form-error" id="merge-add-error">{{ add_error }}</p>{% endif %}
+    </div>
+    <button class="btn secondary" type="submit"{% if picks|length >= pick_max %} disabled{% endif %}>Add</button>
+  </form>
+  {% if did_you_mean %}<p class="muted">Did you mean one of these?</p>
+  <ul class="start-list compact">{% for b in did_you_mean %}<li><a href="{{ with_name(b.name) }}">{{ b.name }}</a> <span class="muted">{{ b.type or "no type" }} · {{ b.degree|number }} relation{{ "" if b.degree == 1 else "s" }}</span></li>{% endfor %}</ul>{% endif %}
+  <p class="muted pick-count" id="pick-count">{% if picks|length >= pick_max %}{{ pick_max }} picked, the most one merge takes. Take one off to add another.{% elif picked %}{{ picked|length }} of {{ pick_max }} picked.{% else %}None picked yet.{% endif %}</p>
+  <p class="visually-hidden" role="status" data-suggest-status></p>
+  {% if picked %}
+  <ul class="chips merge-chips" aria-label="Entities to merge">
+    {% for b in picked %}<li title="{{ b.name }}: {{ b.type or "no type" }}, {{ b.degree|number }} relation{{ "" if b.degree == 1 else "s" }}"><span class="chip-name">{{ b.name }}</span> <a href="{{ without(b.name) }}" aria-label="Take {{ b.name }} off the list"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></a></li>{% endfor %}
+    <li class="clear"><a class="btn-text" href="/stores/{{ store }}/graph/merges">Clear the List</a></li>
+  </ul>
+  {% endif %}
+  <p class="actions-line">{% if picked|length >= 2 %}<a class="btn primary cta" href="{{ review }}">Review and Merge {{ picked|length }}</a>{% else %}<span class="muted">{{ "Add at least two entities to merge them." if not picked else "Add one more entity to merge." }}</span>{% endif %}</p>
+</section>
+<section class="page-section merge-log" aria-labelledby="log-title">
+<h2 id="log-title">Past merges</h2>
 {% if rows %}
 <div class="table-wrap">
   <table class="stack">
@@ -37,9 +72,11 @@
 {{ pager("merges", pg, link, per_page, "merges-pager") }}
 {% else %}
 <section class="empty" aria-labelledby="empty-title">
-  <h2 id="empty-title">No merges yet</h2>
-  <p>Merges you make from an entity's panel, a comparison or a duplicate search are listed here, and can be undone.</p>
+  <h3 id="empty-title">No merges yet</h3>
+  <p>Merges you make here, from an entity's panel, a comparison or a duplicate search are listed here, and can be undone.</p>
   <p class="actions-line"><a class="btn secondary cta" href="/stores/{{ store }}/graph/resolve">Find Duplicates</a></p>
 </section>
 {% endif %}
+</section>
 {% endblock %}
+{% block scripts %}<script src="{{ console.asset('entities.js') }}" defer></script>{% endblock %}

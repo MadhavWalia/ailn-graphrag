@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_entity_card.html" import entity_card %}
 {% set title = "Review Duplicates" %}
 {% block lede %}<p>Are these the same thing? Merge them into one name, or mark them as different.</p>{% endblock %}
 {% block main %}
@@ -18,20 +19,12 @@
   <h2 id="side-title">The entities</h2>
   <div class="compare-cards">
     {% for e in entities %}{% set d = e.detail %}
-    <article class="panel entity-card" aria-labelledby="ent-{{ loop.index }}">
-      <h3 id="ent-{{ loop.index }}">{{ e.name }}</h3>
-      {% if d %}
-      <p class="panel-meta"><span class="badge type-badge">{{ d.entity_type if d.entity_type and d.entity_type != "UNKNOWN" else "no type" }}</span> <span class="muted">{{ d.degree|number }} relation{{ "" if d.degree == 1 else "s" }} · {% set docs = d.documents|rejectattr("name", "equalto", "manual_creation")|list %}{{ docs|length|number }} document{{ "" if docs|length == 1 else "s" }}</span></p>
-      <div class="panel-description">{% for part in (d.description or "").split("<SEP>")[:3] %}<p>{{ part }}</p>{% endfor %}</div>
-      <p class="card-links"><a href="/stores/{{ store }}/graph?{{ {'label': e.name, 'depth': 1}|urlencode }}">Show in the Graph</a>
-      {% if cand.decision == "pending" and cand.names|length > 2 %} <button class="btn-text" type="button" hx-post="/stores/{{ store }}/graph/resolve/{{ job_id }}/{{ cand.group_id }}/decide" hx-vals='{{ {"action": "remove", "name": e.name, "back": back}|tojson }}'>Take Out of the Group<span class="visually-hidden">: {{ e.name }}</span></button>{% endif %}</p>
-      {% else %}<p class="muted">It isn't in {{ store }} any more.</p>{% endif %}
-    </article>
+    {% call entity_card(store, e.name, d, loop.index) %}{% if cand.decision == "pending" and cand.names|length > 2 %} <button class="btn-text" type="button" hx-post="/stores/{{ store }}/graph/resolve/{{ job_id }}/{{ cand.group_id }}/decide" hx-vals='{{ {"action": "remove", "name": e.name, "back": back}|tojson }}'>Take Out of the Group<span class="visually-hidden">: {{ e.name }}</span></button>{% endif %}{% endcall %}
     {% endfor %}
   </div>
 </section>
 {% if cand.decision == "pending" %}
-<section class="panel" aria-labelledby="decide-title">
+<section class="panel decide" aria-labelledby="decide-title">
   <h2 id="decide-title">Decide</h2>
   <form hx-post="/stores/{{ store }}/graph/resolve/{{ job_id }}/{{ cand.group_id }}/decide" novalidate>
     <input type="hidden" name="back" value="{{ back }}">
