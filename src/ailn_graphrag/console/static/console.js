@@ -197,7 +197,10 @@ document.addEventListener("htmx:afterSettle", (event) => {
   if (root?.closest?.("dialog")) return;
   if (!root?.isConnected) root = document.querySelector("main");
   const target = root?.matches?.("[data-focus]") ? root : root?.querySelector?.("[data-focus]:not(dialog [data-focus])");
-  if (target) { target.focus({ preventScroll: false }); }
+  if (target) {
+    target.focus({ preventScroll: false });
+    if (target.tagName === "SUMMARY") target.removeAttribute("data-focus");  // a batch of chunks: focus it once
+  }
 });
 
 // A live run's connection: say so when it drops; htmx's SSE extension reconnects by itself.

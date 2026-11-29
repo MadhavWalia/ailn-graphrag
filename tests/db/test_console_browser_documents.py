@@ -129,9 +129,18 @@ def test_document_page(chromium, site, width, scheme):
     page, watch = _page(chromium, width, scheme)
     page.goto(f"{site}/stores/{store}/documents/{ids['disputes']}")
     chunks = page.locator("details.fold.group", has_text="Chunks")
-    chunks.locator("summary").click()
-    chunks.locator(".chunk-text").first.wait_for()
-    assert "every Chargeback" in chunks.inner_text()
+    chunks.locator("summary").first.click()
+    first = chunks.locator("details.chunk-fold").first
+    first.wait_for()
+    assert first.get_attribute("open") is None  # each chunk starts closed, its preview showing
+    assert "every Chargeback" in first.locator(".chunk-preview").inner_text()
+    first.locator("summary").click()
+    first.locator(".chunk-text").wait_for()
+    assert "every Chargeback" in first.locator(".chunk-text").inner_text()
+    # Status and About are one height.
+    heights = page.eval_on_selector_all(".doc-layout > .panel", "els => els.map(e => e.getBoundingClientRect().height)")
+    if width >= 1024:
+        assert abs(heights[0] - heights[1]) < 1
     text = page.locator("details.fold.group", has_text="Full text")
     text.locator("summary").click()
     text.locator(".full-text").wait_for()

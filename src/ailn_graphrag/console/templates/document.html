@@ -50,7 +50,7 @@
       <div><dt>Created</dt><dd>{{ info.created_at|when_iso }}</dd></div>
       <div><dt>Updated</dt><dd>{{ info.updated_at|when_iso }}</dd></div>
       {% if info.run_id %}<div class="fact-wide"><dt>Last run</dt><dd class="wrap mono"><a href="/stores/{{ store }}/runs/{{ info.run_id }}">{{ info.run_id }}</a></dd></div>{% endif %}
-      {% for k, v in d.loader_fields.items() %}<div><dt>{{ k }}</dt><dd class="wrap">{{ v }}</dd></div>{% endfor %}
+      {% for k, v in d.loader_fields.items() %}<div{% if v|string|length > 24 %} class="fact-wide"{% endif %}><dt>{{ k }}</dt><dd class="wrap">{{ v }}</dd></div>{% endfor %}
     </dl>
   </section>
 </div>

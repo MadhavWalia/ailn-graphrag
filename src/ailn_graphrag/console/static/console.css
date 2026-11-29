@@ -872,7 +872,7 @@ td.pick input { width: 1.5rem; height: 1.5rem; margin: 0; accent-color: var(--pr
 .selected-count { color: var(--text-subtle); font-size: 0.875rem; }
 /* A document's page. */
 .wrap { overflow-wrap: anywhere; }
-.doc-layout { display: grid; grid-template-columns: minmax(14rem, 18rem) minmax(0, 1fr); gap: var(--s4); align-items: start; margin-top: var(--s4); }
+.doc-layout { display: grid; grid-template-columns: minmax(14rem, 18rem) minmax(0, 1fr); gap: var(--s4); align-items: stretch; margin-top: var(--s4); }  /* Status and About: one height */
 .doc-layout h2 { font-size: 1.25rem; line-height: 1.75rem; font-weight: 500; margin-bottom: var(--s4); }
 .doc-layout .tracker li { padding-bottom: var(--s3); min-height: 2.25rem; }
 .facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: var(--s3) var(--s5); margin: 0; }
@@ -884,9 +884,9 @@ td.pick input { width: 1.5rem; height: 1.5rem; margin: 0; accent-color: var(--pr
 .failure .reason { white-space: pre-wrap; }
 .term-list { margin: 0; padding-left: var(--s5); columns: 18rem; column-gap: var(--s6); }
 .term-list li { break-inside: avoid; padding: 2px 0; overflow-wrap: anywhere; }
-.chunks { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--s4); }
+.chunks { margin: 0; padding: 0; list-style: none; display: grid; gap: 0; }
 .chunk-meta { font-size: 0.875rem; color: var(--text-subtle); margin-bottom: var(--s1); }
-.chunk-text { white-space: pre-wrap; overflow-wrap: anywhere; max-width: var(--measure); padding: var(--s3) var(--s4); border-radius: var(--radius-container-sm); background: var(--surface-foreground); border: 1px solid var(--border-subtle); }
+.chunk-text { white-space: pre-wrap; overflow-wrap: anywhere; padding: var(--s3) var(--s4); border-radius: var(--radius-container-sm); background: var(--surface-foreground); border: 1px solid var(--border-subtle); }
 .full-text { max-height: 32rem; overflow-y: auto; }
 .more-chunks { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); margin-top: var(--s3); }
 @media (max-width: 1023px) { .doc-layout { grid-template-columns: 1fr; } }
@@ -1513,3 +1513,34 @@ fieldset.field:has(> .field.check), .field.check-field, .field.radio-group, .fie
 .back-link .icon { width: 1rem; height: 1rem; flex: none; }
 .back-link a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .back-link a:active { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+
+/* A document's chunks: one accordion each inside Chunks (owner, 2026-11-30), all closed. A level
+   below the DLS Panel accordion: 14 px 600 heading with the token count as subtext and a one-line
+   preview (hidden from screen readers, gone when open), dividers on top, indented 16 px; the same
+   32 px Tint circle and chevron as the outer accordion. Chunk and full text fill their box. */
+.chunk-fold { margin-left: var(--s4); border-top: 1px solid var(--border-subtle); }
+.chunk-fold > summary { position: relative; display: grid; gap: 2px; min-height: 3rem; padding: var(--s3) var(--s7) var(--s3) 0; cursor: pointer; list-style: none; }
+.chunk-fold > summary::-webkit-details-marker { display: none; }
+.chunk-fold > summary:focus-visible { outline-offset: -2px; border-radius: var(--radius); }
+.chunk-fold > summary::before { content: ""; position: absolute; right: 0; top: 0.5rem; width: 2rem; height: 2rem; border-radius: 50%; }
+.chunk-fold > summary:hover::before { background: var(--tertiary-bg-hover); }
+.chunk-fold > summary:active::before { background: var(--tertiary-bg-pressed); }
+.chunk-fold > summary::after { content: ""; position: absolute; right: 0.5rem; top: 1rem; width: 1rem; height: 1rem; background: var(--text-link);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 6l4.5 4.5L12.5 6' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 1rem no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 6l4.5 4.5L12.5 6' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 1rem no-repeat; }
+.chunk-fold[open] > summary::after { -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 10l4.5-4.5L12.5 10' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 10l4.5-4.5L12.5 10' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+.chunk-fold .chunk-title { font-size: 0.875rem; line-height: 1.25rem; font-weight: 600; color: var(--text-emphasis); }
+.chunk-fold .chunk-title .muted { font-size: 0.75rem; font-weight: 400; }
+.chunk-fold .chunk-preview { font-size: 0.875rem; color: var(--text-subtle); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.chunk-fold[open] .chunk-preview { display: none; }
+.chunk-fold > .chunk-text { margin: 0 0 var(--s3); }
+
+/* Status stretches to About's height (owner, 2026-11-30): its tracker grows to fill the card, each
+   step an equal share, so the connectors run the whole height; the note stays at the bottom. */
+@media (min-width: 1024px) {
+  .doc-layout > .timeline { display: flex; flex-direction: column; }
+  .doc-layout > .timeline .tracker { flex: 1 1 auto; display: flex; flex-direction: column; }
+  .doc-layout > .timeline .tracker li { flex: 1 1 0; }
+  .doc-layout > .timeline .tracker li:last-child { flex: 0 0 auto; }
+  .doc-layout > .timeline > .help { margin-top: var(--s3); }
+}

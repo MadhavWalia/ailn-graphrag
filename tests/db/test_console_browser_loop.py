@@ -66,6 +66,8 @@ def test_ingest_inspect_query_by_keyboard(chromium, site):
         page.keyboard.press("Enter")
     tab_to(page, page.locator("details.fold.group summary", has_text="Chunks"))
     page.keyboard.press("Enter")
+    tab_to(page, page.locator("details.chunk-fold summary").first)  # each chunk is its own accordion
+    page.keyboard.press("Enter")
     page.locator(".chunk-text").first.wait_for()
     assert "every Chargeback" in page.locator(".chunk-text").first.inner_text()
 
