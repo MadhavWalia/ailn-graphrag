@@ -225,3 +225,6 @@ def test_helpers():
         "The gateway refused"
     )
     assert meaning("something else") is None
+    refused = "Refusing to purge document doc-1: recovery anchor row(s) missing or unusable (full_entities)"
+    assert "Check Sources, then Repair" in meaning(refused)[1]
+    assert "Check Sources, then Repair" in meaning("delete:needs-repair")[1]

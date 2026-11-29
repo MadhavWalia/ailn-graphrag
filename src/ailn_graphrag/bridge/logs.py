@@ -16,6 +16,11 @@ SAFE_PREFIXES = (
     "Failed to extract document",
     "Merging stage failed",
     "Pipeline halted",
+    # A refused delete or purge (lightrag.py:7272-7285, 8673): a doc id, anchor namespaces, a write
+    # state, operation hashes and the remedy; no content (seen on the Mac: a redacted retry's
+    # refusal read "message withheld", hiding that Repair was the fix).
+    "Refusing to delete document",
+    "Refusing to purge document",
 )
 
 

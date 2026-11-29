@@ -126,6 +126,15 @@ class IngestPlan:
         return sum(d.outcome in ("new", "replaced", "resumed") for d in self.documents)
 
 
+def _delete_error(result: Any) -> str:
+    """Why LightRAG didn't delete a document, as a run's error class. A 409 is a refused
+    precondition (recovery anchors missing, or a purge journal for another operation): nothing was
+    deleted, and the store's Repair (``audit_kg_integrity``) is the fix, so it says so."""
+    if getattr(result, "status_code", None) == 409:
+        return "delete:needs-repair"
+    return f"delete:{getattr(result, 'status', None) or 'unknown'}"
+
+
 class FailedRunsChangedError(ValueError):
     """The failed runs aren't the ones a confirmation counted: nothing was deleted."""
 
@@ -661,7 +670,7 @@ class Ingestor:
         status = getattr(result, "status", None)
         if status in ("success", "not_found"):
             return True
-        item.outcome, item.error_class = "failed", f"delete:{status or 'unknown'}"
+        item.outcome, item.error_class = "failed", _delete_error(result)
         return False
 
     async def _redact_up_front(self, item: _Item, suffix: str) -> None:
@@ -770,11 +779,7 @@ class Ingestor:
                 continue
             result = await opened.rag.adelete_by_doc_id(doc_id)
             if getattr(result, "status", None) not in ("success", "not_found"):
-                item.outcome, item.error_class, item.text = (
-                    "failed",
-                    f"delete:{getattr(result, 'status', 'unknown')}",
-                    None,
-                )
+                item.outcome, item.error_class, item.text = "failed", _delete_error(result), None
         with run_scope(run_id) as run:
             await self._hand_to_lightrag(opened, run_id, items, None)
             blocks = run.finish()

@@ -52,6 +52,25 @@ MEANINGS = (
         "Retry it; if it keeps happening, raise AILN_LLM_ATTEMPT_TIMEOUT_SEC.",
     ),
     ("cancel", "The run was cancelled before LightRAG finished this document.", "Retry it."),
+    (
+        "recovery anchor",
+        (
+            "LightRAG won't delete or replace this document: the records it needs to undo the"
+            " document's graph changes are missing, usually because a run stopped while it was"
+            " processing. Nothing was changed."
+        ),
+        "On Documents, choose Check Sources, then Repair; then retry it.",
+    ),
+    (
+        "needs-repair",
+        "LightRAG refused to delete the document first, so it wasn't processed again. Nothing was changed.",
+        "On Documents, choose Check Sources, then Repair; then retry it.",
+    ),
+    (
+        "purge journal",
+        "LightRAG won't delete this document: an earlier delete of it stopped partway.",
+        "On Documents, choose Check Sources, then Repair; then retry it.",
+    ),
 )
 
 

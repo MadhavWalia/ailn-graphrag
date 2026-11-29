@@ -305,6 +305,32 @@ async def test_repair_rebuilds_missing_anchors_so_a_refused_delete_works(registr
     assert (await Documents(registry).delete(store, [ids["disputes"]]))[0].status == "success"
 
 
+async def test_a_redacted_retry_refused_for_missing_anchors_says_repair(registry, loaded):
+    """Seen on the Mac: Retry Blocked Documents Redacted logged only "message withheld
+    (lightrag.py:8673)" and the document stayed as it was. LightRAG refused the delete the retry
+    starts with (no recovery anchors); the run now says delete:needs-repair, the document's
+    error says what it means, and after Repair the retry goes through."""
+    from ailn_graphrag.api import GraphRAG, Store
+    from ailn_graphrag.console.documents import meaning
+
+    store, ids, ingestor = loaded
+    for table in ("lightrag_full_entities", "lightrag_full_relations"):
+        await registry.pool.execute(
+            f"DELETE FROM public.{table} WHERE workspace = $1 AND id = $2", store, ids["blocked"]
+        )
+    refused = await ingestor.retry_redacted(store, [ids["blocked"]])
+    doc = refused.documents[0]
+    assert doc.error_class == "delete:needs-repair"  # not processed again: the run reports it skipped
+    status = await (await registry.open(store)).rag.doc_status.get_by_id(ids["blocked"])
+    assert "recovery anchor" in status["error_msg"] and "Check Sources, then Repair" in meaning(status["error_msg"])[1]
+
+    rag = GraphRAG(registry.settings)
+    rag.registry = registry
+    await Store(rag, store).repair(apply=True)
+    again = await ingestor.retry_redacted(store, [ids["blocked"]])
+    assert again.documents[0].status == "processed" and again.documents[0].redacted
+
+
 def test_cli_stores_repair(cli, tmp_path):
     import uuid as _uuid
 

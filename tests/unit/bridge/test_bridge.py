@@ -356,3 +356,17 @@ def test_lightrag_can_copy_its_config_with_the_real_gateway_clients(tmp_path, mo
     assert copy.deepcopy(chat) is chat and copy.copy(chat) is chat and copy.deepcopy(embedder) is embedder
     llm = kwargs["llm_model_func"]
     assert copy.deepcopy(llm) is llm and copy.deepcopy(llm).client.gate is chat.gate  # one rate gate
+
+
+def test_lightrags_delete_refusals_pass_the_log_filter():
+    """Seen on the Mac: a redacted retry's refusal (lightrag.py:8673) read "message withheld",
+    hiding that Repair was the fix. Its message is a doc id, namespaces and the remedy."""
+    from ailn_graphrag.bridge.logs import NoTextInLightRagLogs
+
+    text = (
+        "Refusing to delete document doc-0a1b: Refusing to purge document doc-0a1b: recovery anchor"
+        " row(s) missing or unusable (full_entities, full_relations)"
+    )
+    kept = logging.LogRecord("lightrag", logging.ERROR, "lightrag.py", 8673, text, (), None)
+    NoTextInLightRagLogs().filter(kept)
+    assert kept.getMessage() == text
