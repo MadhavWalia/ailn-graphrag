@@ -231,3 +231,29 @@ def test_a_motion_scene_renders_every_frame(chromium, tmp_path):
 
     out, n = frames.render(chromium, "test-pattern", {}, tmp_path / "t.mp4", font=None)
     assert n == 90 and abs(film.duration(out) - 3.0) < 0.05
+
+
+@pytest.mark.browser
+def test_the_kit_draws_every_icon_to_the_dls_grid(chromium):
+    from demo import frames
+
+    page, _ = frames.open_scene(chromium, "visual-system", {}, (1920, 1080), font=None)
+    page.evaluate("n => window.demo.render(n)", 179)
+    icons = page.evaluate(
+        """() => Object.keys(kit.ICONS).map((name) => {
+             const e = kit.icon(name, 48);
+             document.body.append(e);
+             const box = e.getBBox();
+             const out = { name, w: box.width, h: box.height, x: box.x, y: box.y,
+                           stroke: e.getAttribute("stroke-width"), cap: e.getAttribute("stroke-linecap"),
+                           view: e.getAttribute("viewBox") };
+             e.remove();
+             return out;
+           })"""
+    )
+    assert len(icons) == 10
+    for i in icons:  # on the 48 grid, inside it, 3 px outline with round caps
+        assert i["view"] == "0 0 48 48" and i["stroke"] == "3" and i["cap"] == "round", i
+        assert i["x"] >= 3 and i["y"] >= 3 and i["x"] + i["w"] <= 45 and i["y"] + i["h"] <= 45, i
+    assert page.errors == []
+    page.close()

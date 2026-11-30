@@ -35,7 +35,7 @@ def page_html(scene: str, data: dict[str, Any] | None = None) -> str:
         raise StoryError(f"no motion scene {scene!r} (have: {', '.join(scenes())})")
     css = _tokens() + "\n" + (MOTION / "motion.css").read_text(encoding="utf-8")
     js = (
-        "\n".join((MOTION / name).read_text(encoding="utf-8") for name in ("timeline.js", "base.js"))
+        "\n".join((MOTION / name).read_text(encoding="utf-8") for name in ("timeline.js", "base.js", "kit.js"))
         + "\n"
         + path.read_text(encoding="utf-8")
     )
