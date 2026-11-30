@@ -1,14 +1,29 @@
-"""`python -m demo`: build the demo video from code (LDR-0065). Commands: plan, scout, capture, explainer."""
+"""`python -m demo`: build the demo video from code (LDR-0065). Commands: plan, scout, capture, explainer, record."""
 
 from __future__ import annotations
 
 import argparse
 import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
+from typing import Any
 
 import httpx
 
-from demo import explainer, local, story
+from demo import console, explainer, local, story
 from demo import scout as scouting
+
+
+@contextmanager
+def _browser(*, headed: bool = False) -> Iterator[Any]:
+    from playwright.sync_api import sync_playwright
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=not headed)
+        try:
+            yield browser
+        finally:
+            browser.close()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -21,9 +36,16 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--server", default="http://127.0.0.1:8621")
     s.add_argument("--write", action="store_true", help="draft demo/chc.local.yml from the best picks")
     s.add_argument("--force", action="store_true", help="with --write: replace an existing chc.local.yml")
-    sub.add_parser("capture", help="read what the explainer shows from the store into demo/out (once per take set)")
+    sub.add_parser(
+        "capture", help="read the explainer's data and the answer's stream from the store into demo/out, once"
+    )
     e = sub.add_parser("explainer", help="screenshot each explainer step into demo/out/explainer, for review")
     e.add_argument("--sample", action="store_true", help="invented data instead of the captured store's")
+    r = sub.add_parser("record", help="record the console scenes into demo/out/clips")
+    r.add_argument("--scene", action="append", help="only this scene (repeatable)")
+    r.add_argument("--speed", type=float, default=1.0, help="hold and glide time multiplier; 1 is the video's pace")
+    r.add_argument("--shots", action="store_true", help="also a screenshot at the end of every step")
+    r.add_argument("--headed", action="store_true", help="show the browser while recording")
     args = parser.parse_args(argv)
     try:
         if args.command == "plan":
@@ -32,12 +54,20 @@ def main(argv: list[str] | None = None) -> int:
             cfg = local.load()
             args.server = cfg.server
             print(f"Wrote {explainer.save(explainer.gather(cfg))}.")
+            with _browser() as browser:
+                print(f"Wrote {console.capture_answer(browser, story.load(), cfg)}.")
         elif args.command == "explainer":
             s = story.load()
             data = explainer.sample() if args.sample else explainer.load()
             steps = [x.id for x in s.scene("explainer").steps]
             for path in explainer.shots(data, steps, explainer.OUT / "explainer", s.page):
                 print(path)
+        elif args.command == "record":
+            cfg = local.load()
+            args.server = cfg.server
+            with _browser(headed=args.headed) as browser:
+                for tl in console.record(browser, story.load(), cfg, args.scene, speed=args.speed, shots=args.shots):
+                    print(f"{tl.video}  {tl.steps[-1]['end']:.1f} s")
         else:
             found = scouting.scout(args.server, args.store, args.question)
             print(scouting.report(found, args.question))

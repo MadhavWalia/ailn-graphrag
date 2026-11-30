@@ -8,9 +8,10 @@ LightRAG work, then the console. Everything is built from code, so every take is
 |---|---|
 | `python -m demo plan` | Checks the storyboard; prints its scenes, steps and total length |
 | `python -m demo scout --store chc --question "…" [--write]` | For the question: the articles the answer draws on, the terms worth searching, the strongest duplicate groups. `--write` drafts `chc.local.yml` |
-| `python -m demo capture` | Reads what the explainer shows (article A, the map, the question's evidence) into `out/explainer.json`, once |
+| `python -m demo capture` | Once: reads what the explainer shows into `out/explainer.json`, and asks the question in the console to keep the answer's stream in `out/answer.json` (it refuses an answer that doesn't list article A) |
 | `python -m demo explainer [--sample]` | Screenshots each explainer step into `out/explainer/` for review; `--sample` uses invented data |
-| `record`, `build` | Coming in the next steps |
+| `python -m demo record [--scene ID] [--speed 1] [--shots] [--headed]` | Records the console scenes into `out/clips/` (a `.webm` and a timeline `.json` each); the answer is replayed from the capture; the merge is undone after its scene and the graph's counts checked |
+| `build` | Coming in the next step |
 
 ## On the Mac
 
@@ -20,6 +21,7 @@ LightRAG work, then the console. Everything is built from code, so every take is
    term, and the two names to merge.
 3. Run `python -m demo capture`, then `python -m demo explainer` to see the explainer with the
    real article.
+4. Run `python -m demo record --shots` and look at `out/clips/*.png`, one per step.
 
 `chc.local.yml` and `out/` are gitignored: they name the store's content. `example.yml` shows
 the local file's shape. Scout changes nothing in the store; it asks the model once, for the

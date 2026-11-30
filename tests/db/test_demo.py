@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import time
 
 import httpx
@@ -81,3 +82,46 @@ def test_the_explainer_builds_up_step_by_step(chromium):
     assert "at-asking" not in page.evaluate("[...document.body.classList]")
     assert errors == []
     page.close()
+
+
+@pytest.mark.browser
+def test_the_console_scenes_dry_run(site, chromium, tmp_path):
+    """Every console scene at top speed, no video: a console change that breaks one fails here."""
+    from demo import console
+
+    store, ids = _loaded(site)
+    httpx.post(
+        f"{site}/api/v1/stores/{store}/graph/entities",
+        json={"name": "Chargebacks", "data": {"entity_type": "concept", "description": "Disputed charges."}},
+        headers=H,
+    ).raise_for_status()
+    cfg = local.Local(
+        site,
+        store,
+        "Who handles a Chargeback?",
+        ids["disputes"],
+        "Chargeback",
+        "Chargeback",
+        ("Chargeback", "Chargebacks"),
+        "Chargeback",
+    )
+    s = story.load()
+    console.check(s)
+    answer = tmp_path / "answer.json"
+    for scene in (x for x in s.scenes if x.kind == "console"):
+        mode = "capture" if scene.id == "ask" else "live"
+        timeline, captured = console.run_scene(chromium, s, scene, cfg, speed=0, answer=mode, answer_file=answer)
+        assert [t["id"] for t in timeline.steps] == [x.id for x in scene.steps]
+        assert all(t["end"] >= t["start"] for t in timeline.steps)
+        if scene.id == "duplicates":  # merged on screen, then undone, the counts back as they were
+            merges = httpx.get(f"{site}/api/v1/stores/{store}/merges").json()
+            assert merges[0]["target"] == "Chargeback" and merges[0]["undone_at"]
+    console.save_answer(captured, cfg, require_article=False, path=answer)
+
+    # Replay: the same answer, revealed at a fixed pace, with no model call.
+    timeline, _ = console.run_scene(chromium, s, s.scene("ask"), cfg, speed=0, answer="replay", answer_file=answer)
+    assert [t["id"] for t in timeline.steps] == ["question", "answer", "sources"]
+    console.save_answer(captured, cfg, path=tmp_path / "a.json")  # A is among the sources shown
+    elsewhere = dataclasses.replace(cfg, article="doc-not-a-source")
+    with pytest.raises(story.StoryError, match="isn't among the answer's sources"):
+        console.save_answer(captured, elsewhere, path=tmp_path / "other.json")
