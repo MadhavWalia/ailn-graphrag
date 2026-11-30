@@ -730,6 +730,8 @@ def _print_import_plan(plan: Any) -> None:
     print(
         f"{plan.documents:,} documents ({by_status or 'none'}), renamed to AILN names; vectors {vectors}; no LLM calls"
     )
+    if plan.bundled_passages:
+        print(f"{plan.bundled_passages:,} passages are bundled into {plan.documents:,} documents, one per source")
     if plan.duplicates_dropped:
         print(f"{plan.duplicates_dropped:,} duplicate records (LightRAG's dup-*, no content) are left out")
     if plan.resumes:

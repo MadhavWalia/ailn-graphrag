@@ -4,7 +4,8 @@
 
 1. refuses a store that holds documents, unless they all came from an earlier import of the same
    folder (then the import continues: every write is an upsert);
-2. renames every document to AILN's unique name and doc id, and its chunks with it;
+2. bundles a passage store's documents, one per source (``bundle.py``), then renames
+   every document to AILN's unique name and doc id, and its chunks with it;
 3. writes each storage through the store's own LightRAG storages, in batches, with progress:
    documents, chunks, entity and relation tracking, the extraction cache, the graph, the vectors
    (served from the folder's own vectors when their size matches, so no gateway call; otherwise
@@ -35,6 +36,7 @@ from ailn_graphrag.bridge import known_vectors
 from ailn_graphrag.engine import OpenStore, StoreRegistry
 from ailn_graphrag.telemetry import get_logger, record_stage, set_attributes, span
 
+from .bundle import bundle_passages, is_duplicate
 from .folder import LightRagFolder, read_folder
 from .renames import Renames, plan_renames
 
@@ -120,6 +122,7 @@ class ImportPlan:
     statuses: dict[str, int] = field(default_factory=dict)  # documents per LightRAG status
     duplicates_dropped: int = 0  # LightRAG's dup-* records: duplicate attempts, no content
     chunks_without_vectors: int = 0  # chunks the folder holds no vector for (copied as they are)
+    bundled_passages: int = 0  # a passage store's documents, bundled per source into ``documents`` (LDR-0067)
     warnings: list[str] = field(default_factory=list)
 
 
@@ -146,7 +149,7 @@ class Importer:
     ) -> ImportPlan:
         """``new_store``: plan for a store that doesn't exist yet (the console checks the folder
         before creating anything); an existing store is checked as usual."""
-        source = await asyncio.to_thread(read_folder, Path(folder))
+        source = await asyncio.to_thread(_read, Path(folder))
         return await self._plan(source, store, re_embed, new_store=new_store)
 
     async def run(
@@ -162,7 +165,7 @@ class Importer:
         """``run_id``: the id to give a new import (the API returns it before the import runs);
         an unfinished import of the same folder keeps its own."""
         started = time.monotonic()
-        source = await asyncio.to_thread(read_folder, Path(folder))
+        source = await asyncio.to_thread(_read, Path(folder))
         plan = await self._plan(source, store, re_embed)
         opened = await self.registry.open(store)
         run_id = plan.resumes or run_id or new_run_id()
@@ -266,7 +269,7 @@ class Importer:
         statuses: dict[str, int] = {}
         duplicates = 0
         for key, row in source.kv["doc_status"].items():
-            if key.startswith("dup-") or (row.get("metadata") or {}).get("is_duplicate"):
+            if is_duplicate(key, row):
                 duplicates += 1
                 continue
             status = str(row.get("status") or "unknown")
@@ -302,6 +305,7 @@ class Importer:
             statuses=statuses,
             duplicates_dropped=duplicates,
             chunks_without_vectors=without,
+            bundled_passages=source.bundled[0] if source.bundled else 0,
             warnings=warnings,
         )
 
@@ -467,7 +471,8 @@ class Importer:
         async with self.pool.acquire() as conn, conn.transaction():
             for d in renames.documents:
                 content = str((docs.get(d.old_id) or {}).get("content") or "")
-                title = TITLE.search(content)
+                found = TITLE.search(content)
+                title = source.titles.get(d.old_id) or (found.group(1).strip() if found else d.source_id)
                 url = SOURCE.search(content)
                 await conn.execute(
                     "INSERT INTO ailn.document (store, doc_id, source_id, title, url, loader, loader_fields,"
@@ -478,7 +483,7 @@ class Importer:
                     store,
                     d.new_id,
                     d.source_id,
-                    title.group(1).strip() if title else d.source_id,
+                    title,
                     url.group(1) if url else None,
                     json.dumps(
                         {"imported_from": source.path.name, "lightrag_name": d.old_name, "lightrag_id": d.old_id}
@@ -578,6 +583,11 @@ class _Tracker:
                 self.callback(self.current)
             except Exception:  # noqa: BLE001 - a progress display must never fail an import
                 logger.warning("import: the progress callback failed; continuing")
+
+
+def _read(path: Path) -> LightRagFolder:
+    """The folder as the import writes it: a passage store bundled per source (LDR-0067)."""
+    return bundle_passages(read_folder(path))
 
 
 async def _aligned(storage: Any, ids: list[str]) -> list[Any]:

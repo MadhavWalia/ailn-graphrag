@@ -33,6 +33,7 @@
       {% endfor %}
     </ul>
     {% endif %}
+    {% if plan.bundled_passages %}<p class="help">The folder holds {{ plan.bundled_passages|number }} passages, a section each; they are brought in as {{ plan.documents|number }} documents, one per source, with their sections in order.</p>{% endif %}
     {% if plan.duplicates_dropped %}<p class="help">{{ plan.duplicates_dropped|number }} duplicate records LightRAG kept for repeated ingests are left out; they hold no content.</p>{% endif %}
     {% if plan.warnings %}
     <div class="notice caution">

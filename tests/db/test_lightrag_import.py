@@ -21,9 +21,9 @@ from ailn_graphrag.query import Query
 BUILDER = Path(__file__).resolve().parents[1] / "fixtures" / "build_file_store.py"
 
 
-def build_store(out: Path, dims: int = 3072, docs: int = 4) -> Path:
+def build_store(out: Path, dims: int = 3072, docs: int = 4, *extra: str) -> Path:
     result = subprocess.run(
-        [sys.executable, "-I", str(BUILDER), str(out), str(dims), str(docs)],
+        [sys.executable, "-I", str(BUILDER), str(out), str(dims), str(docs), *extra],
         check=False,
         capture_output=True,
         text=True,
@@ -135,6 +135,71 @@ async def test_an_import_copies_renames_and_verifies(registry, store, folder):
     # And the store works: a query finds the imported documents with their catalog titles.
     hit = await Query(registry).retrieve(store, "how does the CHC handle a chargeback?")
     assert hit.status == "success" and {r.document.title for r in hit.references} & {"Disputes 0", "Fees 2"}
+
+
+async def test_a_store_whose_ids_are_its_names_imports(registry, store, tmp_path):
+    """A store whose document ids are their file names (``ids=`` equal to ``file_paths=``)."""
+    source = build_store(tmp_path / "rag", 3072, 2, "same-ids")
+    report = await Importer(registry).run(source, store)
+    assert report.status == "succeeded" and report.problems == []
+    opened = await registry.open(store)
+    for old_id in _read(source, "kv_store_doc_status.json"):
+        new_name = unique_name(old_id)
+        new_id = lightrag_api.doc_id_for(new_name)
+        status = await opened.rag.doc_status.get_by_id(new_id)
+        assert status["file_path"] == new_name and status["chunks_list"]
+        chunk = await opened.rag.text_chunks.get_by_id(status["chunks_list"][0])
+        assert chunk["full_doc_id"] == new_id and chunk["file_path"] == new_name
+
+
+async def test_a_passage_store_is_bundled_per_source(registry, store, tmp_path):
+    """A passage store: every section its own document, ``p-<sha16>-<NNNN>`` (LDR-0067)."""
+    source = build_store(tmp_path / "rag", 3072, 4, "passages")
+    importer = Importer(registry)
+    plan = await importer.plan(source, store)
+    assert (plan.documents, plan.bundled_passages, plan.statuses) == (2, 4, {"processed": 2})
+    calls_before, embeds_before = len(registry.chat.requests), len(registry.embedder.calls)
+    report = await importer.run(source, store)
+    assert report.status == "succeeded" and report.problems == [] and report.vectors_embedded == 0
+    assert (len(registry.chat.requests), len(registry.embedder.calls)) == (calls_before, embeds_before)
+
+    rows = await registry.pool.fetch(
+        "SELECT doc_id, source_id, title FROM ailn.document WHERE store = $1 ORDER BY title", store
+    )
+    assert [r["title"] for r in rows] == ["Disputes procedure 0", "Fees procedure 1"]
+    opened = await registry.open(store)
+    old_chunks = _read(source, "kv_store_text_chunks.json")
+    for row in rows:
+        new_name = unique_name(row["source_id"])
+        assert row["doc_id"] == lightrag_api.doc_id_for(new_name)
+        status = await opened.rag.doc_status.get_by_id(row["doc_id"])
+        assert str(status["status"]).endswith("processed") and status["chunks_count"] == 2
+        assert status["chunks_list"] == [f"{row['doc_id']}-chunk-{n:03d}" for n in range(2)]
+        chunks = [await opened.rag.text_chunks.get_by_id(c) for c in status["chunks_list"]]
+        # The sections in order, each chunk's text as it was.
+        assert [c["content"].split("\n")[1] for c in chunks] == ["Section: Part 0", "Section: Part 1"]
+        assert [c["chunk_order_index"] for c in chunks] == [0, 1]
+        assert all(c["full_doc_id"] == row["doc_id"] and c["file_path"] == new_name for c in chunks)
+        assert {c["content"] for c in chunks} <= {c["content"] for c in old_chunks.values()}
+        doc = await opened.rag.full_docs.get_by_id(row["doc_id"])
+        assert doc["content"] == "\n\n".join(c["content"] for c in chunks)
+
+    # The graph cites the bundled chunks, each name once.
+    node = await opened.rag.chunk_entity_relation_graph.get_node("Merchant")
+    names = node["file_path"].split("<SEP>")
+    assert len(names) == len(set(names)) == 2 and not any(n.startswith("p-") for n in names)
+    assert len(node["source_id"].split("<SEP>")) == 4  # all four sections mention it
+
+    hit = await Query(registry).retrieve(store, "how does the CHC handle a chargeback?")
+    assert hit.status == "success" and {r.document.title for r in hit.references} <= {r["title"] for r in rows}
+
+
+def test_only_a_passage_store_is_bundled(folder):
+    from ailn_graphrag.lightrag_import import read_folder
+    from ailn_graphrag.lightrag_import.bundle import bundle_passages
+
+    source = read_folder(folder)
+    assert bundle_passages(source) is source
 
 
 async def test_an_import_refuses_a_store_with_documents_and_continues_its_own(registry, store, folder, tmp_path):

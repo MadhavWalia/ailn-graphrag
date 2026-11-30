@@ -61,6 +61,8 @@ class LightRagFolder:
     edges: list[tuple[str, str, dict[str, Any]]]
     fingerprint: str  # identifies the folder's content, so a rerun can tell it is the same import
     warnings: list[str] = field(default_factory=list)
+    titles: dict[str, str] = field(default_factory=dict)  # doc id → title, where bundling knew it (LDR-0067)
+    bundled: tuple[int, int] | None = None  # (passages, documents) when the folder's passages were bundled
 
     @property
     def dimensions(self) -> int | None:

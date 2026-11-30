@@ -10,6 +10,11 @@ Those ids and names appear all over a store: record keys, ``full_doc_id``, ``chu
 the extraction cache's ``chunk_id``, ``_id`` fields. ``Renames.apply`` walks any record and replaces
 a string, or a ``<SEP>``-joined part of one, only when it is **exactly** an old doc id, chunk id or
 file name, so text that merely mentions a name is left alone.
+
+Names live only in ``file_path`` fields, ids everywhere else, and the two are kept apart: a store
+that was built with ``ids=`` equal to its ``file_paths=`` (a store built a passage at a time may be)
+has the same string as a document's id and its name, and one map would turn that id into the new
+*name* (the statuses then sat under names, and every document read as having none).
 """
 
 from __future__ import annotations
@@ -35,20 +40,26 @@ class DocumentRename:
 @dataclass
 class Renames:
     documents: list[DocumentRename]
-    ids: dict[str, str] = field(default_factory=dict)  # old doc ids, chunk ids and names → new
+    ids: dict[str, str] = field(default_factory=dict)  # old doc ids and chunk ids → new
+    names: dict[str, str] = field(default_factory=dict)  # old file names → new (``file_path`` fields)
 
-    def apply(self, value: Any) -> Any:
-        """``value`` with every exact old id or name replaced; a new object (the input is untouched)."""
+    def apply(self, value: Any, *, name: bool = False) -> Any:
+        """``value`` with every exact old id (or, in a ``file_path`` field, name) replaced; a new
+        object (the input is untouched)."""
         if isinstance(value, str):
-            if value in self.ids:
-                return self.ids[value]
-            if SEP in value:
-                return SEP.join(self.ids.get(part, part) for part in value.split(SEP))
+            table = self.names if name else self.ids
+            if value in table:
+                return table[value]
+            if SEP in value:  # once each: two old parts can become one new one (LDR-0067)
+                return SEP.join(dict.fromkeys(table.get(part, part) for part in value.split(SEP)))
             return value
         if isinstance(value, dict):
-            return {self.apply(k) if isinstance(k, str) else k: self.apply(v) for k, v in value.items()}
+            return {
+                self.apply(k) if isinstance(k, str) else k: self.apply(v, name=k == "file_path")
+                for k, v in value.items()
+            }
         if isinstance(value, list):
-            return [self.apply(v) for v in value]
+            return [self.apply(v, name=name) for v in value]
         return value
 
     def key(self, old: str) -> str:
@@ -61,6 +72,7 @@ def plan_renames(doc_status: dict[str, dict[str, Any]], text_chunks: dict[str, d
     ``<doc id>-chunk-NNN``; others (older LightRAG hashed them) keep their ids."""
     documents: list[DocumentRename] = []
     ids: dict[str, str] = {}
+    names: dict[str, str] = {}
     for old_id, row in sorted(doc_status.items()):
         if old_id.startswith("dup-") or (row.get("metadata") or {}).get("is_duplicate"):
             continue
@@ -70,9 +82,9 @@ def plan_renames(doc_status: dict[str, dict[str, Any]], text_chunks: dict[str, d
         new_id = lightrag_api.doc_id_for(new_name)
         documents.append(DocumentRename(old_id, new_id, old_name, new_name, source_id))
         ids[old_id] = new_id
-        ids[old_name] = new_name
+        names[old_name] = new_name
     for chunk_id in text_chunks:
         doc_id, mark, rest = chunk_id.partition(CHUNK_MARK)
         if mark and doc_id in ids:
             ids[chunk_id] = f"{ids[doc_id]}{CHUNK_MARK}{rest}"
-    return Renames(documents, ids)
+    return Renames(documents, ids, names)
