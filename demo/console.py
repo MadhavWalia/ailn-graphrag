@@ -44,6 +44,7 @@ class Timeline:
     scene: str
     steps: list[dict[str, Any]] = field(default_factory=list)
     video: str | None = None
+    ready: float | None = None  # when the first page had loaded: the clip starts there
 
 
 class Director:
@@ -86,6 +87,8 @@ class Director:
     def goto(self, path: str) -> None:
         self.page.goto(self.base + path)
         self.page.wait_for_load_state("networkidle")
+        if self.timeline.ready is None:
+            self.timeline.ready = round(time.monotonic() - self.t0, 3)
         self.pause(SETTLE_MS)
 
     def to(self, locator: Any) -> tuple[float, float]:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import json
 import time
 
 import httpx
@@ -125,3 +126,58 @@ def test_the_console_scenes_dry_run(site, chromium, tmp_path):
     elsewhere = dataclasses.replace(cfg, article="doc-not-a-source")
     with pytest.raises(story.StoryError, match="isn't among the answer's sources"):
         console.save_answer(captured, elsewhere, path=tmp_path / "other.json")
+
+
+def _have_ffmpeg():
+    from demo import film
+
+    try:
+        film.ffmpeg()
+    except story.StoryError:
+        return False
+    return True
+
+
+@pytest.mark.browser
+def test_the_cards_and_the_caption_bars(chromium, tmp_path):
+    from demo import film
+
+    s = story.load()
+    vals = film.values(s, None, explainer.sample())
+    assert vals["documents"] == "412" and vals["entities"] == "5,873"
+    recap = s.scene("recap")
+    page = chromium.new_page(viewport={"width": 1920, "height": 1080})
+    page.set_content(film.cards_html(recap, vals))
+    assert page.evaluate("window.demo.steps") == ["recap", "uses"]
+    page.evaluate("window.demo.go('uses')")
+    assert page.locator(".c-card.on .c-list li").count() == len(s.defaults["uses"])
+    page.close()
+
+    files = film.captions(chromium, s, vals, tmp_path)
+    captioned = [f"{x.id}/{t.id}" for x in s.scenes if x.kind != "card" for t in x.steps]
+    assert sorted(files) == sorted(captioned)  # cards carry their words themselves
+    wordy = dataclasses.replace(s, scenes=(story.Scene("ask", "console", (story.Step("x", "word " * 80, 3),)),))
+    with pytest.raises(story.StoryError, match="keep it to 2"):
+        film.captions(chromium, wordy, vals, tmp_path / "long")
+
+
+@pytest.mark.browser
+@pytest.mark.skipif(not _have_ffmpeg(), reason="no ffmpeg (brew install ffmpeg, or uv pip install imageio-ffmpeg)")
+def test_the_film_builds(chromium, tmp_path):
+    from demo import film
+
+    full = story.load()
+    s = dataclasses.replace(full, scenes=(full.scene("title"), full.scene("explainer")))
+    data = explainer.sample()
+    vals = film.values(s, None, data)
+    clips = tmp_path / "clips"
+    film.record_pages(chromium, s, vals, explainer.page_html(data), speed=0.05, clips=clips)
+    files = film.captions(chromium, s, vals, tmp_path / "captions")
+    out = film.build(s, files, clips=clips, out=tmp_path / "demo.mp4")
+    expected = sum(
+        json.loads((clips / f"{x.id}.json").read_text())["steps"][-1]["end"]
+        - json.loads((clips / f"{x.id}.json").read_text())["ready"]
+        for x in s.scenes
+    )
+    assert abs(film.duration(out) - expected) < 1.0
+    assert (tmp_path / "segments" / "01-explainer.mp4").exists()

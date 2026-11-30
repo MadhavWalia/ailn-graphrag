@@ -1,4 +1,4 @@
-"""`python -m demo`: build the demo video from code (LDR-0065). Commands: plan, scout, capture, explainer, record."""
+"""`python -m demo`: build the demo video from code (LDR-0065). Commands: plan, scout, capture, explainer, record, build."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from typing import Any
 
 import httpx
 
-from demo import console, explainer, local, story
+from demo import console, explainer, film, local, story
 from demo import scout as scouting
 
 
@@ -41,11 +41,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     e = sub.add_parser("explainer", help="screenshot each explainer step into demo/out/explainer, for review")
     e.add_argument("--sample", action="store_true", help="invented data instead of the captured store's")
-    r = sub.add_parser("record", help="record the console scenes into demo/out/clips")
+    r = sub.add_parser("record", help="record every scene (cards, explainer, console) into demo/out/clips")
     r.add_argument("--scene", action="append", help="only this scene (repeatable)")
     r.add_argument("--speed", type=float, default=1.0, help="hold and glide time multiplier; 1 is the video's pace")
     r.add_argument("--shots", action="store_true", help="also a screenshot at the end of every step")
     r.add_argument("--headed", action="store_true", help="show the browser while recording")
+    sub.add_parser("build", help="caption the clips and join them into demo/out/demo.mp4")
     args = parser.parse_args(argv)
     try:
         if args.command == "plan":
@@ -65,9 +66,22 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "record":
             cfg = local.load()
             args.server = cfg.server
+            s = story.load()
+            data = explainer.load()
+            vals = film.values(s, cfg, data)
             with _browser(headed=args.headed) as browser:
-                for tl in console.record(browser, story.load(), cfg, args.scene, speed=args.speed, shots=args.shots):
-                    print(f"{tl.video}  {tl.steps[-1]['end']:.1f} s")
+                done = film.record_pages(browser, s, vals, explainer.page_html(data), args.scene, speed=args.speed)
+                done += console.record(browser, s, cfg, args.scene, speed=args.speed, shots=args.shots)
+            for tl in done:
+                print(f"{tl.video}  {tl.steps[-1]['end']:.1f} s")
+        elif args.command == "build":
+            cfg = local.load()
+            s = story.load()
+            vals = film.values(s, cfg, explainer.load())
+            with _browser() as browser:
+                files = film.captions(browser, s, vals)
+            out = film.build(s, files)
+            print(f"Wrote {out}: {story.clock(film.duration(out))}.")
         else:
             found = scouting.scout(args.server, args.store, args.question)
             print(scouting.report(found, args.question))
