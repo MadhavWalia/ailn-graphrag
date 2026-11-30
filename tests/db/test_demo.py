@@ -183,6 +183,16 @@ def test_the_film_builds(chromium, tmp_path):
     assert (tmp_path / "segments" / "01-explainer.mp4").exists()
 
 
+@pytest.fixture(scope="module")
+def renderer(chromium):
+    """Chromium as the film renders with (frames.LAUNCH_ARGS)."""
+    from demo import frames
+
+    browser = frames.launch(chromium.browser_type)
+    yield browser
+    browser.close()
+
+
 @pytest.mark.browser
 def test_the_timeline_is_a_pure_function_of_the_frame(chromium):
     from demo import frames
@@ -209,9 +219,10 @@ def test_the_timeline_is_a_pure_function_of_the_frame(chromium):
 
 
 @pytest.mark.browser
-def test_the_same_frame_gives_the_same_pixels(chromium, tmp_path):
+def test_the_same_frame_gives_the_same_pixels(renderer, tmp_path):
     from demo import frames
 
+    chromium = renderer
     one = frames.stills(chromium, "test-pattern", {}, [10, 37, 70], tmp_path / "a", font=None)
     two = frames.stills(chromium, "test-pattern", {}, [70, 37, 10], tmp_path / "b", font=None)
     bytes_a = {p.name: p.read_bytes() for p in one}
@@ -264,11 +275,14 @@ THIN = {  # a capture with almost nothing in it: the scenes must still draw
     "counts": {},
     "asked": {"sources": [{"title": "Only one", "article": True}], "entities": []},
     "lightrag": {"nodes": [{"name": "Alone", "sources": [0], "hit": False}], "links": []},
+    "chunks": ["One short passage."],
+    "entities": [{"name": "Alone", "type": ""}],
+    "relations": [],
 }
 
 
 @pytest.mark.browser
-@pytest.mark.parametrize("scene", ["problem", "plain-search", "lightrag"])
+@pytest.mark.parametrize("scene", ["problem", "plain-search", "lightrag", "building", "answering"])
 @pytest.mark.parametrize("data", ["sample", "thin"])
 def test_the_explanation_scenes_draw_every_beat(chromium, tmp_path, scene, data):
     from demo import frames
@@ -286,3 +300,23 @@ def test_the_explanation_scenes_draw_every_beat(chromium, tmp_path, scene, data)
     )
     assert lowest <= 940, f"{scene}: something reaches {lowest} px, into the caption band"
     page.close()
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize("scene", ["problem", "plain-search", "lightrag", "building", "answering"])
+def test_a_frame_never_depends_on_the_frames_before_it(renderer, scene):
+    """Frame n drawn fresh, and frame n drawn after jumping to the end and back, are the same pixels."""
+    from demo import frames
+
+    chromium = renderer
+    data = explainer.sample()
+    fresh, n = frames.open_scene(chromium, scene, data, (1920, 1080), font=None)
+    marks = [n // 4, n // 2, (3 * n) // 4]
+    clean = [frames.frame_png(fresh, m) for m in marks]
+    fresh.close()
+    jumpy, _ = frames.open_scene(chromium, scene, data, (1920, 1080), font=None)
+    frames.frame_png(jumpy, n - 1)
+    for m, want in zip(reversed(marks), reversed(clean), strict=True):
+        frames.frame_png(jumpy, min(n - 1, m + 37))
+        assert frames.frame_png(jumpy, m) == want, f"{scene}: frame {m} differs after other frames"
+    jumpy.close()

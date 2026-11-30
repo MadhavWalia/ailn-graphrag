@@ -83,7 +83,13 @@
     const g = svg("g", { class: `m-node m-tone-${tone}` });
     g.append(svg("circle", { r, cx: 0, cy: 0 }));
     // "right" for a sparse map; "below" (centred under the dot) where links run along a row.
-    const t = label === "below" ? svg("text", { x: 0, y: r + 30, "text-anchor": "middle" }) : svg("text", { x: r + 10, y: 8 });
+    const at = {
+      below: { x: 0, y: r + 30, "text-anchor": "middle" },
+      above: { x: 0, y: -r - 14, "text-anchor": "middle" },
+      left: { x: -r - 10, y: 8, "text-anchor": "end" },
+      right: { x: r + 10, y: 8 },
+    }[label] || { x: r + 10, y: 8 };
+    const t = svg("text", at);
     t.textContent = name;
     g.append(t);
     return g;
@@ -142,5 +148,68 @@
     path.setAttribute("stroke-dashoffset", d.dashoffset);
   }
 
-  window.kit = { ICONS, icon, labelled, card, strip, chip, node, drawer, bubble, mini, lines, drawPath };
+  // The console's document status as a small DLS Multi-Step Tracker: set(i) marks steps before i
+  // done (green ticks, solid connectors) and step i current (Brand).
+  function tracker(steps, width = 1120) {
+    const box = el("ol", "m-tracker");
+    box.style.width = `${width}px`;
+    const items = steps.map((name) => {
+      const li = el("li", "m-step");
+      li.append(el("span", "m-step-dot"), el("span", "m-step-name", name));
+      box.append(li);
+      return li;
+    });
+    box.set = (i) => items.forEach((li, k) => { li.className = `m-step${k < i ? " done" : k === i ? " current" : ""}`; });
+    box.set(-1);
+    return box;
+  }
+
+  // Points spread evenly over an ellipse, by a sunflower spiral: a quiet background map.
+  function scatter(n, cx, cy, rx, ry, inner = 0) {
+    const golden = Math.PI * (3 - Math.sqrt(5));
+    return Array.from({ length: n }, (_, i) => {
+      const r = inner + (1 - inner) * Math.sqrt((i + 0.5) / n), a = i * golden;
+      return [cx + rx * r * Math.cos(a), cy + ry * r * Math.sin(a)];
+    });
+  }
+
+  // Names in ring order: breadth-first from the best connected, then swaps while they remove
+  // crossings (chords (a,b), (c,d) on a ring cross when their ends interleave). Deterministic.
+  function ringOrder(names, links) {
+    const adj = new Map(names.map((n) => [n, []]));
+    for (const [a, b] of links) if (adj.has(a) && adj.has(b)) { adj.get(a).push(b); adj.get(b).push(a); }
+    const out = [], seen = new Set();
+    for (const start of [...names].sort((a, b) => adj.get(b).length - adj.get(a).length || names.indexOf(a) - names.indexOf(b))) {
+      if (seen.has(start)) continue;
+      const queue = [start];
+      seen.add(start);
+      while (queue.length) { const n = queue.shift(); out.push(n); for (const m of adj.get(n)) if (!seen.has(m)) { seen.add(m); queue.push(m); } }
+    }
+    const edges = links.filter(([a, b]) => adj.has(a) && adj.has(b));
+    const crossings = (order) => {
+      const at = new Map(order.map((n, i) => [n, i]));
+      const ch = edges.map(([a, b]) => [at.get(a), at.get(b)].sort((x, y) => x - y));
+      let c = 0;
+      for (let i = 0; i < ch.length; i++) for (let j = i + 1; j < ch.length; j++) {
+        const [a, b] = ch[i], [x, y] = ch[j];
+        if ((a < x && x < b && b < y) || (x < a && a < y && y < b)) c += 1;
+      }
+      return c;
+    };
+    let best = crossings(out), better = true;
+    while (better && best > 0) {
+      better = false;
+      for (let i = 0; i < out.length; i++) for (let j = i + 1; j < out.length; j++) {
+        [out[i], out[j]] = [out[j], out[i]];
+        const c = crossings(out);
+        if (c < best) { best = c; better = true; } else [out[i], out[j]] = [out[j], out[i]];
+      }
+    }
+    return out;
+  }
+
+  // Where a name goes beside a dot on a ring: outwards, away from the ring's centre.
+  const outward = (angle) => { const c = Math.cos(angle), s = Math.sin(angle); return Math.abs(c) > 0.45 ? (c > 0 ? "right" : "left") : s < 0 ? "above" : "below"; };
+
+  window.kit = { ringOrder, outward, ICONS, icon, labelled, card, strip, chip, node, drawer, bubble, mini, lines, drawPath, tracker, scatter };
 })();

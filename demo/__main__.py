@@ -15,11 +15,11 @@ from demo import scout as scouting
 
 
 @contextmanager
-def _browser(*, headed: bool = False) -> Iterator[Any]:
+def _browser(*, headed: bool = False, motion: bool = False) -> Iterator[Any]:
     from playwright.sync_api import sync_playwright
 
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=not headed)
+        browser = frames.launch(p.chromium) if motion else p.chromium.launch(headless=not headed)
         try:
             yield browser
         finally:
@@ -81,7 +81,7 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "motion":
             data = explainer.load() if explainer.DATA.exists() else explainer.sample()
             font = None if args.any_font else frames.FONT
-            with _browser() as browser:
+            with _browser(motion=True) as browser:
                 if args.stills:
                     numbers = [int(x) for x in args.stills.split(",") if x.strip()]
                     for path in frames.stills(

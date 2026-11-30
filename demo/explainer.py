@@ -195,6 +195,16 @@ def sample() -> dict[str, Any]:
                 {"title": "Merchant response times", "article": False},
             ],
         },
+        # Scene 4: a thing in article A that other articles already have (it merges, not duplicates).
+        "shared": {"name": "Chargeback", "documents": 14},
+        # Scene 5: the question's keywords as LightRAG extracted them, the links its evidence used,
+        # and the answer's opening words.
+        "keywords": {
+            "specific": ["Merchant", "Dispute Team", "response time"],
+            "broad": ["card disputes", "merchant obligations"],
+        },
+        "used_links": [["Merchant", "Chargeback"], ["Chargeback", "Dispute Team"], ["Card Member", "Chargeback"]],
+        "answer": "A Merchant has 20 days to respond with proof of the purchase. The Dispute Team then reviews the evidence and decides.",
         # What links the sources (scenes 1 to 3; the capture fills it from the answer's evidence):
         # each thing, the sources it comes from (indexes into asked.sources), and whether the
         # question's keywords found it directly; the links between those things.

@@ -21,6 +21,20 @@ from demo.story import HERE, StoryError
 MOTION = HERE / "motion"
 SCENES = MOTION / "scenes"
 FONT = "BentonSans"
+# Chromium switches that make a frame's pixels independent of the frames drawn before it: text
+# anti-aliased one way only (no LCD text), painted in software, in sRGB, without partial raster.
+LAUNCH_ARGS = [
+    "--disable-lcd-text",
+    "--disable-gpu",
+    "--disable-gpu-compositing",
+    "--force-color-profile=srgb",
+    "--disable-partial-raster",
+]
+
+
+def launch(browser_type: Any) -> Any:
+    """A Chromium for rendering motion scenes (close it when done)."""
+    return browser_type.launch(args=LAUNCH_ARGS)
 
 
 def scenes() -> list[str]:

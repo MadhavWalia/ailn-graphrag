@@ -12,7 +12,10 @@ body {
   text-rendering: geometricPrecision;
 }
 .m-stage { position: relative; width: 1920px; height: 1080px; overflow: hidden; }
-.m-stage > * { position: absolute; transform-origin: 0 0; will-change: transform, opacity; }
+.m-stage > * { position: absolute; transform-origin: 0 0; will-change: opacity; }
+/* Every element sits on its own layer from the first frame (will-change: opacity, not transform,
+   which would freeze text at an earlier scale), and frames.launch() turns off LCD text and GPU
+   compositing: then frame n is the same pixels whatever frames were drawn before it. */  /* no will-change: Chromium would keep a layer's text rastered at an earlier scale, so a frame would depend on the ones before it */
 .m-stage svg { overflow: visible; }
 .m-stage p, .m-stage h1, .m-stage h2, .m-stage h3 { margin: 0; }  /* every position is set by the scene */
 .m-count { display: flex; align-items: baseline; gap: 24px; }  /* labels at a map's edge are never clipped */
@@ -103,3 +106,23 @@ body {
 .m-caption-title { font-size: 20px; line-height: 24px; font-weight: 500; color: var(--text-brand-alt); text-align: center; }
 .m-dash { stroke: var(--graphic-brand); stroke-width: 3; stroke-linecap: round; fill: none; stroke-dasharray: 2 10; }
 .m-big-number { font-size: 120px; line-height: 128px; font-weight: 300; color: var(--text-brand-alt); }
+
+/* The document status, as on the console's document page (DLS Multi-Step Tracker, horizontal). */
+.m-tracker { display: flex; margin: 0; padding: 0; list-style: none; }
+.m-step { flex: 1 1 0; position: relative; display: grid; justify-items: center; gap: 8px; }
+.m-step:not(:last-child)::after {
+  content: ""; position: absolute; top: 11px; left: calc(50% + 18px); right: calc(-50% + 18px);
+  border-top: 2px dashed var(--border-regular);
+}
+.m-step.done:not(:last-child)::after { border-top: 2px solid var(--status-success); }
+.m-step-dot { width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--border-regular); background: var(--surface-foreground); box-sizing: border-box; }
+.m-step.done .m-step-dot { background: var(--status-success); border-color: var(--status-success); }
+.m-step.current .m-step-dot { border: 6px solid var(--graphic-brand); }
+.m-step-name { font-size: 20px; line-height: 24px; color: var(--text-subtle); }
+.m-step.current .m-step-name { color: var(--text-brand); font-weight: 500; }
+.m-step.done .m-step-name { color: var(--text-regular); }
+.m-row-label { font-size: 20px; line-height: 24px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-subtle); }
+.m-known { font-size: 24px; font-weight: 500; fill: var(--text-subtle); paint-order: stroke; stroke: var(--surface-base); stroke-width: 8px; stroke-linejoin: round; }
+.m-budget { border-top: 3px dashed var(--graphic-brand); padding-top: 8px; display: flex; justify-content: flex-end; }
+.m-budget .m-row-label { color: var(--text-brand); }
+.m-strip-lines .m-strip-label { margin-bottom: 0; }
