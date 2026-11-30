@@ -103,6 +103,14 @@ def test_select_and_delete(chromium, site):
         page.locator("[data-selected-count]").inner_text() == "3 selected"
         and delete.get_attribute("aria-disabled") == "false"
     )
+    # Each checkbox cell is a table cell as tall as its row, so a selected row's tint fills it
+    # (a pager rule once made td.pick an inline block, which stopped short of a two-line row).
+    cells = page.eval_on_selector_all(
+        "#doc-results tbody tr",
+        """rows => rows.map(r => { const c = r.querySelector('td.pick');
+             return [getComputedStyle(c).display, Math.round(c.getBoundingClientRect().height), Math.round(r.getBoundingClientRect().height)]; })""",
+    )
+    assert all(d == "table-cell" and abs(h - rh) <= 1 for d, h, rh in cells), cells
     page.locator(f'input[name="ids"][value="{ids["disputes"]}"]').uncheck()
     page.locator(f'input[name="ids"][value="{ids["long"]}"]').uncheck()
     assert page.locator("#select-page").evaluate("e => e.indeterminate")

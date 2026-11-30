@@ -815,15 +815,15 @@ td.wrap { overflow-wrap: anywhere; }
 /* Pagination's choices: a DLS Select field (border, value, Link-blue chevron) that opens a DLS Menu
    of links, never the platform's list. The current option is Selected with a tick; long lists
    scroll. console.js places the menu (below, or above when there is no room). */
-.pick { display: inline-block; }
+details.pick { display: inline-block; }  /* the pager's menu: not td.pick, the checkbox cells, which must stay table cells */
 .pick-field { list-style: none; display: inline-flex; align-items: center; justify-content: space-between; gap: var(--s2);
   min-width: 4.5rem; min-height: 2.75rem; padding: 0 var(--s3); border: 1px solid var(--border-emphasis); border-radius: var(--radius);
   background: var(--surface-foreground); color: var(--text-regular); font-size: 1rem; font-variant-numeric: tabular-nums; cursor: pointer; }
 .pick-field::-webkit-details-marker { display: none; }
 .pick-field:hover { border-color: var(--text-link); }
 .pick-field .icon { width: 1.25rem; height: 1.25rem; color: var(--text-link); transition: rotate 0.15s ease; }
-.pick[open] > .pick-field { border-color: var(--text-link); }
-.pick[open] > .pick-field .icon { rotate: 180deg; }
+details.pick[open] > .pick-field { border-color: var(--text-link); }
+details.pick[open] > .pick-field .icon { rotate: 180deg; }
 .menu-pop .pick-menu { width: auto; min-width: 6rem; max-height: 18rem; overflow-y: auto; overscroll-behavior: contain; margin: 0; list-style: none; }
 .menu-pop .pick-menu li { display: grid; }
 .menu-pop .pick-menu a { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); color: var(--text-regular); font-variant-numeric: tabular-nums; }
