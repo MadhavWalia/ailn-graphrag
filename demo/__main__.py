@@ -13,7 +13,7 @@ from typing import Any
 
 import httpx
 
-from demo import console, explainer, film, frames, local, story
+from demo import chrome, console, explainer, film, frames, local, story
 from demo import scout as scouting
 
 
@@ -22,7 +22,7 @@ def _browser(*, headed: bool = False, motion: bool = False) -> Iterator[Any]:
     from playwright.sync_api import sync_playwright
 
     with sync_playwright() as p:
-        browser = frames.launch(p.chromium) if motion else p.chromium.launch(headless=not headed)
+        browser = frames.launch(p.chromium) if motion else chrome.launch(p.chromium, headless=False if headed else None)
         try:
             yield browser
         finally:

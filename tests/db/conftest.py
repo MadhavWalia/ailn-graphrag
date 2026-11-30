@@ -244,11 +244,16 @@ def _free_port() -> int:
 @pytest.fixture(scope="module")
 def chromium():
     sync_api = pytest.importorskip("playwright.sync_api")
+    from demo import chrome  # Playwright's own Chromium, or one placed by hand (AILN_CHROMIUM; LDR-0066)
+
+    manager = sync_api.sync_playwright().start()
     try:
-        manager = sync_api.sync_playwright().start()
-        browser = manager.chromium.launch()
+        browser = chrome.launch(manager.chromium)
     except Exception as exc:  # noqa: BLE001 - no browser installed: skip, as without Postgres
-        pytest.skip(f"Chromium unavailable ({type(exc).__name__}); run `playwright install chromium`")
+        manager.stop()
+        pytest.skip(
+            f"Chromium unavailable ({type(exc).__name__}); run `playwright install chromium` or set AILN_CHROMIUM"
+        )
     yield browser
     browser.close()
     manager.stop()

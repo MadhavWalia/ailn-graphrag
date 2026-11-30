@@ -27,6 +27,13 @@ the real console, recorded.
 5. `python -m demo record --shots`, and look at `out/clips/*.png`, one per console step.
 6. `python -m demo build`: the film is `demo/out/demo.mp4`.
 
+**The browser.** Where `playwright install chromium` can't download (the enterprise Mac), place
+Chrome for Testing by hand under Playwright's cache folder, as `cfr-v1/src/chc/scraping` does
+(`~/Library/Caches/ms-playwright/chromium-<n>/chrome-mac-arm64/Google Chrome for Testing.app`):
+every command, the frame renderer and the browser tests find the newest one there when
+Playwright's own isn't installed (`demo/chrome.py`). Or set `AILN_CHROMIUM` to the executable's
+path. `AILN_CHROMIUM_HEADED=1` shows the window, if the Mac won't run it headless.
+
 `chc.local.yml` and `out/` are gitignored: they hold the store's content. `example.yml` shows
 the local file's shape. `build` uses the ffmpeg on the `PATH` if there is one, else the one
 bundled in `imageio-ffmpeg` (in the dev group).

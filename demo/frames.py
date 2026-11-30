@@ -33,8 +33,10 @@ LAUNCH_ARGS = [
 
 
 def launch(browser_type: Any) -> Any:
-    """A Chromium for rendering motion scenes (close it when done)."""
-    return browser_type.launch(args=LAUNCH_ARGS)
+    """A Chromium for rendering motion scenes (close it when done), wherever it is (demo.chrome)."""
+    from demo import chrome
+
+    return chrome.launch(browser_type, args=LAUNCH_ARGS)
 
 
 def scenes() -> list[str]:

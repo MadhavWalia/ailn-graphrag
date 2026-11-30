@@ -179,3 +179,43 @@ def test_the_sample_has_the_real_shape():
     assert all(r["a"] in names and r["b"] in names for r in data["relations"])
     assert len(data["entities"]) <= explainer.MAX_ENTITIES and len(data["chunks"]) <= explainer.MAX_PASSAGES
     assert [s["article"] for s in data["asked"]["sources"]].count(True) == 1
+
+
+def test_a_browser_placed_by_hand_is_found(tmp_path, monkeypatch):
+    from demo import chrome
+
+    monkeypatch.setenv("PLAYWRIGHT_BROWSERS_PATH", str(tmp_path))
+    assert chrome.placed() is None
+    for rev in ("1200", "1208"):
+        exe = (
+            tmp_path
+            / f"chromium-{rev}/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"
+        )
+        exe.parent.mkdir(parents=True)
+        exe.write_text("")
+    assert "chromium-1208" in str(chrome.placed())  # the newest
+
+    class Fake:  # a browser type whose own Chromium isn't installed
+        def __init__(self):
+            self.calls = []
+
+        def launch(self, **kw):
+            self.calls.append(kw)
+            if "executable_path" not in kw:
+                raise RuntimeError("BrowserType.launch: Executable doesn't exist at /nope")
+            return "browser"
+
+    fake = Fake()
+    monkeypatch.delenv("AILN_CHROMIUM", raising=False)
+    monkeypatch.setenv("AILN_CHROMIUM_HEADED", "1")
+    assert chrome.launch(fake, args=["--x"]) == "browser"
+    assert "chromium-1208" in fake.calls[-1]["executable_path"] and fake.calls[-1]["headless"] is False
+    assert fake.calls[-1]["args"] == ["--x"]
+
+    monkeypatch.setenv("AILN_CHROMIUM", str(tmp_path / "missing"))
+    with pytest.raises(story.StoryError, match="isn't a file"):
+        chrome.launch(Fake())
+    monkeypatch.delenv("AILN_CHROMIUM")
+    monkeypatch.setenv("PLAYWRIGHT_BROWSERS_PATH", str(tmp_path / "empty"))
+    with pytest.raises(story.StoryError, match="no Chromium"):
+        chrome.launch(Fake())
