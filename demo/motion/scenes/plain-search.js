@@ -61,16 +61,16 @@ demo.scene({
       const r = i === 0 ? 170 : Math.max(...xs.map((p) => Math.hypot(p[0] - cx, p[1] - cy))) + 40;
       const ring = svg("circle", { cx, cy, r, fill: "none", stroke: "var(--gray-500)", "stroke-width": 2, "stroke-dasharray": "8 10" });
       if (i > 0) this.art.append(ring);
-      const label = el("p", "m-label", this.cols[i]?.s.title || "");
+      const label = el("p", "m-label", kit.title(this.cols[i]?.s.title || ""));
       label.style.width = "360px";
       label.style.left = `${(i === 0 ? this.q.x : cx) - 180}px`;
       label.style.top = `${(i === 0 ? this.q.y + 190 : cy + r + 12)}px`;
       label.style.textAlign = "center";
       stage.append(label);
-      return { i, ring, label, title: this.cols[i]?.s.title || "" };
+      return { i, ring, label, title: kit.title(this.cols[i]?.s.title || "") };
     });
 
-    this.answer = kit.bubble(`An answer from one article: ${this.cols[0]?.s.title || ""}`, "answer");
+    this.answer = kit.bubble(`An answer from one article: ${kit.title(this.cols[0]?.s.title || "")}`, "answer");
     this.answer.style.left = "120px";
     this.answer.style.top = "64px";
     this.answer.style.maxWidth = "760px";

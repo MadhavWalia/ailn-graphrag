@@ -11,6 +11,7 @@ evidence for scenes 3 to 5, ``answer_opening`` takes the captured answer's first
 from __future__ import annotations
 
 import json
+import math
 import random
 import re
 from pathlib import Path
@@ -48,9 +49,9 @@ def gather(cfg: Local, *, client: httpx.Client | None = None) -> dict[str, Any]:
             if r.status_code == 200:
                 details[name] = r.json()
         joined = "\n".join(texts).casefold()
-        # The names a viewer can find in the text first, then the best connected.
-        names = sorted(details, key=lambda n: (n.casefold() not in joined, -int(details[n].get("degree") or 0), n))
-        names = names[:MAX_ENTITIES]
+        # The article's own things: those it mentions most, weighed against how common they are in
+        # the whole store (a name on every page, like "Email", says little about this article).
+        names = rank_things(details, joined)[:MAX_ENTITIES]
         chosen = set(names)
         relations = []
         for a, b in doc.get("relations") or []:
@@ -80,8 +81,10 @@ def gather(cfg: Local, *, client: httpx.Client | None = None) -> dict[str, Any]:
         if not any(x["article"] for x in sources):
             raise StoryError("article A is not among the question's sources: pick another article or question")
         refs = evidence.get("references") or []
+        slim = slim_evidence(evidence, refs, cfg.article)
         return {
-            **film_data(evidence, refs, cfg.article, details, names),
+            "evidence": slim,
+            **film_data(slim, details_shared(details, names)),
             "title": doc["info"].get("title") or doc["info"]["name"],
             "source": doc["info"].get("source_id") or "",
             "chunks": texts,
@@ -95,11 +98,7 @@ def gather(cfg: Local, *, client: httpx.Client | None = None) -> dict[str, Any]:
             },
             "map": {"nodes": nodes, "edges": [[e["source"], e["target"]] for e in sub["edges"]]},
             "question": cfg.question,
-            "asked": {
-                "entities": [e["entity_name"] for e in evidence.get("entities") or [] if e.get("entity_name")],
-                "sources": sources,
-            },
-        }
+        }  # "asked" (its things, and the sources in the scenes' order) comes from film_data
     finally:
         if own:
             client.close()
@@ -113,67 +112,145 @@ def _words(s: str) -> set[str]:
     return {w for w in re.split(r"[^a-z0-9]+", s.casefold()) if len(w) > 2}
 
 
-def film_data(
-    evidence: dict[str, Any], refs: list[dict[str, Any]], article: str, details: dict[str, Any], names: list[str]
-) -> dict[str, Any]:
-    """What the v2 scenes need from the evidence (LDR-0066): the keywords, the links used, the
-    things linking the sources (and which sources each comes from), and a thing of article A that
-    other articles already have."""
+def rank_things(details: dict[str, Any], text: str) -> list[str]:
+    """Article A's things, most telling first: mentions in its text over how common they are."""
+
+    def score(n: str) -> tuple[float, str]:
+        mentions = text.count(n.casefold())
+        common = math.log2(2 + int(details[n].get("degree") or 0))
+        return (-(mentions / common), n)
+
+    return sorted(details, key=score)
+
+
+def details_shared(details: dict[str, Any], names: list[str]) -> dict[str, Any] | None:
+    """A thing of article A other articles already have: the one in most documents, if more than one."""
+    counted = [(len(details[n].get("documents") or []), n) for n in names if n in details]
+    if not counted:
+        return None
+    most, name = max(counted)
+    return {"name": name, "documents": most - 1} if most > 1 else None
+
+
+def slim_evidence(evidence: dict[str, Any], refs: list[dict[str, Any]], article: str) -> dict[str, Any]:
+    """What the film needs from the evidence, kept whole so the choices can be made at render time:
+    the keywords, every reference, every entity with the references it comes from, every relation."""
     keywords = evidence.get("keywords") or {}
-    specific = list(keywords.get("low_level") or [])[:5]
-    broad = list(keywords.get("high_level") or [])[:5]
-    by_name = {r["document"]["name"]: i for i, r in enumerate(refs[:3])}
-    ask_words = set().union(*(_words(k) for k in specific)) if specific else set()
-    things = []
+    index = {r["document"]["name"]: i for i, r in enumerate(refs)}
+    entities = []
     for e in evidence.get("entities") or []:
         name = e.get("entity_name")
         if not name:
             continue
         docs = [d for d in str(e.get("file_path") or "").split(SEP) if d]
-        sources = sorted({by_name[d] for d in docs if d in by_name})
+        entities.append({"name": name, "refs": sorted({index[d] for d in docs if d in index})})
+    return {
+        "keywords": {
+            "specific": list(keywords.get("low_level") or []),
+            "broad": list(keywords.get("high_level") or []),
+        },
+        "refs": [
+            {
+                "title": r["document"].get("title") or r["document"]["name"],
+                "article": r["document"]["doc_id"] == article,
+            }
+            for r in refs
+        ],
+        "entities": entities,
+        "relations": [
+            [r.get("src_id"), r.get("tgt_id")]
+            for r in evidence.get("relations") or []
+            if r.get("src_id") and r.get("tgt_id")
+        ],
+    }
+
+
+def film_data(slim: dict[str, Any], shared: dict[str, Any] | None = None) -> dict[str, Any]:
+    """What scenes 1 to 5 show, chosen from the evidence (LDR-0066):
+
+    - the sources in the order the scenes use them: article A, then the two sources that share
+      the most of the evidence's things with A and the question (so the map links them);
+    - the things on the LightRAG map: those of the three sources, the ones the question named
+      first, then the ones shared by more sources, at least two of each source when it has them;
+    - the links among them, and the links the evidence used among its first things."""
+    refs = slim.get("refs") or []
+    specific = list((slim.get("keywords") or {}).get("specific") or [])[:5]
+    broad = list((slim.get("keywords") or {}).get("broad") or [])[:5]
+    ask_words = set().union(*(_words(k) for k in specific)) if specific else set()
+    a = next((i for i, r in enumerate(refs) if r.get("article")), 0)
+    of = {i: {e["name"] for e in slim.get("entities") or [] if i in e["refs"]} for i in range(len(refs))}
+    hits = {e["name"] for e in slim.get("entities") or [] if _words(e["name"]) & ask_words}
+    near = of.get(a, set()) | hits
+    others = sorted((i for i in of if i != a), key=lambda i: (-len(of[i] & near), -len(of[i]), i))[:2]
+    order = [a, *others] + [i for i in range(len(refs)) if i not in (a, *others)]
+    pos = {old: new for new, old in enumerate(order)}
+    things = []
+    for e in slim.get("entities") or []:
+        sources = sorted(pos[i] for i in e["refs"] if pos.get(i, 9) < 3)
         if sources:
-            things.append({"name": name, "sources": sources, "hit": bool(_words(name) & ask_words)})
-    # The things the question named first, then those shared by more sources, then the rest.
-    things.sort(key=lambda n: (not n["hit"], -len(n["sources"])))
-    things = things[:MAP_THINGS]
-    kept = {n["name"] for n in things}
-    links = []
-    for r in evidence.get("relations") or []:
-        a, b = r.get("src_id"), r.get("tgt_id")
-        if a in kept and b in kept and [a, b] not in links and [b, a] not in links:
-            links.append([a, b])
-    asked = [n for n in (e.get("entity_name") for e in evidence.get("entities") or []) if n][:MAP_THINGS]
-    used = [
-        [r.get("src_id"), r.get("tgt_id")]
-        for r in evidence.get("relations") or []
-        if r.get("src_id") in asked and r.get("tgt_id") in asked
-    ][:12]
-    shared = None
-    counted = [(len(details[n].get("documents") or []), n) for n in names if n in details]
-    if counted:
-        most, name = max(counted)
-        if most > 1:
-            shared = {"name": name, "documents": most - 1}
+            things.append({"name": e["name"], "sources": sources, "hit": e["name"] in hits})
+    things.sort(key=lambda n: (not n["hit"], -len(n["sources"]), 0 not in n["sources"], n["name"]))
+    picked: list[dict[str, Any]] = []
+    for src in range(3):  # at least two of each source, when it has them
+        picked += [n for n in things if src in n["sources"] and n not in picked][
+            : max(0, 2 - sum(src in p["sources"] for p in picked))
+        ]
+    picked += [n for n in things if n not in picked]
+    picked = picked[:MAP_THINGS]
+    kept = {n["name"] for n in picked}
+    links: list[list[str]] = []
+    for x, y in slim.get("relations") or []:
+        if x in kept and y in kept and [x, y] not in links and [y, x] not in links:
+            links.append([x, y])
+    asked = [e["name"] for e in slim.get("entities") or []][:MAP_THINGS]
+    used = [[x, y] for x, y in slim.get("relations") or [] if x in asked and y in asked][:12]
     return {
         "keywords": {"specific": specific, "broad": broad},
         "used_links": used,
-        "lightrag": {"nodes": things, "links": links},
+        "lightrag": {"nodes": picked, "links": links},
         "shared": shared,
+        "asked": {"entities": asked, "sources": [refs[i] for i in order]},
         "answer": "",  # filled from the captured answer (capture_answer runs after this)
     }
 
 
+def prepare(data: dict[str, Any], answer_file: Path | None = None) -> dict[str, Any]:
+    """The capture as the scenes draw it: the evidence's choices made again (when the capture kept
+    the evidence), and the answer's opening read again from the captured answer."""
+    out = dict(data)
+    if out.get("evidence"):
+        chosen = film_data(out["evidence"], out.get("shared"))
+        chosen.pop("answer")
+        out |= chosen
+    if answer_file is not None and answer_file.exists():
+        out["answer"] = answer_opening(json.loads(answer_file.read_text(encoding="utf-8")))
+    return out
+
+
 def answer_opening(captured: dict[str, Any], limit: int = 220) -> str:
-    """The answer's first sentences, as plain text, from the captured stream's last answer."""
+    """The answer's opening as plain text, from the captured stream's last answer: its paragraphs
+    and list items, without heading-like lines (short, no full stop), whole sentences only."""
     html = next((e["data"] for e in reversed(captured.get("events") or []) if e["name"] == "answer"), "")
-    text = " ".join(re.sub(r"<[^>]+>", " ", re.sub(r"<(sup|a)[^>]*>.*?</\1>", "", html, flags=re.DOTALL)).split())
-    text = re.sub(r"\s+([.,;:])", r"\1", text)
+    html = re.sub(r"<(sup|a)\b[^>]*>.*?</\1>", "", html, flags=re.DOTALL)
+    blocks = [
+        " ".join(re.sub(r"<[^>]+>", " ", b).split())
+        for b in re.findall(r"<(?:p|li)\b[^>]*>(.*?)</(?:p|li)>", html, re.DOTALL)
+    ]
+    if not blocks:
+        blocks = [" ".join(re.sub(r"<[^>]+>", " ", html).split())]
+    blocks = [re.sub(r"\s+([.,;:])", r"\1", b) for b in blocks if b]
+    body = [b for b in blocks if re.search(r"[.!?][”\"’')]*$", b) or len(b.split()) >= 8]
     out = ""
-    for sentence in re.split(r"(?<=[.!?])\s+", text):
+    for sentence in re.split(r"(?<=[.!?])\s+|(?<=[.!?][”\"’')])\s+", " ".join(body or blocks)):
+        sentence = sentence.strip()
+        if not sentence:
+            continue
         if out and len(out) + len(sentence) + 1 > limit:
             break
         out = f"{out} {sentence}".strip()
-    return out[:limit]
+    if len(out) > limit:  # one sentence longer than the limit: cut at a word, and say so
+        out = out[: limit - 1].rsplit(" ", 1)[0].rstrip(",;:") + "…"
+    return out
 
 
 def save(data: dict[str, Any], path: Path = DATA) -> Path:

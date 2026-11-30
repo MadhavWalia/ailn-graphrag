@@ -145,19 +145,37 @@ def test_the_capture_shapes_the_evidence_for_the_scenes():
         "entities": [
             {"entity_name": "Merchant", "file_path": "a.txt<SEP>b.txt"},
             {"entity_name": "Deadline", "file_path": "b.txt"},
+            {"entity_name": "Fee", "file_path": "c.txt"},
             {"entity_name": "Elsewhere", "file_path": "z.txt"},
         ],
         "relations": [{"src_id": "Merchant", "tgt_id": "Deadline"}, {"src_id": "Deadline", "tgt_id": "Merchant"}],
     }
-    refs = [{"document": {"name": "a.txt"}}, {"document": {"name": "b.txt"}}]
-    details = {"Merchant": {"documents": [1, 2, 3]}, "Card": {"documents": [1]}}
-    got = explainer.film_data(evidence, refs, "doc-a", details, ["Merchant", "Card"])
+    refs = [  # article A is the second reference
+        {"document": {"name": "c.txt", "doc_id": "doc-c", "title": "C"}},
+        {"document": {"name": "a.txt", "doc_id": "doc-a", "title": "A"}},
+        {"document": {"name": "b.txt", "doc_id": "doc-b", "title": "B"}},
+    ]
+    slim = explainer.slim_evidence(evidence, refs, "doc-a")
+    assert slim["refs"][1] == {"title": "A", "article": True}
+    got = explainer.film_data(slim, {"name": "Merchant", "documents": 2})
     assert got["keywords"] == {"specific": ["Merchant", "dispute deadline"], "broad": ["card disputes"]}
+    # A first, then the source sharing most with A and the question (B), then C.
+    assert [s["title"] for s in got["asked"]["sources"]] == ["A", "B", "C"]
     nodes = {n["name"]: n for n in got["lightrag"]["nodes"]}
     assert nodes["Merchant"] == {"name": "Merchant", "sources": [0, 1], "hit": True}
-    assert nodes["Deadline"]["hit"] is True and "Elsewhere" not in nodes  # no source among the answer's
+    assert nodes["Deadline"]["hit"] is True and nodes["Fee"]["sources"] == [2] and "Elsewhere" not in nodes
     assert got["lightrag"]["links"] == [["Merchant", "Deadline"]]  # one link, either direction
-    assert got["shared"] == {"name": "Merchant", "documents": 2}
+    # The choices are made again at render time from the kept evidence.
+    again = explainer.prepare({"evidence": slim, "shared": got["shared"], "keywords": {}})
+    assert again["lightrag"] == got["lightrag"] and again["asked"]["sources"] == got["asked"]["sources"]
+
+
+def test_the_article_s_things_are_its_own():
+    details = {"Email": {"degree": 5000}, "Credit Limit Reallocation": {"degree": 12}, "Never": {"degree": 3}}
+    text = "email email credit limit reallocation credit limit reallocation".casefold()
+    assert explainer.rank_things(details, text)[0] == "Credit Limit Reallocation"  # telling beats common
+    shared = explainer.details_shared({"A": {"documents": [1, 2, 3]}, "B": {"documents": [1]}}, ["A", "B"])
+    assert shared == {"name": "A", "documents": 2}
 
 
 def test_the_answer_opening_is_plain_text():

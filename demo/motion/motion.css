@@ -47,7 +47,10 @@ body {
   border: 1px solid var(--border-subtle); border-radius: 8px; box-shadow: var(--shadow-raised);
 }
 .m-card-head { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; color: var(--graphic-brand); }
-.m-card-title { font-size: 24px; line-height: 32px; font-weight: 500; color: var(--text-brand-alt); }
+.m-card-title {
+  font-size: 24px; line-height: 32px; font-weight: 500; color: var(--text-brand-alt);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; /* two lines at most */
+}
 .m-card-line { height: 8px; margin-top: 12px; border-radius: 4px; background: var(--gray-300); }
 
 .m-strip {
@@ -123,7 +126,7 @@ body {
 .m-step.done .m-step-name { color: var(--text-regular); }
 .m-row-label { font-size: 20px; line-height: 24px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-subtle); }
 .m-known { font-size: 24px; font-weight: 500; fill: var(--text-subtle); paint-order: stroke; stroke: var(--surface-base); stroke-width: 8px; stroke-linejoin: round; }
-.m-budget { border-top: 3px dashed var(--graphic-brand); padding-top: 8px; display: flex; justify-content: flex-end; }
+.m-budget { border-top: 3px dashed var(--graphic-brand); height: 0; }
 .m-budget .m-row-label { color: var(--text-brand); }
 .m-strip-lines .m-strip-label { margin-bottom: 0; }
 
@@ -136,3 +139,6 @@ body {
 .m-recap-badge.found { background: var(--status-success); }
 .m-stack { display: flex; flex-direction: column; gap: 40px; }
 .m-stack > * { will-change: opacity; }  /* on its own layer, like every stage element */
+
+.m-one-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.m-chip-cap { max-width: 640px; overflow: hidden; text-overflow: ellipsis; display: inline-block; line-height: 44px; }

@@ -17,11 +17,13 @@ demo.scene({
     this.question.style.width = "960px";
     this.question.style.maxWidth = "960px";
     stage.append(this.question);
+    // Everything below starts under the question as it really wraps (a long question is 3 lines).
+    const top = Math.max(232, this.question.getBoundingClientRect().bottom + 48);
 
     // Beat 2: the model, and the keywords in two rows.
     this.model = kit.labelled("model", "AI model", { size: 64, tone: "alt", layout: "column" });
     this.model.style.left = "120px";
-    this.model.style.top = "216px";
+    this.model.style.top = `${top - 16}px`;
     this.model.style.width = "140px";
     stage.append(this.model);
     const row = (label, words, y, tone) => {
@@ -35,28 +37,25 @@ demo.scene({
       const chips = words.slice(0, 5).map((w) => kit.chip(w, tone));
       box.append(...chips);
       stage.append(box);
+      // Only the chips that fit before the passages column (x 1176) stay.
+      for (const c of [...chips]) if (c.getBoundingClientRect().right > 1176) { c.remove(); chips.splice(chips.indexOf(c), 1); }
       return { tag, chips };
     };
     // Broad on top, specific nearer the map, so the lines from specific keywords cross nothing.
-    this.broad = row("Broad themes", kw.broad || [], 232, "neutral");
-    this.specific = row("Specific things", kw.specific || [], 332, "brand");
+    this.broad = row("Broad themes", kw.broad || [], top, "neutral");
+    this.specific = row("Specific things", kw.specific || [], top + 100, "brand");
 
     // Beat 3: the map (the evidence's things on a ring, names outwards) over a quiet background.
     this.art = svg("svg", { width: 1920, height: 1080, viewBox: "0 0 1920 1080" });
     this.art.style.left = "0px";
     this.art.style.top = "0px";
     stage.append(this.art);
-    const CX = 680, CY = 680, RX = 260, RY = 160;
+    const CX = 600, CY = top + 420, RX = 240, RY = 150;
     const order = kit.ringOrder(names, used);
     const angle = new Map(order.map((n, i) => [n, -Math.PI / 2 + (i * 2 * Math.PI) / Math.max(1, order.length)]));
     this.at = new Map(order.map((n) => [n, [CX + RX * Math.cos(angle.get(n)), CY + RY * Math.sin(angle.get(n))]]));
-    this.background = kit.scatter(40, CX, CY, RX + 100, RY + 80, 0.15)
-      .filter(([x, y]) => [...this.at.values()].every(([ax, ay]) => Math.hypot(x - ax, (y - ay) * 1.4) > 100))
-      .map(([x, y]) => {
-        const c = svg("circle", { cx: x.toFixed(1), cy: y.toFixed(1), r: 7, fill: "var(--gray-400)" });
-        this.art.append(c);
-        return c;
-      });
+    this.backdrop = svg("g", {});
+    this.art.append(this.backdrop);
     this.linkEnds = used.map(([a, b]) => [a, b]);
     this.links = used.map(([a, b]) => {
       const [x1, y1] = this.at.get(a), [x2, y2] = this.at.get(b);
@@ -71,13 +70,20 @@ demo.scene({
       this.art.append(g);
       return { n, g };
     });
+    // Quiet background dots, kept clear of every name.
+    this.background = kit.clearOf(kit.scatter(40, CX, CY, RX + 100, RY + 80, 0.15), this.nodes.map(({ g }) => g.getBoundingClientRect()))
+      .map(([x, y]) => {
+        const c = svg("circle", { cx: x.toFixed(1), cy: y.toFixed(1), r: 7, fill: "var(--gray-400)" });
+        this.backdrop.append(c);
+        return c;
+      });
     // A specific keyword points to a thing only when they share a word (LightRAG matches by
     // meaning; the film shows only the matches a viewer can see for themselves).
     const words = (s) => s.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2);
-    this.found = (kw.specific || []).slice(0, 5).map((k, i) => {
+    this.found = this.specific.chips.map((chip) => {
+      const k = chip.textContent;
       const hit = order.find((n) => words(n).some((w) => words(k).includes(w)));
       if (!hit) return null;
-      const chip = this.specific.chips[i];
       const line = svg("path", { class: "m-dash", d: "" });
       this.art.append(line);
       return { chip, hit, line };
@@ -86,20 +92,24 @@ demo.scene({
     // Beat 4: the passages those things came from, ranked; a line marks what fits.
     this.passages = Array.from({ length: 6 }, (_, i) => {
       const src = sources[i % Math.max(1, sources.length)];
-      const s = kit.lines(600, 1);
-      const label = el("span", "m-strip-label", src ? src.title : "");
+      const s = kit.lines(560, 1);
+      const label = el("span", "m-strip-label m-one-line", src ? kit.title(src.title) : "");
       s.prepend(label);
-      s.style.left = `${1200}px`;
-      s.style.top = `${200 + i * 112}px`;
+      s.style.left = "1224px";
       stage.append(s);
       return s;
     });
+    // Stacked below the question with a fixed gap; the budget line between the 4th and 5th.
+    let y = top;
+    const tops = this.passages.map((s) => { const at = y; s.style.top = `${at}px`; y += s.getBoundingClientRect().height + 12; return at; });
+    const cut = tops[4] !== undefined ? tops[4] - 6 : y;
     this.budget = el("div", "m-budget");
-    this.budget.append(el("span", "m-row-label", "What fits"));
-    this.budget.style.left = "1176px";
-    this.budget.style.top = `${200 + 4 * 112 - 10}px`;
-    this.budget.style.width = "648px";
-    stage.append(this.budget);
+    this.budget.style.left = "1200px";
+    this.budget.style.top = `${cut}px`;
+    this.budget.style.width = "600px";
+    this.fits = el("span", "m-row-label", "What fits");
+    this.fits.style.cssText += `left:1800px;top:${cut - 12}px;color:var(--text-brand)`;
+    stage.append(this.budget, this.fits);
 
     // Beat 5: the answer and its sources.
     this.answer = kit.bubble(data.answer || "", "answer");
@@ -114,7 +124,7 @@ demo.scene({
     this.cited.style.flexWrap = "wrap";
     this.cited.style.width = "1360px";
     const ordered = [...sources].sort((a, b) => (b.article ? 1 : 0) - (a.article ? 1 : 0));
-    this.citedChips = ordered.map((s) => kit.chip(s.title, "found"));
+    this.citedChips = ordered.slice(0, 4).map((s) => { const c = kit.chip(kit.title(s.title), "found"); c.classList.add("m-chip-cap"); return c; });
     this.cited.append(el("span", "m-row-label", "Sources"), ...this.citedChips);
     stage.append(this.cited);
   },
@@ -160,6 +170,7 @@ demo.scene({
       demo.place(st, o);
     });
     demo.place(this.budget, appear(f, s(34.2), s(0.6), fadeAt, s(0.6)));
+    demo.place(this.fits, appear(f, s(34.4), s(0.6), fadeAt, s(0.6)));
     // Beat 5: the answer, then its sources, the start article first.
     demo.place(this.answer, appear(f, s(41), s(0.8)));
     demo.place(this.cited, appear(f, s(42.4), s(0.6)));

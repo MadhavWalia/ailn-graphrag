@@ -24,7 +24,7 @@ demo.scene({
     const spots = [11, 26, 47];
     this.lit = sources.map((s, i) => {
       const card = this.cards[spots[i]];
-      const title = el("p", "m-caption-title", s.title);
+      const title = el("p", "m-caption-title", kit.title(s.title));
       title.style.width = "200px";
       title.style.left = `${card.x + W / 2 - 100}px`;
       title.style.top = `${card.y + H + 8}px`;

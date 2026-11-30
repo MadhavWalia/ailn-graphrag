@@ -143,13 +143,13 @@ def test_the_film_builds_from_motion_scenes(renderer, chromium, tmp_path):
     data = explainer.sample()
     vals = film.values(s, None, data)
     clips = tmp_path / "clips"
-    with pytest.raises(story.StoryError, match="the animation has 180 frames, the storyboard's beats 60"):
-        film.render_motion(renderer, s, vals, data, ["title"], clips=clips, font="")  # the title is 6 s long
+    with pytest.raises(story.StoryError, match="the animation has 360 frames, the storyboard's beats 60"):
+        film.render_motion(renderer, s, vals, data, ["title"], clips=clips, font="")  # the title is 12 s long
     s = dataclasses.replace(s, scenes=(full.scene("title"), short[1]))
     film.render_motion(renderer, s, vals, data, clips=clips, font="")
     files = film.captions(chromium, s, vals, tmp_path / "captions")
     out = film.build(s, files, clips=clips, out=tmp_path / "demo.mp4")
-    assert abs(film.duration(out) - (6 + 20)) < 0.2
+    assert abs(film.duration(out) - (12 + 20)) < 0.2
     assert (tmp_path / "segments" / "01-problem.mp4").exists()
 
 
@@ -305,3 +305,15 @@ def test_every_motion_scene_lasts_exactly_its_beats(renderer):
         )
         page.close()
         assert n == round(scene.seconds * s.fps), f"{scene.id}: {n} frames, beats {scene.seconds} s"
+
+
+@pytest.mark.browser
+def test_every_motion_scene_passes_the_layout_check(renderer, tmp_path):
+    """No text off the frame, in the caption band, over other text or a dot, or cut off, for long."""
+    from demo import check, film
+
+    s = story.load()
+    data = explainer.sample()
+    vals = film.values(s, None, data)
+    issues = check.check(renderer, s, lambda scene: film.scene_data(scene, vals, data), every=1.0, out=tmp_path)
+    assert check.problems(issues) == [], check.report(issues)

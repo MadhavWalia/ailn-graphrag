@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import re
 import shutil
@@ -42,7 +43,9 @@ def values(story: Story, cfg: Local | None, data: dict[str, Any]) -> dict[str, A
     uses = over.get("uses") or story.defaults.get("uses") or []
     return {
         "title": over.get("title") or story.defaults.get("title", ""),
+        "tagline": over.get("tagline") or story.defaults.get("tagline", ""),
         "uses": "; ".join(uses),
+        "answer": over.get("answer") or "",
         "uses_list": list(uses),
         "documents": f"{int(counts.get('documents', 0)):,}",
         "entities": f"{int(counts.get('entities', 0)):,}",
@@ -51,7 +54,7 @@ def values(story: Story, cfg: Local | None, data: dict[str, Any]) -> dict[str, A
 
 
 def fill(caption: str, vals: dict[str, Any]) -> str:
-    return caption.format(**{k: v for k, v in vals.items() if k != "uses_list"})
+    return caption.format(**{k: v for k, v in vals.items() if k not in ("uses_list", "answer")})
 
 
 def caption_html(text: str, size: tuple[int, int]) -> str:
@@ -93,9 +96,35 @@ def captions(browser: Any, story: Story, vals: dict[str, Any], out: Path = CAPTI
 # --- motion scenes ------------------------------------------------------------------------------
 
 
-def scene_data(scene: Scene, vals: dict[str, Any], data: dict[str, Any]) -> dict[str, Any]:
-    """The capture, plus what a scene draws itself: its beats' filled captions and the uses."""
-    return {**data, "film": {"captions": {s.id: fill(s.caption, vals) for s in scene.steps}, "uses": vals["uses_list"]}}
+def scene_data(
+    scene: Scene, vals: dict[str, Any], data: dict[str, Any], background: Path | None = None
+) -> dict[str, Any]:
+    """The capture, plus what a scene draws itself: its beats' filled captions, the tagline, the
+    uses, and (for the title) its background picture, inlined so the page loads nothing."""
+    film: dict[str, Any] = {
+        "captions": {s.id: fill(s.caption, vals) for s in scene.steps},
+        "tagline": vals.get("tagline", ""),
+        "uses": vals["uses_list"],
+    }
+    if background is not None and scene.id == "title":
+        if not background.is_file():
+            raise StoryError(f"title_background {background} isn't a file")
+        kind = {".png": "png", ".jpg": "jpeg", ".jpeg": "jpeg", ".webp": "webp"}.get(background.suffix.lower())
+        if kind is None:
+            raise StoryError("title_background must be a .png, .jpg or .webp picture")
+        film["background"] = f"data:image/{kind};base64," + base64.b64encode(background.read_bytes()).decode()
+    from demo import console, explainer
+
+    data = explainer.prepare(data, console.ANSWER if data is not None and data.get("chunks") else None)
+    if vals.get("answer"):
+        data = {**data, "answer": vals["answer"]}
+    return {**data, "film": film}
+
+
+def background_of(cfg: Local | None) -> Path | None:
+    """The title's picture from the local file, relative to the repository's root."""
+    raw = (cfg.overrides if cfg else {}).get("title_background")
+    return (HERE.parent / raw).resolve() if raw else None
 
 
 def render_motion(
@@ -107,6 +136,7 @@ def render_motion(
     *,
     clips: Path = CLIPS,
     font: str | None = None,
+    background: Path | None = None,
 ) -> list[Timeline]:
     """Render the motion scenes frame by frame into ``clips`` (an MP4 and a timeline each). The
     timeline comes from the storyboard's beats, and the scene must last exactly as long."""
@@ -119,7 +149,7 @@ def render_motion(
             continue
         path = clips / f"{scene.id}.mp4"
         _, n = frames.render(
-            browser, scene.id, scene_data(scene, vals, data), path, fps=story.fps, size=story.size,
+            browser, scene.id, scene_data(scene, vals, data, background), path, fps=story.fps, size=story.size,
             font=frames.FONT if font is None else (font or None),
         )  # fmt: skip
         want = round(scene.seconds * story.fps)

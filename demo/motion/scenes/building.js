@@ -23,8 +23,8 @@ demo.scene({
     this.article.style.top = "176px";
     this.article.style.width = "800px";
     const head = el("div", "m-card-head");
-    head.append(kit.icon("article", 32), el("span", "m-card-title", data.title || ""));
-    const text = el("p", "m-body", (chunks.join(" ") || "").slice(0, 420));
+    head.append(kit.icon("article", 32), el("span", "m-card-title", kit.title(data.title || "")));
+    const text = el("p", "m-body", kit.plain(chunks.join("\n")).slice(0, 420));
     text.style.display = "-webkit-box";
     text.style.webkitLineClamp = "8";
     text.style.webkitBoxOrient = "vertical";
@@ -62,15 +62,9 @@ demo.scene({
     // Things land on a ring in the map's middle (ordered so few links cross), names outwards.
     const order = kit.ringOrder(things, links.map((r) => [r.a, r.b]));
     const angle = new Map(order.map((n, i) => [n, -Math.PI / 2 + (i * 2 * Math.PI) / Math.max(1, order.length)]));
-    this.at = new Map(order.map((n) => [n, [1440 + 250 * Math.cos(angle.get(n)), 470 + 190 * Math.sin(angle.get(n))]]));
-    // The shared map behind (beat 4): quiet grey dots, kept clear of the things and their names.
-    this.background = kit.scatter(60, 1440, 470, 400, 300, 0.2)
-      .filter(([x, y]) => [...this.at.values()].every(([ax, ay]) => Math.hypot(x - ax, (y - ay) * 1.4) > 110))
-      .map(([x, y]) => {
-        const c = svg("circle", { cx: x.toFixed(1), cy: y.toFixed(1), r: 8, fill: "var(--gray-400)" });
-        this.art.append(c);
-        return c;
-      });
+    this.at = new Map(order.map((n) => [n, [1400 + 300 * Math.cos(angle.get(n)), 470 + 220 * Math.sin(angle.get(n))]]));
+    this.backdrop = svg("g", {});
+    this.art.append(this.backdrop);
     if (shared) {
       const [x, y] = this.at.get(shared.name);
       this.known = svg("g", {});
@@ -95,9 +89,18 @@ demo.scene({
       stage.append(chip);
       const g = kit.node(n, { r: 14, label: kit.outward(angle.get(n)) });
       this.art.append(g);
-      const col = i % 2, row = Math.floor(i / 2);
-      return { n, chip, g, out: [1104 + col * 300, 232 + row * 96], to: this.at.get(n) };
+      return { n, chip, g, out: [0, 0], to: this.at.get(n) };
     });
+    // The chips flow beside the model, wrapping, so long names never overlap.
+    const spots = kit.flow(this.things.map((t) => t.chip), 1104, 232, 1840, 16, 24);
+    this.things.forEach((t, i) => { t.out = spots[i]; });
+    // The shared map behind (beat 4): quiet grey dots, kept clear of every thing's name.
+    const boxes = this.things.map(({ g, to }) => {
+      g.setAttribute("transform", `translate(${to[0]} ${to[1]})`);
+      return g.getBoundingClientRect();
+    });
+    if (this.known) boxes.push(this.known.getBoundingClientRect());
+    this.boxes = boxes;
     if (shared) {
       this.merge = el("p", "m-label", `${shared.name} was already known: ${shared.documents} other articles mention it. It is joined, not copied.`);
       this.merge.style.left = "1080px";
@@ -105,7 +108,13 @@ demo.scene({
       this.merge.style.width = "720px";
       this.merge.style.color = "var(--status-success-text)";
       stage.append(this.merge);
+      this.boxes.push(this.merge.getBoundingClientRect());
     }
+    this.background = kit.clearOf(kit.scatter(60, 1400, 470, 440, 320, 0.2), this.boxes).map(([x, y]) => {
+      const c = svg("circle", { cx: x.toFixed(1), cy: y.toFixed(1), r: 8, fill: "var(--gray-400)" });
+      this.backdrop.append(c);
+      return c;
+    });
 
     // Beat 5: the three indexes fill.
     this.drawers = ["Things", "Links", "Passages"].map((name, i) => {
@@ -135,7 +144,7 @@ demo.scene({
     this.strips.forEach((st, i) => demo.place(st, appear(f, s(9.2) + i * s(0.4), s(0.6))));
 
     // Beat 3: passage 1 slides into the model; the model pulses; things and links come out.
-    demo.place(this.model, appear(f, s(16.2), s(0.6), s(36), s(0.5)));
+    demo.place(this.model, appear(f, s(16.2), s(0.6), s(28.2), s(0.5))); // gone before things land on the map
     const into = p(f, s(17.2), s(1.4), "move");
     const inScale = lerp(1, 0.2, into);
     demo.place(this.reading, {
@@ -147,9 +156,9 @@ demo.scene({
     this.model.style.transformOrigin = "50% 40%";
     const toMap = (i) => s(28.4) + i * s(0.25);
     this.things.forEach(({ chip, g, out, to }, i) => {
-      const born = s(19.6) + i * s(0.35);
-      const t = p(f, born, s(0.8), "move");
-      const leave = p(f, toMap(i), s(1.0), "move");
+      const born = s(19.6) + i * s(0.45);
+      const t = p(f, born, s(0.6), "move");
+      const leave = p(f, toMap(i), s(0.7), "move");
       chip.style.left = `${lerp(880, out[0], t)}px`;
       chip.style.top = `${lerp(460, out[1], t)}px`;
       chip.style.opacity = String(p(f, born, s(0.3), "enter") * (1 - p(f, toMap(i), s(0.4))));
@@ -163,7 +172,10 @@ demo.scene({
     this.edges.forEach((path) => { path.style.opacity = String(1 - p(f, s(28.2), s(0.3)) + p(f, s(31.5), s(0.6))); });
     this.background.forEach((c, i) => { c.style.opacity = String(p(f, s(28) + (i % 12) * s(0.05), s(0.5), "enter") * 0.9); });
     if (this.known) {
+      // The known thing's own name steps aside as the new one lands on it: never two labels at once.
+      const landing = toMap(this.things.findIndex((x) => x.n === this.known.querySelector("text").textContent)) + s(0.6);
       this.known.style.opacity = String(p(f, s(28.4), s(0.5)) * (1 - p(f, s(33.4), s(0.4))));
+      this.known.querySelector("text").style.opacity = String(1 - p(f, landing - s(0.3), s(0.3)));
       const ringOn = p(f, s(32.6), s(0.6), "enter");
       const known = this.things.find((t) => t.n === this.known.querySelector("text").textContent);
       if (known) {

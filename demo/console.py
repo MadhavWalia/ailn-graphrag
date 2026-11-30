@@ -175,6 +175,13 @@ def _documents_passages(d: Director) -> None:
 
 def _graph_search(d: Director) -> None:
     d.goto(f"/stores/{d.cfg.store}/graph")
+    # Depth 1, with the page's own stepper: the term and what it links to directly, so a hub doesn't
+    # open as a crowd of hundreds behind a "not all shown" notice.
+    depth = d.page.locator("#graph-depth")
+    for _ in range(5):
+        if (depth.input_value() or "1").strip() == "1":
+            break
+        d.click(d.page.get_by_role("button", name="Decrease depth"))
     d.type(d.page.locator("#graph-label"), d.cfg.graph_search)
     option = d.page.locator(f'#graph-suggest li[data-value="{d.cfg.graph_search}"]')
     with d.page.expect_navigation():
@@ -193,8 +200,8 @@ def _graph_open(d: Director) -> None:
     panel = d.page.locator("#graph-panel")
     panel.locator(".panel-name", has_text=d.cfg.graph_open).wait_for()
     d.pause(SETTLE_MS)
-    for fold in ("documents", "relations"):
-        d.click(panel.locator(f"[data-fold={fold}] > summary"))
+    # Overview is open already; Relations shows what it links to. (Documents can list hundreds.)
+    d.click(panel.locator("[data-fold=relations] > summary"))
 
 
 def _merge_pick(d: Director) -> None:

@@ -49,12 +49,14 @@
     return box;
   }
 
-  // An article: a card with its icon, title and a few grey lines standing for its text.
+  const kit_title = (t) => String(t || "").replace(/^[A-Z]{2,6}\s+[-–—]\s+/, "").trim();
+
+  // An article: a card with its icon, title (two lines at most) and grey lines standing for its text.
   function card(title, { lines = 4, width = 360 } = {}) {
     const c = el("div", "m-card");
     c.style.width = `${width}px`;
     const head = el("div", "m-card-head");
-    head.append(icon("article", 32), el("span", "m-card-title", title));
+    head.append(icon("article", 32), el("span", "m-card-title", kit_title(title)));
     c.append(head);
     for (let i = 0; i < lines; i++) {
       const line = el("div", "m-card-line");
@@ -69,7 +71,7 @@
     const s = el("div", "m-strip");
     s.style.width = `${width}px`;
     if (label) s.append(el("span", "m-strip-label", label));
-    s.append(el("p", "m-strip-text", text));
+    s.append(el("p", "m-strip-text", plain(text)));
     return s;
   }
 
@@ -90,7 +92,7 @@
       right: { x: r + 10, y: 8 },
     }[label] || { x: r + 10, y: 8 };
     const t = svg("text", at);
-    t.textContent = name;
+    t.textContent = short(name);
     g.append(t);
     return g;
   }
@@ -211,5 +213,43 @@
   // Where a name goes beside a dot on a ring: outwards, away from the ring's centre.
   const outward = (angle) => { const c = Math.cos(angle), s = Math.sin(angle); return Math.abs(c) > 0.45 ? (c > 0 ? "right" : "left") : s < 0 ? "above" : "below"; };
 
-  window.kit = { ringOrder, outward, ICONS, icon, labelled, card, strip, chip, node, drawer, bubble, mini, lines, drawPath, tracker, scatter };
+  // Text as a viewer should read it: an article's markdown headings, "Source:" lines, bare URLs
+  // and markup marks dropped, whitespace collapsed.
+  function plain(text) {
+    return String(text || "")
+      .split(/\n/)
+      .filter((l) => !/^\s*(#{1,6}\s|source:|https?:\/\/\S+\s*$)/i.test(l))
+      .join(" ")
+      .replace(/https?:\/\/\S+/g, "")
+      .replace(/[*_`]+/g, "")
+      .replace(/^\s*[-•]\s+/gm, "")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  // A document's title without a collection's code in front ("CHC - Credit Limit" → "Credit Limit").
+  const title = (t) => String(t || "").replace(/^[A-Z]{2,6}\s+[-–—]\s+/, "").trim();
+
+  // A name short enough for a map label.
+  const short = (name, max = 24) => (name.length > max ? `${name.slice(0, max - 1).trimEnd()}…` : name);
+
+  // Keep only the points clear of every box (each grown by `gap`): background dots off the names.
+  function clearOf(points, boxes, gap = 16) {
+    return points.filter(([x, y]) => boxes.every((b) => x < b.left - gap || x > b.right + gap || y < b.top - gap || y > b.bottom + gap));
+  }
+
+  // Lay elements out left to right from (x, y), wrapping at `right`: returns each one's [left, top].
+  function flow(elements, x, y, right, gap = 16, rowGap = 16) {
+    let cx = x, cy = y, rowH = 0;
+    return elements.map((e) => {
+      const r = e.getBoundingClientRect();
+      if (cx > x && cx + r.width > right) { cx = x; cy += rowH + rowGap; rowH = 0; }
+      const at = [cx, cy];
+      cx += r.width + gap;
+      rowH = Math.max(rowH, r.height);
+      return at;
+    });
+  }
+
+  window.kit = { plain, title, short, clearOf, flow, ringOrder, outward, ICONS, icon, labelled, card, strip, chip, node, drawer, bubble, mini, lines, drawPath, tracker, scatter };
 })();

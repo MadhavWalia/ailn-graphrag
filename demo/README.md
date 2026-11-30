@@ -15,6 +15,7 @@ the real console, recorded.
 | `python -m demo render [--scene ID] [--any-font]` | Renders the motion scenes frame by frame into `out/clips/` (an MP4 and a timeline each); each must last exactly its beats. Needs BentonSans, unless `--any-font` (drafts) |
 | `python -m demo record [--scene ID] [--speed 1] [--shots] [--headed]` | Records the console scenes into `out/clips/` (the answer replayed from the capture) |
 | `python -m demo build` | Captions every captioned scene, fades each in and out, and joins them into `out/demo.mp4` (1920×1080, 30 fps, H.264, no audio); prints the length |
+| `python -m demo check [--scene ID] [--every 0.5] [--any-font]` | Draws every motion scene with the capture and lists text that doesn't show properly (off the frame, in the caption band, over other text or a dot, cut off), with a still of each in `out/check/`; brief overlaps while things move are listed apart |
 | `python -m demo motion SCENE [--stills 0,45,90] [--any-font]` | Previews one motion scene: chosen frames as PNGs, or the scene as an MP4, into `out/motion/` |
 
 ## On the Mac
@@ -23,9 +24,10 @@ the real console, recorded.
 2. `python -m demo scout --store chc --question "…" --write`, then check `demo/chc.local.yml`:
    article A (one of the sources), the graph term, and, if you like, `title:` and `uses:`.
 3. `python -m demo capture`
-4. `python -m demo render` (about 10 minutes: every frame is drawn)
-5. `python -m demo record --shots`, and look at `out/clips/*.png`, one per console step.
-6. `python -m demo build`: the film is `demo/out/demo.mp4`.
+4. `python -m demo check`: it should say "0 problem(s)"; send `out/check/` if not.
+5. `python -m demo render` (about 10 minutes: every frame is drawn)
+6. `python -m demo record --shots`, and look at `out/clips/*.png`, one per console step.
+7. `python -m demo build`: the film is `demo/out/demo.mp4`.
 
 **The browser.** Where `playwright install chromium` can't download (the enterprise Mac), place
 Chrome for Testing by hand under Playwright's cache folder, as `cfr-v1/src/chc/scraping` does
@@ -33,6 +35,10 @@ Chrome for Testing by hand under Playwright's cache folder, as `cfr-v1/src/chc/s
 every command, the frame renderer and the browser tests find the newest one there when
 Playwright's own isn't installed (`demo/chrome.py`). Or set `AILN_CHROMIUM` to the executable's
 path. `AILN_CHROMIUM_HEADED=1` shows the window, if the Mac won't run it headless.
+
+The local file can also set `title:`, `tagline:`, `uses:`, `answer:` (the answer's words as the
+answering scene shows them) and `title_background:` (a picture behind the title, e.g.
+`demo/local/title-background.png`; `demo/local/` is gitignored too).
 
 `chc.local.yml` and `out/` are gitignored: they hold the store's content. `example.yml` shows
 the local file's shape. `build` uses the ffmpeg on the `PATH` if there is one, else the one

@@ -1,6 +1,6 @@
 """`python -m demo`: build the demo film from code (LDR-0065, LDR-0066).
 
-Commands: plan, scout, capture, render, record, build, motion."""
+Commands: plan, scout, capture, render, record, build, motion, check."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from typing import Any
 
 import httpx
 
+from demo import check as checking
 from demo import chrome, console, explainer, film, frames, local, story
 from demo import scout as scouting
 
@@ -53,6 +54,10 @@ def main(argv: list[str] | None = None) -> int:
     m.add_argument("scene", help=f"one of: {', '.join(frames.scenes())}")
     m.add_argument("--stills", help="frame numbers, comma-separated (e.g. 0,45,90): PNGs instead of an MP4")
     m.add_argument("--any-font", action="store_true", help="don't require BentonSans (drafts off the Mac)")
+    c = sub.add_parser("check", help="find text that doesn't show properly in the motion scenes, with stills")
+    c.add_argument("--scene", action="append", help="only this scene (repeatable)")
+    c.add_argument("--every", type=float, default=0.5, help="seconds between the frames measured")
+    c.add_argument("--any-font", action="store_true", help="don't require BentonSans (off the Mac)")
     args = parser.parse_args(argv)
     try:
         if args.command == "plan":
@@ -72,7 +77,13 @@ def main(argv: list[str] | None = None) -> int:
             data = explainer.load()
             with _browser(motion=True) as browser:
                 done = film.render_motion(
-                    browser, s, film.values(s, cfg, data), data, args.scene, font="" if args.any_font else None
+                    browser,
+                    s,
+                    film.values(s, cfg, data),
+                    data,
+                    args.scene,
+                    font="" if args.any_font else None,
+                    background=film.background_of(cfg),
                 )
             for tl in done:
                 print(f"{tl.video}  {tl.steps[-1]['end']:.1f} s")
@@ -88,7 +99,7 @@ def main(argv: list[str] | None = None) -> int:
             data = explainer.load() if explainer.DATA.exists() else explainer.sample()
             cfg = local.load() if local.LOCAL.exists() else None
             if any(x.id == args.scene for x in s.scenes):
-                data = film.scene_data(s.scene(args.scene), film.values(s, cfg, data), data)
+                data = film.scene_data(s.scene(args.scene), film.values(s, cfg, data), data, film.background_of(cfg))
             font = None if args.any_font else frames.FONT
             with _browser(motion=True) as browser:
                 if args.stills:
@@ -102,6 +113,23 @@ def main(argv: list[str] | None = None) -> int:
                         browser, args.scene, data, frames.HERE / "out" / "motion" / f"{args.scene}.mp4", font=font
                     )
                     print(f"Wrote {out}: {n} frames, {story.clock(n / 30)}.")
+        elif args.command == "check":
+            s = story.load()
+            cfg = local.load() if local.LOCAL.exists() else None
+            data = explainer.load() if explainer.DATA.exists() else explainer.sample()
+            vals = film.values(s, cfg, data)
+            bg = film.background_of(cfg)
+            with _browser(motion=True) as browser:
+                issues = checking.check(
+                    browser,
+                    s,
+                    lambda scene: film.scene_data(scene, vals, data, bg),
+                    args.scene,
+                    every=args.every,
+                    font=None if args.any_font else frames.FONT,
+                )
+            print(checking.report(issues))
+            return 1 if checking.problems(issues) else 0
         elif args.command == "build":
             cfg = local.load()
             s = story.load()

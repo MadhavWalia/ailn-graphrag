@@ -49,3 +49,4 @@ test-artifacts/
 # The demo video (LDR-0065): the local specifics and the rendered output
 demo/*.local.yml
 demo/out/
+demo/local/

@@ -17,7 +17,7 @@ import yaml
 HERE = Path(__file__).parent
 STORYBOARD = HERE / "storyboard.yml"
 KINDS = {"motion", "console"}  # LDR-0066: frame-rendered scenes, and the real console
-PLACEHOLDERS = {"title", "uses", "documents", "entities", "relations"}
+PLACEHOLDERS = {"title", "tagline", "uses", "documents", "entities", "relations"}
 WORDS_PER_SECOND = 2.5
 MIN_HOLD = 3.0
 

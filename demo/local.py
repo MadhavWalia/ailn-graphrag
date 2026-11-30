@@ -15,6 +15,9 @@ import yaml
 from demo.story import HERE, StoryError
 
 LOCAL = HERE / "chc.local.yml"
+# What the local file may set beyond the recording's specifics: the title's words and picture,
+# the closing uses, and the answer's words as the answering scene shows them.
+OVERRIDES = ("title", "tagline", "uses", "answer", "title_background")
 
 
 @dataclass(frozen=True)
@@ -27,7 +30,7 @@ class Local:
     graph_open: str
     merge_names: tuple[str, ...]
     merge_keep: str
-    overrides: dict[str, Any] = field(default_factory=dict)  # title, uses
+    overrides: dict[str, Any] = field(default_factory=dict)  # title, tagline, uses, answer, title_background
 
     @property
     def api(self) -> str:
@@ -63,5 +66,5 @@ def load(path: Path = LOCAL) -> Local:
         graph_open=_text(raw, "graph", "open"),
         merge_names=names_t,
         merge_keep=keep,
-        overrides={k: raw[k] for k in ("title", "uses") if k in raw},
+        overrides={k: raw[k] for k in OVERRIDES if k in raw},
     )

@@ -55,7 +55,7 @@ demo.scene({
     }
     for (const row of rows.values()) {
       row.sort((a, b) => a.x - b.x || a.n.name.localeCompare(b.n.name));
-      const half = (v) => (v.n.name.length * 14) / 2; // labels are centred under their dots
+      const half = (v) => (kit.short(v.n.name).length * 14) / 2; // labels (shortened) are centred under their dots
       for (let i = 1; i < row.length; i++) row[i].x = Math.max(row[i].x, row[i - 1].x + half(row[i - 1]) + half(row[i]) + 64);
       const left = row[0].x - half(row[0]), right = row[row.length - 1].x + half(row[row.length - 1]);
       const shift = Math.min(1840 - right, Math.max(80 - left, (left + right) / 2 > 960 ? 0 : 0));

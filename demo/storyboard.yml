@@ -6,7 +6,7 @@
 # a step holds for `hold` or its caption's reading time, after its clicks and typing.
 # `captions: false`: the scene draws its words itself (no caption bar).
 #
-# Placeholders, filled at build time: {title} and {uses} from the local file (chc.local.yml),
+# Placeholders, filled at build time: {title}, {tagline} and {uses} from the local file (chc.local.yml),
 # {documents}, {entities} and {relations} from the capture. Nothing here is CHC content.
 #
 # `python -m demo plan` prints the scenes and the total length.
@@ -18,7 +18,8 @@ video:
   fps: 30
 
 defaults:
-  title: Answers from our help articles, with their sources
+  title: Ask your documents. Get answers you can check.
+  tagline: Load any set of documents as a store, ask in plain English, and every answer shows where it came from.
   uses:
     - Agents find the answer in seconds, and can show where it came from.
     - Gaps and contradictions between articles come to light.
@@ -27,17 +28,20 @@ defaults:
 scenes:
   - id: title
     kind: motion
-    captions: false
+    captions: false # on the title background (title_background in the local file)
     steps:
       - id: title
         caption: "{title}"
-        hold: 6
+        hold: 7
+      - id: example
+        caption: "Let's take our Help Center articles as an example."
+        hold: 5
 
   - id: problem
     kind: motion
     steps:
       - id: wall
-        caption: "CHC has {documents} help articles."
+        caption: "We have {documents} help articles in one store."
         hold: 6
       - id: question
         caption: "A Card Member's question comes in."
