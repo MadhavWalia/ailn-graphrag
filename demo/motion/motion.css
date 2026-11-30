@@ -1,0 +1,22 @@
+/* The film's visual system (LDR-0066). The console's tokens are prepended. Nothing here moves by
+   itself: no transitions, no animations; every change comes from demo.render(frame). */
+
+*, *::before, *::after { box-sizing: border-box; transition: none !important; animation: none !important; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--surface-base);
+  color: var(--text-regular);
+  font-family: var(--sans);
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: geometricPrecision;
+}
+.m-stage { position: relative; width: 1920px; height: 1080px; overflow: hidden; }
+.m-stage > * { position: absolute; transform-origin: 0 0; will-change: transform, opacity; }
+
+/* Type for a 1080p frame seen across a room: on the 8 px grid. */
+.m-title { font-size: 72px; line-height: 80px; font-weight: 500; color: var(--text-brand-alt); }
+.m-heading { font-size: 48px; line-height: 56px; font-weight: 500; color: var(--text-brand-alt); }
+.m-body { font-size: 32px; line-height: 40px; color: var(--text-emphasis); }
+.m-label { font-size: 24px; line-height: 32px; color: var(--text-subtle); }
+.m-small { font-size: 20px; line-height: 24px; color: var(--text-subtle); }

@@ -1,4 +1,4 @@
-"""`python -m demo`: build the demo video from code (LDR-0065). Commands: plan, scout, capture, explainer, record, build."""
+"""`python -m demo`: build the demo video from code (LDR-0065). Commands: plan, scout, capture, explainer, record, build, motion."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from typing import Any
 
 import httpx
 
-from demo import console, explainer, film, local, story
+from demo import console, explainer, film, frames, local, story
 from demo import scout as scouting
 
 
@@ -47,6 +47,10 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--shots", action="store_true", help="also a screenshot at the end of every step")
     r.add_argument("--headed", action="store_true", help="show the browser while recording")
     sub.add_parser("build", help="caption the clips and join them into demo/out/demo.mp4")
+    m = sub.add_parser("motion", help="render one motion scene: stills for review, or the whole scene as an MP4")
+    m.add_argument("scene", help=f"one of: {', '.join(frames.scenes())}")
+    m.add_argument("--stills", help="frame numbers, comma-separated (e.g. 0,45,90): PNGs instead of an MP4")
+    m.add_argument("--any-font", action="store_true", help="don't require BentonSans (drafts off the Mac)")
     args = parser.parse_args(argv)
     try:
         if args.command == "plan":
@@ -74,6 +78,21 @@ def main(argv: list[str] | None = None) -> int:
                 done += console.record(browser, s, cfg, args.scene, speed=args.speed, shots=args.shots)
             for tl in done:
                 print(f"{tl.video}  {tl.steps[-1]['end']:.1f} s")
+        elif args.command == "motion":
+            data = explainer.load() if explainer.DATA.exists() else explainer.sample()
+            font = None if args.any_font else frames.FONT
+            with _browser() as browser:
+                if args.stills:
+                    numbers = [int(x) for x in args.stills.split(",") if x.strip()]
+                    for path in frames.stills(
+                        browser, args.scene, data, numbers, frames.HERE / "out" / "motion", font=font
+                    ):
+                        print(path)
+                else:
+                    out, n = frames.render(
+                        browser, args.scene, data, frames.HERE / "out" / "motion" / f"{args.scene}.mp4", font=font
+                    )
+                    print(f"Wrote {out}: {n} frames, {story.clock(n / 30)}.")
         elif args.command == "build":
             cfg = local.load()
             s = story.load()

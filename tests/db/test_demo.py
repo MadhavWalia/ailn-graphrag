@@ -181,3 +181,53 @@ def test_the_film_builds(chromium, tmp_path):
     )
     assert abs(film.duration(out) - expected) < 1.0
     assert (tmp_path / "segments" / "01-explainer.mp4").exists()
+
+
+@pytest.mark.browser
+def test_the_timeline_is_a_pure_function_of_the_frame(chromium):
+    from demo import frames
+
+    page, n = frames.open_scene(chromium, "test-pattern", {}, (1920, 1080), font=None)
+    got = page.evaluate(
+        """() => {
+          const m = window.motion, e = m.ease;
+          return {
+            ends: [e.enter(0), e.enter(1), e.move(0), e.move(1), e.exit(0), e.exit(1)],
+            mono: [0, .1, .2, .3, .4, .5, .6, .7, .8, .9, 1].map(e.move).every((v, i, a) => !i || v >= a[i - 1]),
+            css: Math.abs(m.bezier(.25, .1, .25, 1)(.5) - 0.8024033877399112) < 1e-4,  // CSS "ease" at 0.5
+            before: m.tween(5, 10, 20, 0, 100), after: m.tween(99, 10, 20, 0, 100),
+            arr: m.tween(20, 10, 20, [0, 10], [100, 20], "linear"),
+            keys: [m.keys(0, [[10, 1], [20, 3, "linear"]]), m.keys(15, [[10, 1], [20, 3, "linear"]]), m.keys(30, [[10, 1], [20, 3]])],
+            s: m.s(1.5),
+          };
+        }"""
+    )
+    assert got["ends"] == [0, 1, 0, 1, 0, 1] and got["mono"] and got["css"]
+    assert (got["before"], got["after"], got["arr"]) == (0, 100, [50, 15])
+    assert got["keys"] == [1, 2, 3] and got["s"] == 45 and n == 90
+    page.close()
+
+
+@pytest.mark.browser
+def test_the_same_frame_gives_the_same_pixels(chromium, tmp_path):
+    from demo import frames
+
+    one = frames.stills(chromium, "test-pattern", {}, [10, 37, 70], tmp_path / "a", font=None)
+    two = frames.stills(chromium, "test-pattern", {}, [70, 37, 10], tmp_path / "b", font=None)
+    bytes_a = {p.name: p.read_bytes() for p in one}
+    bytes_b = {p.name: p.read_bytes() for p in two}
+    assert bytes_a == bytes_b  # a fresh page, frames asked in another order: identical pictures
+    assert len(set(bytes_a.values())) == 3  # and the frames do differ from each other
+    with pytest.raises(story.StoryError, match="isn't installed"):
+        frames.open_scene(chromium, "test-pattern", {}, (1920, 1080), font="NoSuchTypeface-AILN")
+    with pytest.raises(story.StoryError, match="no motion scene"):
+        frames.page_html("nope")
+
+
+@pytest.mark.browser
+@pytest.mark.skipif(not _have_ffmpeg(), reason="no ffmpeg (brew install ffmpeg, or uv pip install imageio-ffmpeg)")
+def test_a_motion_scene_renders_every_frame(chromium, tmp_path):
+    from demo import film, frames
+
+    out, n = frames.render(chromium, "test-pattern", {}, tmp_path / "t.mp4", font=None)
+    assert n == 90 and abs(film.duration(out) - 3.0) < 0.05
