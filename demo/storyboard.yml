@@ -1,0 +1,122 @@
+# The demo video, scene by scene (lld note 2026-11-30-demo-video, LDR-0065).
+#
+# Each step shows its caption in the bar along the bottom and holds for `hold` seconds, or for the
+# caption's reading time when that is longer (2.5 words a second, never under 3 s). A console
+# step's clicks and typing come on top of its hold.
+#
+# Placeholders, filled at record time: {title} and {uses} from the local file (chc.local.yml),
+# {documents}, {entities} and {relations} from the store. Nothing here is CHC content.
+#
+# `python -m demo plan` prints the scenes and the total length.
+
+video:
+  size: [1920, 1080]
+  caption_bar: 140 # the bottom band; the page above it is 1920x940
+  theme: light
+  fps: 30
+
+defaults:
+  title: Answers from our help articles, with their sources
+  uses:
+    - Agents find the answer in seconds, and can show where it came from.
+    - Gaps and contradictions between articles come to light.
+    - The same map can serve other assistants later.
+
+scenes:
+  - id: title
+    kind: card
+    steps:
+      - id: title
+        caption: "{title}"
+        hold: 6
+
+  - id: problem
+    kind: card
+    steps:
+      - id: problem
+        caption: "CHC has {documents} help articles. Today, an answer means searching and reading several."
+        hold: 12
+
+  - id: explainer
+    kind: explainer # follows the article `article` in the local file
+    steps:
+      - id: article
+        caption: "Take one article."
+        hold: 8
+      - id: passages
+        caption: "It is split into short passages."
+        hold: 8
+      - id: things
+        caption: "An AI reads each passage and notes the things it mentions…"
+        hold: 12
+      - id: links
+        caption: "…and how they are connected."
+        hold: 10
+      - id: map
+        caption: "Every article adds to one map. CHC's has {entities} things and {relations} links."
+        hold: 10
+      - id: asking
+        caption: "A question follows the map to the right passages. The answer cites them."
+        hold: 12
+
+  - id: documents
+    kind: console
+    steps:
+      - id: list
+        caption: "Every article in the store, and how far each one got."
+        hold: 8
+      - id: open-article
+        caption: "One article. Each step it went through is done."
+        hold: 8
+      - id: passages
+        caption: "The passages it was split into."
+        hold: 9
+
+  - id: graph
+    kind: console
+    steps:
+      - id: search
+        caption: "The map itself. Search for a term…"
+        hold: 8
+      - id: neighbours
+        caption: "…and see everything it connects to."
+        hold: 10
+      - id: open-node
+        caption: "Open one thing: what it is, where it comes from, and its links."
+        hold: 12
+
+  - id: duplicates
+    kind: console
+    steps:
+      - id: pick
+        caption: "Two names for one thing? Pick them…"
+        hold: 10
+      - id: review
+        caption: "…check them side by side…"
+        hold: 10
+      - id: merged
+        caption: "…and merge them. Every merge can be undone."
+        hold: 10
+
+  - id: ask
+    kind: console
+    steps:
+      - id: question
+        caption: "Ask in plain English."
+        hold: 8
+      - id: answer
+        caption: "The answer draws on several articles at once."
+        hold: 18
+      - id: sources
+        caption: "And it shows exactly where it came from, including the article from the start."
+        hold: 14
+
+  - id: recap
+    kind: card
+    steps:
+      - id: recap
+        caption: "Reads the articles. Builds the map. Answers with sources."
+        hold: 10
+      - id: uses
+        caption: "What it is for"
+        hold: 12

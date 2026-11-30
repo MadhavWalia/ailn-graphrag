@@ -84,6 +84,7 @@ packages = ["src/ailn_graphrag"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]  # the demo/ tooling (LDR-0065)
 addopts = "-q --strict-markers --strict-config --import-mode=importlib"
 asyncio_mode = "auto"
 markers = [

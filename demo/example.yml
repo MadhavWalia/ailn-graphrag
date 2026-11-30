@@ -1,0 +1,27 @@
+# The shape of demo/chc.local.yml: the specifics of one recording. Copy it, or let
+# `python -m demo scout --store chc --question "…" --write` draft it for you.
+# The real file is gitignored: it names a store's content, which stays out of git.
+
+server: http://127.0.0.1:8621
+store: chc
+
+# The question asked in the Ask scene. Best when no single article answers it.
+question: How long does a Card Member have to dispute a charge, and who handles it?
+
+# Article A: the explainer follows it, and it must be among the question's sources.
+article: doc-0123456789abcdef0123456789abcdef
+
+# The term searched in the graph scene, and the node opened there.
+graph:
+  search: Chargeback
+  open: Chargeback
+
+# The merge scene: the names picked (2 or more), and the one kept. Undone after every take.
+merge:
+  names: [CHC, Customer Help Center]
+  keep: Customer Help Center
+
+# Optional: override the storyboard's title line and closing uses.
+# title: Answers from our help articles, with their sources
+# uses:
+#   - …
