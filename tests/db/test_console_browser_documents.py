@@ -137,10 +137,13 @@ def test_document_page(chromium, site, width, scheme):
     first.locator("summary").click()
     first.locator(".chunk-text").wait_for()
     assert "every Chargeback" in first.locator(".chunk-text").inner_text()
-    # Status and About are one height.
-    heights = page.eval_on_selector_all(".doc-layout > .panel", "els => els.map(e => e.getBoundingClientRect().height)")
-    if width >= 1024:
-        assert abs(heights[0] - heights[1]) < 1
+    # Status across the top, About below it, both the full width; the steps on one row from 568 px.
+    boxes = page.eval_on_selector_all(".doc-layout > .panel", "els => els.map(e => e.getBoundingClientRect().toJSON())")
+    assert abs(boxes[0]["width"] - boxes[1]["width"]) < 1 and boxes[0]["bottom"] <= boxes[1]["top"]
+    tops = page.eval_on_selector_all(
+        ".tracker.horizontal li", "els => els.map(e => Math.round(e.getBoundingClientRect().top))"
+    )
+    assert len(set(tops)) == (1 if width >= 568 else len(tops))
     text = page.locator("details.fold.group", has_text="Full text")
     text.locator("summary").click()
     text.locator(".full-text").wait_for()
@@ -149,12 +152,10 @@ def test_document_page(chromium, site, width, scheme):
 
     page.goto(f"{site}/stores/{store}/documents/{ids['long']}")
     assert "Why it failed" in page.locator(".failure").inner_text()
-    if width >= 1024:  # the two panels side by side start level
-        tops = [
-            round(page.locator(sel).bounding_box()["y"])
-            for sel in (".doc-layout > .timeline", ".doc-layout > .panel:not(.timeline)")
-        ]
-        assert tops[0] == tops[1], tops
+    status, about = (
+        page.locator(sel).bounding_box() for sel in (".doc-layout > .timeline", ".doc-layout > .panel:not(.timeline)")
+    )
+    assert status["y"] + status["height"] <= about["y"] and abs(status["width"] - about["width"]) < 1  # stacked
     assert page.locator(".tracker li.failed").count() == 1
     assert _axe(page) == [] and _no_sideways_scroll(page)
     _shot(page, f"document-failed-{width}-{scheme}")

@@ -30,8 +30,8 @@
 <div class="doc-layout">
   <section class="timeline panel" aria-labelledby="timeline-title">
     <h2 id="timeline-title">Status</h2>
-    <ol class="tracker">
-      {% for step in steps %}<li class="{{ step.state }}"{% if step.state == 'current' %} aria-current="step"{% endif %}><span class="s">{{ step.name }}</span>{% if step.state == "current" %}<span class="t">Now</span>{% endif %}</li>{% endfor %}
+    <ol class="tracker horizontal">
+      {% for step in steps %}<li class="{{ step.state }}"{% if step.state == 'current' %} aria-current="step"{% endif %}><span class="s">{{ step.name }}</span><span class="visually-hidden">: {{ {"done": "done", "current": "in progress", "todo": "not started", "failed": "failed", "stopped": "stopped"}.get(step.state, step.state) }}</span>{% if step.state == "current" %}<span class="t">Now</span>{% endif %}</li>{% endfor %}
     </ol>
     <p class="help">LightRAG keeps only the current status, so earlier steps have no times.</p>
   </section>
