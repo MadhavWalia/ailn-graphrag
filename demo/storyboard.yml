@@ -1,17 +1,19 @@
-# The demo video, scene by scene (lld note 2026-11-30-demo-video, LDR-0065).
+# The demo film v2, scene by scene (LDR-0066; lld note 2026-11-30-demo-video, W1–W16).
 #
-# Each step shows its caption in the bar along the bottom and holds for `hold` seconds, or for the
-# caption's reading time when that is longer (2.5 words a second, never under 3 s). A console
-# step's clicks and typing come on top of its hold.
+# motion scenes are rendered frame by frame (demo/motion/scenes/<id>.js); each step is one beat
+# and holds exactly `hold` seconds, which the scene's animation is timed to, so a caption must be
+# readable within its beat (2.5 words a second). console scenes are the real console, recorded:
+# a step holds for `hold` or its caption's reading time, after its clicks and typing.
+# `captions: false`: the scene draws its words itself (no caption bar).
 #
-# Placeholders, filled at record time: {title} and {uses} from the local file (chc.local.yml),
-# {documents}, {entities} and {relations} from the store. Nothing here is CHC content.
+# Placeholders, filled at build time: {title} and {uses} from the local file (chc.local.yml),
+# {documents}, {entities} and {relations} from the capture. Nothing here is CHC content.
 #
 # `python -m demo plan` prints the scenes and the total length.
 
 video:
   size: [1920, 1080]
-  caption_bar: 140 # the bottom band; the page above it is 1920x940
+  caption_bar: 140 # the bottom band; scenes keep their content above 940 px
   theme: light
   fps: 30
 
@@ -24,99 +26,123 @@ defaults:
 
 scenes:
   - id: title
-    kind: card
+    kind: motion
+    captions: false
     steps:
       - id: title
         caption: "{title}"
         hold: 6
 
   - id: problem
-    kind: card
+    kind: motion
     steps:
-      - id: problem
-        caption: "CHC has {documents} help articles. Today, an answer means searching and reading several."
-        hold: 12
+      - id: wall
+        caption: "CHC has {documents} help articles."
+        hold: 6
+      - id: question
+        caption: "A Card Member's question comes in."
+        hold: 6
+      - id: pieces
+        caption: "Its answer is spread across several of them."
+        hold: 8
 
-  - id: explainer
-    kind: explainer # follows the article `article` in the local file
+  - id: plain-search
+    kind: motion
+    steps:
+      - id: passages
+        caption: "Plain AI search cuts every article into passages…"
+        hold: 8
+      - id: wording
+        caption: "…and puts passages that use similar words close together."
+        hold: 8
+      - id: fetched
+        caption: "It fetches the passages closest to the question, and misses the rest of the answer."
+        hold: 14
+
+  - id: lightrag
+    kind: motion
+    steps:
+      - id: map
+        caption: "LightRAG also notes the things each article mentions, and how they connect."
+        hold: 9
+      - id: follow
+        caption: "A question finds the things it names, and follows their connections…"
+        hold: 8
+      - id: reached
+        caption: "…to every article that holds part of the answer."
+        hold: 8
+
+  - id: building
+    kind: motion
     steps:
       - id: article
-        caption: "Take one article."
+        caption: "Here is how one article goes in."
         hold: 8
       - id: passages
-        caption: "It is split into short passages."
+        caption: "It is cut into short passages."
         hold: 8
-      - id: things
-        caption: "An AI reads each passage and notes the things it mentions…"
+      - id: model
+        caption: "An AI model reads each passage and notes the things in it, and how they connect."
         hold: 12
-      - id: links
-        caption: "…and how they are connected."
-        hold: 10
       - id: map
-        caption: "Every article adds to one map. CHC's has {entities} things and {relations} links."
+        caption: "They join one shared map. A thing already known is joined, not copied."
         hold: 10
-      - id: asking
-        caption: "A question follows the map to the right passages. The answer cites them."
+      - id: indexes
+        caption: "Things, links and passages are each stored, so they can be found by meaning."
         hold: 12
 
-  - id: documents
-    kind: console
+  - id: answering
+    kind: motion
     steps:
-      - id: list
-        caption: "Every article in the store, and how far each one got."
+      - id: question
+        caption: "Now, a question."
         hold: 8
-      - id: open-article
-        caption: "One article. Each step it went through is done."
-        hold: 8
+      - id: keywords
+        caption: "The AI model picks out what it is about: broad themes and specific things."
+        hold: 10
+      - id: map
+        caption: "Those find their things and links on the map, by meaning."
+        hold: 12
       - id: passages
-        caption: "The passages it was split into."
-        hold: 9
+        caption: "The passages behind them are gathered, ranked, and trimmed to what fits."
+        hold: 10
+      - id: answer
+        caption: "The answer is written from them, and cites every source."
+        hold: 10
 
   - id: graph
     kind: console
     steps:
       - id: search
-        caption: "The map itself. Search for a term…"
-        hold: 8
+        caption: "This is the real map, in the console. Search for a term…"
+        hold: 5
       - id: neighbours
-        caption: "…and see everything it connects to."
-        hold: 10
+        caption: "…see what it connects to…"
+        hold: 5
       - id: open-node
-        caption: "Open one thing: what it is, where it comes from, and its links."
-        hold: 12
-
-  - id: duplicates
-    kind: console
-    steps:
-      - id: pick
-        caption: "Two names for one thing? Pick them…"
-        hold: 10
-      - id: review
-        caption: "…check them side by side…"
-        hold: 10
-      - id: merged
-        caption: "…and merge them. Every merge can be undone."
-        hold: 10
+        caption: "…and open it: what it is, and where it comes from."
+        hold: 7
 
   - id: ask
     kind: console
     steps:
       - id: question
         caption: "Ask in plain English."
-        hold: 8
+        hold: 4
       - id: answer
-        caption: "The answer draws on several articles at once."
-        hold: 18
+        caption: "The answer comes from the real articles."
+        hold: 10
       - id: sources
-        caption: "And it shows exactly where it came from, including the article from the start."
-        hold: 14
+        caption: "And it shows exactly where it came from."
+        hold: 7
 
   - id: recap
-    kind: card
+    kind: motion
+    captions: false
     steps:
       - id: recap
-        caption: "Reads the articles. Builds the map. Answers with sources."
-        hold: 10
+        caption: "Reads every article. Builds one map of what they say. Answers with its sources."
+        hold: 7
       - id: uses
         caption: "What it is for"
-        hold: 12
+        hold: 8

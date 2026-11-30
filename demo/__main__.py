@@ -1,8 +1,11 @@
-"""`python -m demo`: build the demo video from code (LDR-0065). Commands: plan, scout, capture, explainer, record, build, motion."""
+"""`python -m demo`: build the demo film from code (LDR-0065, LDR-0066).
+
+Commands: plan, scout, capture, render, record, build, motion."""
 
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -36,12 +39,11 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--server", default="http://127.0.0.1:8621")
     s.add_argument("--write", action="store_true", help="draft demo/chc.local.yml from the best picks")
     s.add_argument("--force", action="store_true", help="with --write: replace an existing chc.local.yml")
-    sub.add_parser(
-        "capture", help="read the explainer's data and the answer's stream from the store into demo/out, once"
-    )
-    e = sub.add_parser("explainer", help="screenshot each explainer step into demo/out/explainer, for review")
-    e.add_argument("--sample", action="store_true", help="invented data instead of the captured store's")
-    r = sub.add_parser("record", help="record every scene (cards, explainer, console) into demo/out/clips")
+    sub.add_parser("capture", help="read the film's data and the answer's stream from the store into demo/out, once")
+    rn = sub.add_parser("render", help="render the motion scenes frame by frame into demo/out/clips")
+    rn.add_argument("--scene", action="append", help="only this scene (repeatable)")
+    rn.add_argument("--any-font", action="store_true", help="don't require BentonSans (drafts off the Mac)")
+    r = sub.add_parser("record", help="record the console scenes into demo/out/clips")
     r.add_argument("--scene", action="append", help="only this scene (repeatable)")
     r.add_argument("--speed", type=float, default=1.0, help="hold and glide time multiplier; 1 is the video's pace")
     r.add_argument("--shots", action="store_true", help="also a screenshot at the end of every step")
@@ -58,28 +60,35 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "capture":
             cfg = local.load()
             args.server = cfg.server
-            print(f"Wrote {explainer.save(explainer.gather(cfg))}.")
+            data = explainer.gather(cfg)
+            explainer.save(data)
             with _browser() as browser:
-                print(f"Wrote {console.capture_answer(browser, story.load(), cfg)}.")
-        elif args.command == "explainer":
+                answer = console.capture_answer(browser, story.load(), cfg)
+            data["answer"] = explainer.answer_opening(json.loads(answer.read_text(encoding="utf-8")))
+            print(f"Wrote {explainer.save(data)} and {answer}.")
+        elif args.command == "render":
+            cfg = local.load()
             s = story.load()
-            data = explainer.sample() if args.sample else explainer.load()
-            steps = [x.id for x in s.scene("explainer").steps]
-            for path in explainer.shots(data, steps, explainer.OUT / "explainer", s.page):
-                print(path)
+            data = explainer.load()
+            with _browser(motion=True) as browser:
+                done = film.render_motion(
+                    browser, s, film.values(s, cfg, data), data, args.scene, font="" if args.any_font else None
+                )
+            for tl in done:
+                print(f"{tl.video}  {tl.steps[-1]['end']:.1f} s")
         elif args.command == "record":
             cfg = local.load()
             args.server = cfg.server
-            s = story.load()
-            data = explainer.load()
-            vals = film.values(s, cfg, data)
             with _browser(headed=args.headed) as browser:
-                done = film.record_pages(browser, s, vals, explainer.page_html(data), args.scene, speed=args.speed)
-                done += console.record(browser, s, cfg, args.scene, speed=args.speed, shots=args.shots)
+                done = console.record(browser, story.load(), cfg, args.scene, speed=args.speed, shots=args.shots)
             for tl in done:
                 print(f"{tl.video}  {tl.steps[-1]['end']:.1f} s")
         elif args.command == "motion":
+            s = story.load()
             data = explainer.load() if explainer.DATA.exists() else explainer.sample()
+            cfg = local.load() if local.LOCAL.exists() else None
+            if any(x.id == args.scene for x in s.scenes):
+                data = film.scene_data(s.scene(args.scene), film.values(s, cfg, data), data)
             font = None if args.any_font else frames.FONT
             with _browser(motion=True) as browser:
                 if args.stills:

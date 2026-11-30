@@ -1,10 +1,11 @@
-"""The film (LDR-0065): cards, the explainer and the console clips, captioned and joined.
+"""The film (LDR-0065, LDR-0066): motion scenes and console clips, captioned and joined.
 
 - ``values`` fills the captions' placeholders: {title} and {uses} from the local file (or the
-  storyboard's defaults), {documents}, {entities} and {relations} from the captured explainer data.
-- ``play`` records a page that steps itself (the cards, the explainer) the way ``console`` records
-  the console: a fresh context, a fixed hold per step, a timeline.
-- ``captions`` renders each step's caption as a 1920x140 bar image, in the console's font.
+  storyboard's defaults), {documents}, {entities} and {relations} from the capture.
+- ``render_motion`` renders the motion scenes frame by frame; their timelines are the storyboard's
+  beats. The console scenes are recorded by ``demo.console``.
+- ``captions`` renders each step's caption as a 1920x140 bar image, in the console's font (scenes
+  with ``captions: false`` draw their words themselves).
 - ``build`` trims each clip to its first frame, lays the captions over it at their logged times,
   fades it in and out, and joins the scenes into ``demo/out/demo.mp4`` (H.264, no audio).
 """
@@ -15,7 +16,6 @@ import json
 import re
 import shutil
 import subprocess
-import time
 from pathlib import Path
 from typing import Any
 
@@ -28,8 +28,6 @@ OUT = HERE / "out"
 CAPTIONS = OUT / "captions"
 SEGMENTS = OUT / "segments"
 FILM = OUT / "demo.mp4"
-CARDS = HERE / "cards"
-CARD_KINDS = {"title": "title", "recap": "recap", "uses": "list"}  # any other card step: a statement
 BAR = "#00175A"  # the caption band: DLS Brand Deep Blue, white text on it
 FADE = 0.4  # seconds, in and out of every scene
 LEAD = 0.3  # seconds kept before a clip's first step, so a fade doesn't eat it
@@ -67,7 +65,7 @@ html, body {{ margin: 0; }}
 
 
 def captions(browser: Any, story: Story, vals: dict[str, Any], out: Path = CAPTIONS) -> dict[str, Path]:
-    """One bar image per step of the captioned scenes (explainer and console), keyed scene/step."""
+    """One bar image per step of the captioned scenes, keyed scene/step."""
     out.mkdir(parents=True, exist_ok=True)
     w, h = story.size[0], story.caption_bar
     page = browser.new_page(viewport={"width": w, "height": h})
@@ -75,7 +73,7 @@ def captions(browser: Any, story: Story, vals: dict[str, Any], out: Path = CAPTI
     try:
         page.set_content(caption_html("", (w, h)))
         for scene in story.scenes:
-            if scene.kind == "card":
+            if not scene.captions:
                 continue
             for step in scene.steps:
                 page.evaluate("t => { document.querySelector('.text').textContent = t; }", fill(step.caption, vals))
@@ -92,100 +90,45 @@ def captions(browser: Any, story: Story, vals: dict[str, Any], out: Path = CAPTI
     return made
 
 
-# --- playing a self-stepping page ---------------------------------------------------------------
+# --- motion scenes ------------------------------------------------------------------------------
 
 
-def cards_html(scene: Scene, vals: dict[str, Any]) -> str:
-    data = {
-        "cards": {
-            s.id: {"caption": fill(s.caption, vals), "kind": CARD_KINDS.get(s.id, "statement")} for s in scene.steps
-        },
-        "uses": vals["uses_list"],
-    }
-    html = (CARDS / "page.html").read_text(encoding="utf-8")
-    css = _tokens() + "\n" + (CARDS / "page.css").read_text(encoding="utf-8")
-    js = (CARDS / "page.js").read_text(encoding="utf-8")
-    blob = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
-    return html.replace("/*CSS*/", css).replace("/*DATA*/", blob).replace("/*JS*/", js)
+def scene_data(scene: Scene, vals: dict[str, Any], data: dict[str, Any]) -> dict[str, Any]:
+    """The capture, plus what a scene draws itself: its beats' filled captions and the uses."""
+    return {**data, "film": {"captions": {s.id: fill(s.caption, vals) for s in scene.steps}, "uses": vals["uses_list"]}}
 
 
-def play(
-    browser: Any,
-    html: str,
-    scene: Scene,
-    size: tuple[int, int],
-    *,
-    speed: float = 1.0,
-    video_dir: Path | None = None,
-) -> Timeline:
-    """Load a page with ``window.demo.go(step)`` and step through the scene, holding each step for
-    its seconds (at least until the page's own transitions settle); with ``video_dir``, record it."""
-    w, h = size
-    options: dict[str, Any] = {"viewport": {"width": w, "height": h}, "color_scheme": "light"}
-    if video_dir:
-        options |= {"record_video_dir": str(video_dir), "record_video_size": {"width": w, "height": h}}
-    context = browser.new_context(**options)
-    page = context.new_page()
-    t0 = time.monotonic()
-    errors: list[str] = []
-    page.on("pageerror", lambda e: errors.append(str(e)))
-    timeline = Timeline(scene.id)
-    try:
-        page.set_content(html)
-        missing = [s.id for s in scene.steps if s.id not in page.evaluate("window.demo.steps")]
-        if missing:
-            raise StoryError(f"scene {scene.id}: the page has no step {missing[0]!r}")
-        timeline.ready = round(time.monotonic() - t0, 3)
-        page.wait_for_timeout(int(LEAD * 1000 * speed))
-        for step in scene.steps:
-            start = time.monotonic() - t0
-            page.evaluate("s => window.demo.go(s)", step.id)
-            hold = max(step.seconds * 1000, page.evaluate("s => window.demo.settle(s)", step.id))
-            page.wait_for_timeout(int(hold * speed))
-            timeline.steps.append(
-                {
-                    "id": step.id,
-                    "caption": step.caption,
-                    "start": round(start, 3),
-                    "end": round(time.monotonic() - t0, 3),
-                }
-            )
-    finally:
-        video = page.video
-        context.close()
-        if video:
-            timeline.video = str(video.path())
-    if errors:
-        raise StoryError(f"scene {scene.id}: the page failed: {errors[0]}")
-    return timeline
-
-
-def record_pages(
+def render_motion(
     browser: Any,
     story: Story,
     vals: dict[str, Any],
-    explainer_html: str | None,
+    data: dict[str, Any],
     scenes: list[str] | None = None,
     *,
-    speed: float = 1.0,
     clips: Path = CLIPS,
+    font: str | None = None,
 ) -> list[Timeline]:
-    """Record the card scenes (the full frame) and the explainer (the frame above the caption bar)."""
+    """Render the motion scenes frame by frame into ``clips`` (an MP4 and a timeline each). The
+    timeline comes from the storyboard's beats, and the scene must last exactly as long."""
+    from demo import frames  # frames imports ffmpeg() from here
+
     clips.mkdir(parents=True, exist_ok=True)
     done = []
     for scene in story.scenes:
-        if scene.kind == "console" or (scenes and scene.id not in scenes):
+        if scene.kind != "motion" or (scenes and scene.id not in scenes):
             continue
-        if scene.kind == "card":
-            html, size = cards_html(scene, vals), story.size
-        else:
-            if explainer_html is None:
-                raise StoryError("no explainer data: run `python -m demo capture` first")
-            html, size = explainer_html, story.page
-        timeline = play(browser, html, scene, size, speed=speed, video_dir=clips / "raw")
-        clip = clips / f"{scene.id}.webm"
-        Path(timeline.video).replace(clip)
-        timeline.video = str(clip)
+        path = clips / f"{scene.id}.mp4"
+        _, n = frames.render(
+            browser, scene.id, scene_data(scene, vals, data), path, fps=story.fps, size=story.size,
+            font=frames.FONT if font is None else (font or None),
+        )  # fmt: skip
+        want = round(scene.seconds * story.fps)
+        if n != want:
+            raise StoryError(f"scene {scene.id}: the animation has {n} frames, the storyboard's beats {want}")
+        timeline = Timeline(scene.id, video=str(path), ready=0.0)
+        timeline.steps = [
+            {"id": s.id, "caption": s.caption, "start": round(a, 3), "end": round(b, 3)} for s, a, b in scene.starts()
+        ]
         (clips / f"{scene.id}.json").write_text(json.dumps(timeline.__dict__, indent=1), encoding="utf-8")
         done.append(timeline)
     return done
@@ -230,7 +173,7 @@ def duration(path: Path) -> float:
 def _timeline(scene_id: str, clips: Path) -> dict[str, Any]:
     path = clips / f"{scene_id}.json"
     if not path.exists():
-        raise StoryError(f"no clip for scene {scene_id}: run `python -m demo record` first")
+        raise StoryError(f"no clip for scene {scene_id}: run `python -m demo render` and `python -m demo record` first")
     return json.loads(path.read_text(encoding="utf-8"))
 
 
@@ -248,7 +191,7 @@ def segment(story: Story, scene: Scene, caption_files: dict[str, Path], clips: P
     chain = f"[0:v]fps={fps},setpts=PTS-STARTPTS,scale={w}:-2:flags=lanczos,pad={w}:{h}:0:0:color={BAR}[v0]"
     filters = [chain]
     last = "v0"
-    if scene.kind != "card":
+    if scene.captions:
         for i, step in enumerate(steps):
             png = caption_files.get(f"{scene.id}/{step['id']}")
             if png is None:

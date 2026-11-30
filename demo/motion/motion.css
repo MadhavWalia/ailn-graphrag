@@ -126,3 +126,13 @@ body {
 .m-budget { border-top: 3px dashed var(--graphic-brand); padding-top: 8px; display: flex; justify-content: flex-end; }
 .m-budget .m-row-label { color: var(--text-brand); }
 .m-strip-lines .m-strip-label { margin-bottom: 0; }
+
+/* The recap: one large line per sentence or use, a badge before each. */
+.m-recap-line { display: flex; align-items: flex-start; gap: 32px; font-size: 48px; line-height: 56px; color: var(--text-emphasis); }
+.m-recap-badge {
+  flex: 0 0 auto; width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--graphic-brand); color: var(--white); font-size: 28px; font-weight: 700;
+}
+.m-recap-badge.found { background: var(--status-success); }
+.m-stack { display: flex; flex-direction: column; gap: 40px; }
+.m-stack > * { will-change: opacity; }  /* on its own layer, like every stage element */

@@ -13,8 +13,8 @@ from demo import explainer, local, scout, story
 def test_the_storyboard_loads_and_times():
     s = story.load()
     assert s.page == (1920, 940) and s.theme == "light"
-    assert [x.id for x in s.scenes][:3] == ["title", "problem", "explainer"]
-    assert 180 <= s.seconds <= 260  # about 3.5 minutes (V11)
+    assert [x.id for x in s.scenes][:3] == ["title", "problem", "plain-search"]
+    assert 210 <= s.seconds <= 270  # about 4 to 4.5 minutes with the console's clicks (W2)
     assert "Total" in story.plan_text(s)
 
 
@@ -27,12 +27,12 @@ def test_a_long_caption_holds_for_its_reading_time():
 @pytest.mark.parametrize(
     "scenes,message",
     [
-        ([{"id": "a", "kind": "card", "steps": [{"id": "s", "caption": "x", "hold": 1}]}] * 2, "its own id"),
+        ([{"id": "a", "kind": "console", "steps": [{"id": "s", "caption": "x", "hold": 1}]}] * 2, "its own id"),
         ([{"id": "a", "kind": "movie", "steps": [{"id": "s", "caption": "x", "hold": 1}]}], "kind must be"),
-        ([{"id": "a", "kind": "card", "steps": [{"id": "s", "caption": "{secret}", "hold": 1}]}], "placeholder"),
-        ([{"id": "a", "kind": "card", "steps": [{"id": "s", "caption": "x", "hold": 0}]}], "hold must be"),
-        ([{"id": "a", "kind": "card", "steps": [{"id": "s", "caption": " ", "hold": 1}]}], "caption is required"),
-        ([{"id": "a", "kind": "card", "steps": []}], "at least one step"),
+        ([{"id": "a", "kind": "console", "steps": [{"id": "s", "caption": "{secret}", "hold": 1}]}], "placeholder"),
+        ([{"id": "a", "kind": "console", "steps": [{"id": "s", "caption": "x", "hold": 0}]}], "hold must be"),
+        ([{"id": "a", "kind": "console", "steps": [{"id": "s", "caption": " ", "hold": 1}]}], "caption is required"),
+        ([{"id": "a", "kind": "console", "steps": []}], "at least one step"),
         ([], "no scenes"),
     ],
 )
@@ -98,13 +98,79 @@ def test_scout_picks_a_short_article_and_a_pair(tmp_path):
     assert "*" in scout.report(found, "Who handles disputes?")
 
 
-def test_the_explainer_page_is_self_contained():
+def test_a_motion_page_is_self_contained():
+    from demo import frames
+
     data = explainer.sample() | {"title": "A </script><script>alert(1)</script> title"}
-    html = explainer.page_html(data)
+    html = frames.page_html("building", data)
     assert "/*CSS*/" not in html and "/*DATA*/" not in html and "/*JS*/" not in html
     assert "--surface-base" in html  # the console's tokens
     assert "</script><script>alert" not in html  # the data can't close its script tag
     assert not re.search(r"""(src|href)=["']?https?:|url\(["']?https?:|@import""", html)  # nothing from the network
+
+
+def test_motion_beats_must_fit_their_captions(tmp_path):
+    path = tmp_path / "s.yml"
+    path.write_text(
+        yaml.safe_dump(
+            {
+                "scenes": [
+                    {"id": "m", "kind": "motion", "steps": [{"id": "a", "caption": " ".join(["word"] * 20), "hold": 3}]}
+                ]
+            }
+        )
+    )
+    with pytest.raises(story.StoryError, match="needs 8.0 s to read but its beat lasts 3"):
+        story.load(path)
+    path.write_text(
+        yaml.safe_dump(
+            {
+                "scenes": [
+                    {
+                        "id": "m",
+                        "kind": "motion",
+                        "captions": False,
+                        "steps": [{"id": "a", "caption": " ".join(["word"] * 20), "hold": 3}],
+                    }
+                ]
+            }
+        )
+    )
+    assert story.load(path).scene("m").seconds == 3  # a scene that draws its words isn't held to it
+
+
+def test_the_capture_shapes_the_evidence_for_the_scenes():
+    evidence = {
+        "keywords": {"high_level": ["card disputes"], "low_level": ["Merchant", "dispute deadline"]},
+        "entities": [
+            {"entity_name": "Merchant", "file_path": "a.txt<SEP>b.txt"},
+            {"entity_name": "Deadline", "file_path": "b.txt"},
+            {"entity_name": "Elsewhere", "file_path": "z.txt"},
+        ],
+        "relations": [{"src_id": "Merchant", "tgt_id": "Deadline"}, {"src_id": "Deadline", "tgt_id": "Merchant"}],
+    }
+    refs = [{"document": {"name": "a.txt"}}, {"document": {"name": "b.txt"}}]
+    details = {"Merchant": {"documents": [1, 2, 3]}, "Card": {"documents": [1]}}
+    got = explainer.film_data(evidence, refs, "doc-a", details, ["Merchant", "Card"])
+    assert got["keywords"] == {"specific": ["Merchant", "dispute deadline"], "broad": ["card disputes"]}
+    nodes = {n["name"]: n for n in got["lightrag"]["nodes"]}
+    assert nodes["Merchant"] == {"name": "Merchant", "sources": [0, 1], "hit": True}
+    assert nodes["Deadline"]["hit"] is True and "Elsewhere" not in nodes  # no source among the answer's
+    assert got["lightrag"]["links"] == [["Merchant", "Deadline"]]  # one link, either direction
+    assert got["shared"] == {"name": "Merchant", "documents": 2}
+
+
+def test_the_answer_opening_is_plain_text():
+    captured = {
+        "events": [
+            {"name": "answer", "data": "<p>Draft</p>"},
+            {
+                "name": "answer",
+                "data": "<p>A Merchant has <strong>20 days</strong><sup>[1]</sup>. The team decides.</p>",
+            },
+        ]
+    }
+    assert explainer.answer_opening(captured) == "A Merchant has 20 days. The team decides."
 
 
 def test_the_sample_has_the_real_shape():

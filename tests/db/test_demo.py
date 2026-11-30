@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import dataclasses
-import json
 import time
 
 import httpx
@@ -44,7 +43,7 @@ def test_scout_finds_sources_terms_and_a_pair(site, tmp_path):
 
 
 @pytest.mark.browser
-def test_the_explainer_from_a_live_store(site, chromium, tmp_path):
+def test_the_capture_from_a_live_store(site):
     store, ids = _loaded(site)
     question = "Who handles a Chargeback for the Merchant?"
     cfg = local.Local(site, store, question, ids["disputes"], "Chargeback", "Chargeback", ("A", "B"), "A")
@@ -53,36 +52,10 @@ def test_the_explainer_from_a_live_store(site, chromium, tmp_path):
     assert {e["name"] for e in data["entities"]} >= {"Chargeback"}
     assert data["counts"]["documents"] >= 1 and data["map"]["nodes"]
     assert [s["article"] for s in data["asked"]["sources"]].count(True) == 1
-
-    steps = [s.id for s in story.load().scene("explainer").steps]
-    paths = explainer.shots(data, steps, tmp_path, (1920, 940), chromium)
-    assert [p.name for p in paths] == [f"explainer-{s}.png" for s in steps]
-
+    assert set(data["keywords"]) == {"specific", "broad"} and "lightrag" in data and "used_links" in data
     wrong = local.Local(site, store, question, ids["long"], "x", "x", ("A", "B"), "A")
     with pytest.raises(story.StoryError, match="not processed"):
         explainer.gather(wrong)
-
-
-@pytest.mark.browser
-def test_the_explainer_builds_up_step_by_step(chromium):
-    data = explainer.sample()
-    page = chromium.new_page(viewport={"width": 1920, "height": 940})
-    errors = []
-    page.on("pageerror", lambda e: errors.append(e))
-    page.set_content(explainer.page_html(data))
-    assert page.evaluate("window.demo.steps") == [s.id for s in story.load().scene("explainer").steps]
-    page.evaluate("window.demo.go('things')")
-    assert page.evaluate("[...document.body.classList]") == ["at-article", "at-passages", "at-things"]
-    assert page.locator("mark.x-mark").count() >= len(data["entities"])  # every name found in the text
-    assert page.locator(".x-node").count() == len(data["entities"])
-    page.evaluate("window.demo.go('asking')")
-    page.wait_for_timeout(page.evaluate("window.demo.settle('asking')"))
-    assert page.locator(".x-question").inner_text() == data["question"]
-    assert page.locator(".x-sources li.x-a").inner_text().startswith(data["title"])
-    page.evaluate("window.demo.go('passages')")  # back again: the later steps undone
-    assert "at-asking" not in page.evaluate("[...document.body.classList]")
-    assert errors == []
-    page.close()
 
 
 @pytest.mark.browser
@@ -139,23 +112,15 @@ def _have_ffmpeg():
 
 
 @pytest.mark.browser
-def test_the_cards_and_the_caption_bars(chromium, tmp_path):
+def test_the_caption_bars(chromium, tmp_path):
     from demo import film
 
     s = story.load()
     vals = film.values(s, None, explainer.sample())
     assert vals["documents"] == "412" and vals["entities"] == "5,873"
-    recap = s.scene("recap")
-    page = chromium.new_page(viewport={"width": 1920, "height": 1080})
-    page.set_content(film.cards_html(recap, vals))
-    assert page.evaluate("window.demo.steps") == ["recap", "uses"]
-    page.evaluate("window.demo.go('uses')")
-    assert page.locator(".c-card.on .c-list li").count() == len(s.defaults["uses"])
-    page.close()
-
     files = film.captions(chromium, s, vals, tmp_path)
-    captioned = [f"{x.id}/{t.id}" for x in s.scenes if x.kind != "card" for t in x.steps]
-    assert sorted(files) == sorted(captioned)  # cards carry their words themselves
+    captioned = [f"{x.id}/{t.id}" for x in s.scenes if x.captions for t in x.steps]
+    assert sorted(files) == sorted(captioned) and "title/title" not in files  # the title draws itself
     wordy = dataclasses.replace(s, scenes=(story.Scene("ask", "console", (story.Step("x", "word " * 80, 3),)),))
     with pytest.raises(story.StoryError, match="keep it to 2"):
         film.captions(chromium, wordy, vals, tmp_path / "long")
@@ -163,24 +128,29 @@ def test_the_cards_and_the_caption_bars(chromium, tmp_path):
 
 @pytest.mark.browser
 @pytest.mark.skipif(not _have_ffmpeg(), reason="no ffmpeg (brew install ffmpeg, or uv pip install imageio-ffmpeg)")
-def test_the_film_builds(chromium, tmp_path):
+def test_the_film_builds_from_motion_scenes(renderer, chromium, tmp_path):
+    """Two short motion scenes rendered, captioned and joined: the film is exactly as long as their beats."""
     from demo import film
 
     full = story.load()
-    s = dataclasses.replace(full, scenes=(full.scene("title"), full.scene("explainer")))
+    short = (
+        dataclasses.replace(full.scene("title"), steps=(story.Step("title", "{title}", 2),)),
+        story.Scene(
+            "problem", "motion", tuple(story.Step(x.id, x.caption, x.hold) for x in full.scene("problem").steps)
+        ),
+    )
+    s = dataclasses.replace(full, scenes=short)
     data = explainer.sample()
     vals = film.values(s, None, data)
     clips = tmp_path / "clips"
-    film.record_pages(chromium, s, vals, explainer.page_html(data), speed=0.05, clips=clips)
+    with pytest.raises(story.StoryError, match="the animation has 180 frames, the storyboard's beats 60"):
+        film.render_motion(renderer, s, vals, data, ["title"], clips=clips, font="")  # the title is 6 s long
+    s = dataclasses.replace(s, scenes=(full.scene("title"), short[1]))
+    film.render_motion(renderer, s, vals, data, clips=clips, font="")
     files = film.captions(chromium, s, vals, tmp_path / "captions")
     out = film.build(s, files, clips=clips, out=tmp_path / "demo.mp4")
-    expected = sum(
-        json.loads((clips / f"{x.id}.json").read_text())["steps"][-1]["end"]
-        - json.loads((clips / f"{x.id}.json").read_text())["ready"]
-        for x in s.scenes
-    )
-    assert abs(film.duration(out) - expected) < 1.0
-    assert (tmp_path / "segments" / "01-explainer.mp4").exists()
+    assert abs(film.duration(out) - (6 + 20)) < 0.2
+    assert (tmp_path / "segments" / "01-problem.mp4").exists()
 
 
 @pytest.fixture(scope="module")
@@ -282,7 +252,7 @@ THIN = {  # a capture with almost nothing in it: the scenes must still draw
 
 
 @pytest.mark.browser
-@pytest.mark.parametrize("scene", ["problem", "plain-search", "lightrag", "building", "answering"])
+@pytest.mark.parametrize("scene", ["title", "problem", "plain-search", "lightrag", "building", "answering", "recap"])
 @pytest.mark.parametrize("data", ["sample", "thin"])
 def test_the_explanation_scenes_draw_every_beat(chromium, tmp_path, scene, data):
     from demo import frames
@@ -303,7 +273,7 @@ def test_the_explanation_scenes_draw_every_beat(chromium, tmp_path, scene, data)
 
 
 @pytest.mark.browser
-@pytest.mark.parametrize("scene", ["problem", "plain-search", "lightrag", "building", "answering"])
+@pytest.mark.parametrize("scene", ["title", "problem", "plain-search", "lightrag", "building", "answering", "recap"])
 def test_a_frame_never_depends_on_the_frames_before_it(renderer, scene):
     """Frame n drawn fresh, and frame n drawn after jumping to the end and back, are the same pixels."""
     from demo import frames
@@ -320,3 +290,18 @@ def test_a_frame_never_depends_on_the_frames_before_it(renderer, scene):
         frames.frame_png(jumpy, min(n - 1, m + 37))
         assert frames.frame_png(jumpy, m) == want, f"{scene}: frame {m} differs after other frames"
     jumpy.close()
+
+
+@pytest.mark.browser
+def test_every_motion_scene_lasts_exactly_its_beats(renderer):
+    """The storyboard's beats and each scene's animation agree, frame for frame."""
+    from demo import film, frames
+
+    s = story.load()
+    vals = film.values(s, None, explainer.sample())
+    for scene in (x for x in s.scenes if x.kind == "motion"):
+        page, n = frames.open_scene(
+            renderer, scene.id, film.scene_data(scene, vals, explainer.sample()), s.size, font=None
+        )
+        page.close()
+        assert n == round(scene.seconds * s.fps), f"{scene.id}: {n} frames, beats {scene.seconds} s"

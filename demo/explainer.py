@@ -1,10 +1,11 @@
-"""The explainer scenes (LDR-0065): one real article, from passages to the map to an answer.
+"""The film's data (LDR-0065, LDR-0066): one real article, the store's map, and the question's
+evidence, read from the store once.
 
-``gather`` reads what the explainer shows from a running server, once, into
-``demo/out/explainer.json`` (gitignored: it is the store's content). ``page_html`` turns that data
-into one self-contained page in the DLS look; ``window.demo.go(step)`` moves it to a step, with
-fixed CSS transitions, so every take is the same. ``sample`` is invented data for drafting and
-tests, never shown in the real video.
+``gather`` reads what the motion scenes show from a running server, once, into
+``demo/out/explainer.json`` (gitignored: it is the store's content); ``film_data`` shapes the
+evidence for scenes 3 to 5, ``answer_opening`` takes the captured answer's first sentences.
+``sample`` is invented data in the same shape, for drafting and tests, never in the real film.
+``_tokens`` lends the console's design tokens to every page the film renders.
 """
 
 from __future__ import annotations
@@ -23,7 +24,6 @@ from demo.story import HERE, StoryError
 
 OUT = HERE / "out"
 DATA = OUT / "explainer.json"
-PAGE = HERE / "explainer"
 CONSOLE_CSS = HERE.parent / "src" / "ailn_graphrag" / "console" / "static" / "console.css"
 MAX_ENTITIES = 10  # on the article's small map: few enough to read every name
 MAX_PASSAGES = 4
@@ -79,7 +79,9 @@ def gather(cfg: Local, *, client: httpx.Client | None = None) -> dict[str, Any]:
         ]
         if not any(x["article"] for x in sources):
             raise StoryError("article A is not among the question's sources: pick another article or question")
+        refs = evidence.get("references") or []
         return {
+            **film_data(evidence, refs, cfg.article, details, names),
             "title": doc["info"].get("title") or doc["info"]["name"],
             "source": doc["info"].get("source_id") or "",
             "chunks": texts,
@@ -101,6 +103,77 @@ def gather(cfg: Local, *, client: httpx.Client | None = None) -> dict[str, Any]:
     finally:
         if own:
             client.close()
+
+
+SEP = "<SEP>"  # how LightRAG joins the documents behind an entity or a relation
+MAP_THINGS = 10  # things on the film's maps: few enough to read every name
+
+
+def _words(s: str) -> set[str]:
+    return {w for w in re.split(r"[^a-z0-9]+", s.casefold()) if len(w) > 2}
+
+
+def film_data(
+    evidence: dict[str, Any], refs: list[dict[str, Any]], article: str, details: dict[str, Any], names: list[str]
+) -> dict[str, Any]:
+    """What the v2 scenes need from the evidence (LDR-0066): the keywords, the links used, the
+    things linking the sources (and which sources each comes from), and a thing of article A that
+    other articles already have."""
+    keywords = evidence.get("keywords") or {}
+    specific = list(keywords.get("low_level") or [])[:5]
+    broad = list(keywords.get("high_level") or [])[:5]
+    by_name = {r["document"]["name"]: i for i, r in enumerate(refs[:3])}
+    ask_words = set().union(*(_words(k) for k in specific)) if specific else set()
+    things = []
+    for e in evidence.get("entities") or []:
+        name = e.get("entity_name")
+        if not name:
+            continue
+        docs = [d for d in str(e.get("file_path") or "").split(SEP) if d]
+        sources = sorted({by_name[d] for d in docs if d in by_name})
+        if sources:
+            things.append({"name": name, "sources": sources, "hit": bool(_words(name) & ask_words)})
+    # The things the question named first, then those shared by more sources, then the rest.
+    things.sort(key=lambda n: (not n["hit"], -len(n["sources"])))
+    things = things[:MAP_THINGS]
+    kept = {n["name"] for n in things}
+    links = []
+    for r in evidence.get("relations") or []:
+        a, b = r.get("src_id"), r.get("tgt_id")
+        if a in kept and b in kept and [a, b] not in links and [b, a] not in links:
+            links.append([a, b])
+    asked = [n for n in (e.get("entity_name") for e in evidence.get("entities") or []) if n][:MAP_THINGS]
+    used = [
+        [r.get("src_id"), r.get("tgt_id")]
+        for r in evidence.get("relations") or []
+        if r.get("src_id") in asked and r.get("tgt_id") in asked
+    ][:12]
+    shared = None
+    counted = [(len(details[n].get("documents") or []), n) for n in names if n in details]
+    if counted:
+        most, name = max(counted)
+        if most > 1:
+            shared = {"name": name, "documents": most - 1}
+    return {
+        "keywords": {"specific": specific, "broad": broad},
+        "used_links": used,
+        "lightrag": {"nodes": things, "links": links},
+        "shared": shared,
+        "answer": "",  # filled from the captured answer (capture_answer runs after this)
+    }
+
+
+def answer_opening(captured: dict[str, Any], limit: int = 220) -> str:
+    """The answer's first sentences, as plain text, from the captured stream's last answer."""
+    html = next((e["data"] for e in reversed(captured.get("events") or []) if e["name"] == "answer"), "")
+    text = " ".join(re.sub(r"<[^>]+>", " ", re.sub(r"<(sup|a)[^>]*>.*?</\1>", "", html, flags=re.DOTALL)).split())
+    text = re.sub(r"\s+([.,;:])", r"\1", text)
+    out = ""
+    for sentence in re.split(r"(?<=[.!?])\s+", text):
+        if out and len(out) + len(sentence) + 1 > limit:
+            break
+        out = f"{out} {sentence}".strip()
+    return out[:limit]
 
 
 def save(data: dict[str, Any], path: Path = DATA) -> Path:
@@ -239,46 +312,3 @@ def _tokens() -> str:
     if not m:
         raise StoryError("no :root tokens in console.css")
     return m.group(0)
-
-
-def page_html(data: dict[str, Any]) -> str:
-    """One self-contained page: the console's tokens, the explainer's CSS and JS, and the data."""
-    html = (PAGE / "page.html").read_text(encoding="utf-8")
-    css = _tokens() + "\n" + (PAGE / "page.css").read_text(encoding="utf-8")
-    js = (PAGE / "page.js").read_text(encoding="utf-8")
-    blob = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
-    return html.replace("/*CSS*/", css).replace("/*DATA*/", blob).replace("/*JS*/", js)
-
-
-def shots(data: dict[str, Any], steps: list[str], out: Path, size: tuple[int, int], browser: Any = None) -> list[Path]:
-    """A screenshot of each step once its transitions finish: for reviewing the look."""
-    out.mkdir(parents=True, exist_ok=True)
-    if browser is None:
-        from playwright.sync_api import sync_playwright
-
-        with sync_playwright() as p:
-            own = p.chromium.launch()
-            try:
-                return shots(data, steps, out, size, own)
-            finally:
-                own.close()
-    page = browser.new_page(viewport={"width": size[0], "height": size[1]}, color_scheme="light")
-    errors: list[str] = []
-    page.on("pageerror", lambda e: errors.append(str(e)))
-    try:
-        page.set_content(page_html(data))
-        unknown = set(steps) - set(page.evaluate("window.demo.steps"))
-        if unknown:
-            raise StoryError(f"the explainer has no step {min(unknown)!r}")
-        paths = []
-        for step in steps:
-            page.evaluate("s => window.demo.go(s)", step)
-            page.wait_for_timeout(int(page.evaluate("s => window.demo.settle(s)", step)))
-            path = out / f"explainer-{step}.png"
-            page.screenshot(path=path)
-            paths.append(path)
-    finally:
-        page.close()
-    if errors:
-        raise StoryError(f"the explainer page failed: {errors[0]}")
-    return paths

@@ -16,7 +16,7 @@ import yaml
 
 HERE = Path(__file__).parent
 STORYBOARD = HERE / "storyboard.yml"
-KINDS = {"card", "explainer", "console"}
+KINDS = {"motion", "console"}  # LDR-0066: frame-rendered scenes, and the real console
 PLACEHOLDERS = {"title", "uses", "documents", "entities", "relations"}
 WORDS_PER_SECOND = 2.5
 MIN_HOLD = 3.0
@@ -48,10 +48,21 @@ class Scene:
     id: str
     kind: str
     steps: tuple[Step, ...]
+    captions: bool = True  # False: the scene draws its words itself (title, recap); no caption bar
 
     @property
     def seconds(self) -> float:
-        return sum(s.seconds for s in self.steps)
+        # A motion scene's beats are timed in its animation, so they hold exactly; a console step
+        # holds for its caption's reading time when that is longer.
+        return sum(s.hold if self.kind == "motion" else s.seconds for s in self.steps)
+
+    def starts(self) -> list[tuple[Step, float, float]]:
+        """Each beat of a motion scene with its start and end in seconds."""
+        out, at = [], 0.0
+        for s in self.steps:
+            out.append((s, at, at + s.hold))
+            at += s.hold
+        return out
 
 
 @dataclass(frozen=True)
@@ -115,11 +126,14 @@ def load(path: Path = STORYBOARD) -> Story:
                 raise StoryError(f"{at}: unknown placeholder {{{min(unknown)}}}")
             if not isinstance(hold, int | float) or hold <= 0:
                 raise StoryError(f"{at}: hold must be a positive number of seconds")
+            step = Step(tid, caption, float(hold))
+            if kind == "motion" and s.get("captions", True) and step.reading > step.hold:
+                raise StoryError(f"{at}: the caption needs {step.reading:.1f} s to read but its beat lasts {hold} s")
             step_ids.add(tid)
-            steps.append(Step(tid, caption, float(hold)))
+            steps.append(step)
         if not steps:
             raise StoryError(f"{where}: a scene needs at least one step")
-        scenes.append(Scene(sid, kind, tuple(steps)))
+        scenes.append(Scene(sid, kind, tuple(steps), bool(s.get("captions", True))))
     if not scenes:
         raise StoryError("the storyboard has no scenes")
     return Story(
@@ -144,8 +158,10 @@ def plan_text(story: Story) -> str:
     for scene in story.scenes:
         lines.append(f"{clock(at):>5}  {scene.id} ({scene.kind}, {scene.seconds:.0f} s)")
         for step in scene.steps:
-            stretched = "  (reading time)" if step.reading > step.hold else ""
-            lines.append(f"{'':>5}    {step.id:<14}{step.seconds:>5.1f} s  {step.caption}{stretched}")
-            at += step.seconds
+            secs = step.hold if scene.kind == "motion" else step.seconds
+            stretched = "  (reading time)" if scene.kind != "motion" and step.reading > step.hold else ""
+            shown = step.caption if scene.captions else f"[drawn] {step.caption}"
+            lines.append(f"{'':>5}    {step.id:<14}{secs:>5.1f} s  {shown}{stretched}")
+            at += secs
     lines.append(f"{clock(at):>5}  end. Total {clock(at)} ({at:.0f} s), before the console's clicks and typing.")
     return "\n".join(lines)
