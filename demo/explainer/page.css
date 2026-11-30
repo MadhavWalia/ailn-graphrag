@@ -1,0 +1,135 @@
+/* The explainer (LDR-0065): the console's tokens (prepended), a 1920x940 stage, large type for
+   viewers reading from across a room. Every change between steps is a fixed-length transition. */
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--surface-base);
+  color: var(--text-regular);
+  font-family: var(--sans);
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+.x-stage { position: relative; width: 1920px; height: 940px; }
+
+/* --- the article card: centred alone, then on the left beside its map --- */
+.x-card {
+  position: absolute; top: 60px; left: 120px; width: 820px; height: 820px;
+  display: flex; flex-direction: column;
+  padding: 48px 56px;
+  background: var(--surface-foreground);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  box-shadow: var(--shadow-raised);
+  transition: transform 900ms cubic-bezier(.2, .7, .2, 1), opacity 700ms ease;
+}
+body:not(.at-passages) .x-card { transform: translateX(430px); }
+.at-map .x-card { opacity: 0; transform: translateX(-120px); }
+.x-eyebrow { margin: 0 0 8px; font-size: 20px; letter-spacing: .04em; text-transform: uppercase; color: var(--text-subtle); }
+.x-title { margin: 0; font-size: 44px; line-height: 1.15; font-weight: 500; color: var(--text-brand-alt); }
+.x-source { margin: 8px 0 0; font: 18px var(--mono); color: var(--text-subtle); }
+.x-body { position: relative; flex: 1; margin-top: 32px; min-height: 0; }
+
+.x-full, .x-passages { position: absolute; inset: 0; transition: opacity 600ms ease; }
+.x-full {
+  font-size: 24px; line-height: 1.6; color: var(--text-regular); overflow: hidden;
+  -webkit-mask-image: linear-gradient(#000 70%, transparent);
+  mask-image: linear-gradient(#000 70%, transparent);
+}
+.x-full p { margin: 0 0 20px; }
+.x-passages { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 16px; opacity: 0; }
+.at-passages .x-full { opacity: 0; }
+.at-passages .x-passages { opacity: 1; }
+.x-passages li {
+  flex: 1 1 0; min-height: 0; overflow: hidden; position: relative;
+  padding: 16px 20px;
+  border: 1px solid var(--border-regular);
+  border-radius: 4px;
+  background: var(--surface-foreground);
+  font-size: 20px; line-height: 1.5;
+  -webkit-mask-image: linear-gradient(#000 75%, transparent);
+  mask-image: linear-gradient(#000 75%, transparent);
+  transform: translateY(24px); opacity: 0;
+  transition: transform 700ms cubic-bezier(.2, .7, .2, 1), opacity 500ms ease;
+  transition-delay: calc(var(--i) * 220ms);
+}
+.at-passages .x-passages li { transform: none; opacity: 1; }
+.x-passages .x-label { display: block; margin-bottom: 4px; font-size: 16px; font-weight: 500; letter-spacing: .04em; text-transform: uppercase; color: var(--text-brand); }
+.x-passages .x-more { flex: 0 0 auto; border: 0; padding: 0 4px; font-size: 18px; color: var(--text-subtle); -webkit-mask-image: none; mask-image: none; }
+
+/* the names in the text, highlighted as they are "noted" */
+mark.x-mark {
+  color: inherit; background: transparent; border-radius: 3px; padding: 0;
+  box-shadow: 0 0 0 2px transparent, inset 0 -2px 0 transparent;  /* no padding: the text never shifts */
+  transition: background-color 500ms ease, box-shadow 500ms ease, color 500ms ease;
+  transition-delay: calc(var(--i) * 150ms);
+}
+.at-things mark.x-mark { background: var(--bright-blue-100); box-shadow: 0 0 0 2px var(--bright-blue-100), inset 0 -2px 0 var(--border-brand); color: var(--text-brand-alt); }
+
+/* --- the graph: the article's small map on the right, then the whole store's map --- */
+.x-graph { position: absolute; inset: 0; width: 1920px; height: 940px; overflow: visible; }
+.x-small { transform-box: view-box; transform-origin: 0 0; transition: transform 1200ms cubic-bezier(.3, .6, .2, 1); }
+.x-node circle { fill: var(--graphic-brand); stroke: var(--white); stroke-width: 3; }
+.x-node text {
+  font-size: 22px; fill: var(--text-emphasis); font-weight: 500;
+  paint-order: stroke; stroke: var(--surface-base); stroke-width: 6px; stroke-linejoin: round;
+}
+.x-node { opacity: 0; transition: opacity 500ms ease; transition-delay: calc(var(--i) * 150ms + 300ms); }
+.at-things .x-node { opacity: 1; }
+.x-node text { transition: opacity 600ms ease; }
+.at-map .x-node text { opacity: 0; }
+
+.x-edge line { stroke: var(--deep-blue-400); stroke-width: 2.5; stroke-dasharray: var(--len); stroke-dashoffset: var(--len); transition: stroke-dashoffset 800ms ease; transition-delay: calc(var(--i) * 180ms); }
+.x-edge text { font-size: 17px; fill: var(--text-subtle); font-style: italic; opacity: 0; transition: opacity 500ms ease; transition-delay: calc(var(--i) * 180ms + 500ms);
+  paint-order: stroke; stroke: var(--surface-base); stroke-width: 6px; stroke-linejoin: round; }
+.at-links .x-edge line { stroke-dashoffset: 0; }
+.at-map .x-edge line { stroke-width: 5; stroke: var(--graphic-brand); }
+.at-map .x-node circle { stroke-width: 4; }
+.at-links .x-edge text { opacity: 1; }
+.at-map .x-edge text { opacity: 0; transition-delay: 0ms; }
+
+.x-map { opacity: 0; transition: opacity 1200ms ease 400ms; }
+.at-map .x-map { opacity: 1; }
+.x-map line { stroke: var(--gray-400); stroke-width: 1; opacity: .45; }
+.x-map circle { fill: var(--gray-500); stroke: var(--surface-base); stroke-width: 1.5; transition: fill 500ms ease, opacity 500ms ease; }
+
+/* --- asking: the question, the entities it finds, the articles it cites --- */
+.x-ask {
+  position: absolute; top: 40px; left: 50%; width: 1100px; margin-left: -550px; height: 76px;
+  display: flex; align-items: center; gap: 16px; padding: 0 28px;
+  background: var(--surface-foreground);
+  border: 2px solid var(--border-brand); border-radius: 8px;
+  box-shadow: var(--shadow-popover);
+  font-size: 26px; color: var(--text-emphasis);
+  opacity: 0; transform: translateY(-16px);
+  transition: opacity 500ms ease, transform 500ms ease;
+}
+.at-asking .x-ask { opacity: 1; transform: none; }
+.x-ask-icon { flex: 0 0 auto; width: 30px; height: 30px; fill: none; stroke: var(--text-brand); stroke-width: 2.4; stroke-linecap: round; }
+.x-caret { width: 2px; height: 32px; background: var(--text-brand); margin-left: -12px; animation: x-blink 1s steps(1) infinite; }
+@keyframes x-blink { 50% { opacity: 0; } }
+
+.at-asking .x-map circle { opacity: .35; }
+.at-asking .x-map circle.x-hit { fill: var(--graphic-brand); opacity: 1; }
+.x-map text { font-size: 18px; font-weight: 500; fill: var(--text-emphasis); opacity: 0; transition: opacity 500ms ease;
+  paint-order: stroke; stroke: var(--surface-base); stroke-width: 6px; stroke-linejoin: round; }
+.at-found .x-map text.x-hit { opacity: 1; }
+.at-asking .x-node:not(.x-hit) { opacity: .35; }
+.at-found .x-node.x-hit circle { stroke: var(--bright-blue-200); stroke-width: 8; }
+
+.x-sources {
+  position: absolute; right: 60px; bottom: 60px; width: 520px;
+  padding: 28px 32px;
+  background: var(--surface-foreground);
+  border: 1px solid var(--border-subtle); border-radius: 8px;
+  box-shadow: var(--shadow-popover);
+  opacity: 0; transform: translateY(24px);
+  transition: opacity 600ms ease, transform 600ms ease;
+}
+.at-cited .x-sources { opacity: 1; transform: none; }
+.x-sources h2 { margin: 0 0 16px; font-size: 22px; font-weight: 500; color: var(--text-subtle); letter-spacing: .04em; text-transform: uppercase; }
+.x-sources ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 14px; counter-reset: src; }
+.x-sources li { counter-increment: src; display: grid; grid-template-columns: 32px 1fr; column-gap: 14px; align-items: baseline; font-size: 24px; line-height: 1.3; color: var(--text-emphasis); }
+.x-sources li::before { content: counter(src); flex: 0 0 auto; width: 32px; height: 32px; border-radius: 50%; display: inline-grid; place-items: center; background: var(--gray-200); font-size: 18px; color: var(--text-subtle); }
+.x-sources li.x-a::before { background: var(--graphic-brand); color: var(--white); }
+.x-badge { grid-column: 2; justify-self: start; margin-top: 6px; padding: 2px 10px; border-radius: 4px; border: 1px solid var(--badge-information-border); background: var(--status-information-subtle); color: var(--selected-text); font-size: 16px; white-space: nowrap; vertical-align: 3px; }

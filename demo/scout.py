@@ -47,11 +47,11 @@ class Findings:
 
     @property
     def article(self) -> Article | None:
-        """Article A: a short one (passages fit one screen) with the most entities to show."""
+        """Article A: 2 to 3 passages (one screen, and more than one to split), the most entities to show."""
         done = [a for a in self.articles if a.status == "processed"]
         if not done:
             return None
-        return min(done, key=lambda a: (a.chunks > SHORT, -len(a.entities), a.chunks, a.doc_id))
+        return min(done, key=lambda a: (not 2 <= a.chunks <= SHORT, -len(a.entities), a.chunks, a.doc_id))
 
     @property
     def group(self) -> dict[str, Any] | None:
@@ -158,7 +158,7 @@ def report(found: Findings, question: str) -> str:
                 f"  {mark} {a.doc_id}  {a.chunks} chunk{'s' * (a.chunks != 1)}, {len(a.entities)} entities,"
                 f" {a.relations} relations  {a.title}" + ("" if a.status == "processed" else f"  ({a.status})")
             )
-        out.append("  (* the suggested article A: short, with the most entities to show)")
+        out.append("  (* the suggested article A: 2–3 passages, the most entities to show)")
     out += ["", "Terms to search in the graph scene:"]
     out += [f"  {t}" for t in found.terms] or ["  (none)"]
     out += ["", "Pending duplicate groups, strongest first:"]

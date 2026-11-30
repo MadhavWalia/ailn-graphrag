@@ -1,4 +1,4 @@
-"""`python -m demo`: build the demo video from code (LDR-0065). Commands: plan, scout."""
+"""`python -m demo`: build the demo video from code (LDR-0065). Commands: plan, scout, capture, explainer."""
 
 from __future__ import annotations
 
@@ -7,8 +7,8 @@ import sys
 
 import httpx
 
+from demo import explainer, local, story
 from demo import scout as scouting
-from demo import story
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -21,10 +21,23 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--server", default="http://127.0.0.1:8621")
     s.add_argument("--write", action="store_true", help="draft demo/chc.local.yml from the best picks")
     s.add_argument("--force", action="store_true", help="with --write: replace an existing chc.local.yml")
+    sub.add_parser("capture", help="read what the explainer shows from the store into demo/out (once per take set)")
+    e = sub.add_parser("explainer", help="screenshot each explainer step into demo/out/explainer, for review")
+    e.add_argument("--sample", action="store_true", help="invented data instead of the captured store's")
     args = parser.parse_args(argv)
     try:
         if args.command == "plan":
             print(story.plan_text(story.load()))
+        elif args.command == "capture":
+            cfg = local.load()
+            args.server = cfg.server
+            print(f"Wrote {explainer.save(explainer.gather(cfg))}.")
+        elif args.command == "explainer":
+            s = story.load()
+            data = explainer.sample() if args.sample else explainer.load()
+            steps = [x.id for x in s.scene("explainer").steps]
+            for path in explainer.shots(data, steps, explainer.OUT / "explainer", s.page):
+                print(path)
         else:
             found = scouting.scout(args.server, args.store, args.question)
             print(scouting.report(found, args.question))

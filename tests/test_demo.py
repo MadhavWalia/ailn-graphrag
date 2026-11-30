@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import re
+
 import pytest
 import yaml
 
-from demo import local, scout, story
+from demo import explainer, local, scout, story
 
 
 def test_the_storyboard_loads_and_times():
@@ -94,3 +96,20 @@ def test_scout_picks_a_short_article_and_a_pair(tmp_path):
     with pytest.raises(story.StoryError, match="exists"):
         scout.write(text, path)
     assert "*" in scout.report(found, "Who handles disputes?")
+
+
+def test_the_explainer_page_is_self_contained():
+    data = explainer.sample() | {"title": "A </script><script>alert(1)</script> title"}
+    html = explainer.page_html(data)
+    assert "/*CSS*/" not in html and "/*DATA*/" not in html and "/*JS*/" not in html
+    assert "--surface-base" in html  # the console's tokens
+    assert "</script><script>alert" not in html  # the data can't close its script tag
+    assert not re.search(r"""(src|href)=["']?https?:|url\(["']?https?:|@import""", html)  # nothing from the network
+
+
+def test_the_sample_has_the_real_shape():
+    data = explainer.sample()
+    names = {e["name"] for e in data["entities"]}
+    assert all(r["a"] in names and r["b"] in names for r in data["relations"])
+    assert len(data["entities"]) <= explainer.MAX_ENTITIES and len(data["chunks"]) <= explainer.MAX_PASSAGES
+    assert [s["article"] for s in data["asked"]["sources"]].count(True) == 1
