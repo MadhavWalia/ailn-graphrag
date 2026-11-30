@@ -1,4 +1,4 @@
-"""Gateway client (cfr LDR-0013): classification, retries, rate limits, timeouts, structured output.
+"""Gateway client: classification, retries, rate limits, timeouts, structured output.
 
 safechain is replaced by a scripted chat model; nothing leaves the process.
 """
@@ -137,7 +137,7 @@ async def test_structured_output_with_usage_and_separate_data_message():
     assert response.model_id == "gpt-5"
     system, user = script.messages[0]
     assert system == {"role": "system", "content": "List the customer's allegations."}
-    assert SECRET not in system["content"]  # transcript only in the data message (cfr HD-08)
+    assert SECRET not in system["content"]  # transcript only in the data message
     assert user["role"] == "user" and SECRET in user["content"]
     assert script.kwargs[0]["response_format"] == {
         "type": "json_schema",
@@ -214,7 +214,7 @@ def test_output_schema_changes_the_input_hash_only_when_set():
         (TimeoutError(), Failure.TIMEOUT),
         (ConnectionResetError(), Failure.TRANSIENT),
         (type("APIConnectionError", (Exception,), {})(), Failure.TRANSIENT),
-        (RuntimeError("429 Too Many Requests"), Failure.RATE_LIMITED),  # cfr V1 message fallback
+        (RuntimeError("429 Too Many Requests"), Failure.RATE_LIMITED),  # the message fallback
         (RuntimeError("Request blocked by Firewall"), Failure.BLOCKED),
         (RuntimeError("Could not contact endpoint"), Failure.TRANSIENT),
         (TypeError("bad arg"), Failure.BUG),

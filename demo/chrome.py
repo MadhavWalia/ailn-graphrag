@@ -1,8 +1,7 @@
 """Which Chromium to launch (LDR-0066): Playwright's own, or one placed by hand.
 
 On the enterprise Mac, `playwright install chromium` can't download, so Chrome for Testing is
-placed by hand under Playwright's cache folder and launched by path (as `cfr-v1/src/chc/scraping`
-does). The order:
+placed by hand under Playwright's cache folder and launched by path. The order:
 
 1. `AILN_CHROMIUM`: a path to the browser's executable;
 2. Playwright's own browser, when it is installed;

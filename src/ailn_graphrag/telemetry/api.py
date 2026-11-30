@@ -58,7 +58,7 @@ class SafeExceptionFilter(logging.Filter):
     An exception's message can quote its input: a pydantic error on model output, a DSPy
     parse error quoting the reply, an SDK error echoing a request. ``logger.exception``
     would write it, with every chained cause, into logs that are not covered by the span
-    allowlist (cfr LDR-0012). This replaces ``exc_info`` with a traceback of frames (file,
+    allowlist. This replaces ``exc_info`` with a traceback of frames (file,
     line, function, source line) and exception types only. As a logger filter it applies
     to records logged through that logger, which is how every ``ailn_graphrag`` module logs.
     """
@@ -125,7 +125,7 @@ def elf_headers(existing: dict[str, str] | None = None) -> dict[str, str]:
 
 
 def _allowed(attributes: dict[str, Any]) -> dict[str, Any]:
-    """Keep allowlisted, non-None attributes as ``ailn.<name>``; drop the rest (cfr LDR-0012)."""
+    """Keep allowlisted, non-None attributes as ``ailn.<name>``; drop the rest."""
     out: dict[str, Any] = {}
     for key, value in attributes.items():
         if key not in SPAN_ATTRIBUTES:
@@ -341,7 +341,7 @@ def _concurrency_gauge() -> Any:
 
 
 def record_concurrency_limit(kind: str, limit: int) -> None:
-    """The rate gate's current allowance (cfr LDR-0032): it ramps up from the start and halves on a 429."""
+    """The rate gate's current allowance: it ramps up from the start and halves on a 429."""
     try:
         _concurrency_gauge().set(limit, {"kind": kind})
     except Exception:  # pragma: no cover - metrics are best-effort

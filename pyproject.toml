@@ -116,5 +116,5 @@ extend-select = ["I", "UP", "B"]
 
 [tool.ruff.lint.per-file-ignores]
 # Telemetry is best-effort by design: it catches every exception so it can never break the code it
-# observes, and drops metric failures silently (as cfr_v2's telemetry does).
+# observes, and drops metric failures silently.
 "src/ailn_graphrag/telemetry/*" = ["BLE001", "S110"]

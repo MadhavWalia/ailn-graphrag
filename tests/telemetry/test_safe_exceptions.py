@@ -1,4 +1,4 @@
-"""Exception logging without messages (cfr LDR-0012 Part 2): types and frames stay, content goes."""
+"""Exception logging without messages: types and frames stay, content goes."""
 
 from __future__ import annotations
 

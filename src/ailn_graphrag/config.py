@@ -88,9 +88,9 @@ class Settings:
 DEFAULTS: dict[str, Any] = {
     "home": "~/.ailn-graphrag",
     "default_store": "default",
-    # Matches docker-compose.yml (LDR-0011): port 5433 so it can run beside the CFR Postgres.
+    # Matches docker-compose.yml (LDR-0011): port 5433 so it can run beside another Postgres on 5432.
     "database_url": "postgresql://ailn:ailn@localhost:5433/ailn_graphrag",
-    "port": "8621",  # not 9621, LightRAG's own server; not cfr's 8765 (LDR-0045)
+    "port": "8621",  # not 9621, LightRAG's own server; not the common 8765 (LDR-0045)
     "config_path": None,
     "telemetry": "false",
     "otlp_endpoint": None,

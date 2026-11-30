@@ -1,4 +1,4 @@
-"""Migrations against a real Postgres (after cfr_v2's tests/db/test_migrations.py; LDR-0023)."""
+"""Migrations against a real Postgres (LDR-0023)."""
 
 from __future__ import annotations
 

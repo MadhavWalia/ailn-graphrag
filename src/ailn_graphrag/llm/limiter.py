@@ -1,11 +1,11 @@
-"""Process-wide admission for model calls (cfr LDR-0013, cfr LDR-0032).
+"""Process-wide admission for model calls.
 
-cfr V1 kept a growing per-script delay after each 429. Here one gate per worker
+The first version kept a growing per-script delay after each 429. Here one gate per worker
 process caps concurrent calls, optionally paces them, and turns a 429 into a
 cooldown every caller waits out, so a rate-limited gateway sees the whole
 process back off at once instead of each case retrying on its own schedule.
 
-The cap adapts, as TCP's congestion window does (cfr LDR-0032). A worker starting on a full queue
+The cap adapts, as TCP's congestion window does. A worker starting on a full queue
 used to send its whole cap of calls at once, and the gateway answered with a burst of 429s;
 after each cooldown every waiting call resumed together, and the burst repeated. Now:
 

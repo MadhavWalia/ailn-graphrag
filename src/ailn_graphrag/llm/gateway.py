@@ -1,6 +1,6 @@
 """Model client backed by the enterprise GenAI gateway through safechain (P2, LDR-0003).
 
-Ported from cfr_v2's ``llm/gateway.py`` (cfr LDR-0013). The prototype built a model per call with
+The prototype built a model per call with
 ``safechain.core.model.amodel("3", params, elf_headers())``. That builder is
 synchronous despite its name (it reads ee-config and fetches an IDaaS token),
 and the model it returns refreshes its own token when it expires, so here one
@@ -125,7 +125,7 @@ _TRANSIENT_TYPES = frozenset(
 _BUG_TYPES = (TypeError, AttributeError, KeyError, NameError, NotImplementedError, ImportError, FileNotFoundError)
 # Raised while building the model: unknown model key, missing IDaaS section, ...
 _BUG_TYPE_NAMES = frozenset({"ConfigValidationError"})
-# cfr V1's message checks, kept as a fallback for wrappers that drop the status code.
+# Message checks, kept as a fallback for wrappers that drop the status code.
 _MSG_RATE_LIMITED = re.compile(r"\b429\b|Too Many Requests", re.IGNORECASE)
 _MSG_BLOCKED = re.compile(r"\b403\b|Forbidden|Firewall", re.IGNORECASE)
 _MSG_AUTH = re.compile(r"\b401\b|Unauthorized", re.IGNORECASE)

@@ -3,9 +3,9 @@
 Every result carries what the console's accordions show (LDR-0014): the keywords, the graph that
 was looked at (the entities and relations used, shaped like a subgraph), the chunks, the references
 with their catalog documents, and LightRAG's processing numbers. Each query runs in its own scope,
-so gateway blocks are counted on the query they hit, never on a neighbour (cfr LDR-0044; LDR-0037).
+so gateway blocks are counted on the query they hit, never on a neighbour (LDR-0037).
 
-``retrieve_many`` batches a list of queries (cfr LDR-0044): their keywords come from one
+``retrieve_many`` batches a list of queries: their keywords come from one
 structured model call, every query and keyword string is embedded in one call, and LightRAG is given
 the keywords (so it makes no keyword call of its own) and served the vectors from a per-batch
 lookup. Queries never read or write LightRAG's answer cache (LDR-0037).

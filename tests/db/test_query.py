@@ -1,6 +1,6 @@
 """Querying a store (C04) against Postgres, with real LightRAG and fake models.
 
-Includes the acceptance tests the cfr review set for this step (cfr LDR-0044, C04): blocks counted
+Includes the acceptance tests the review set for this step (C04): blocks counted
 per query, and a batch costing one keyword call and one embedding call with no lookup miss.
 """
 
@@ -97,7 +97,7 @@ async def test_context_and_prompt_without_an_answer(registry, store):
 
 
 async def test_blocks_count_on_the_query_they_hit_only(registry, store):
-    """cfr LDR-0044 §3.4: three queries at once, one keyword call blocked: only that one is marked."""
+    """Three queries at once, one keyword call blocked: only that one is marked."""
     q = Query(registry)
     results = await asyncio.gather(
         q.retrieve(store, "how is a chargeback handled?"),

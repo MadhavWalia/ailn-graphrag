@@ -1,7 +1,7 @@
-"""Embeddings through the gateway (cfr LDR-0019), with the same failure handling as chat calls (cfr LDR-0013).
+"""Embeddings through the gateway, with the same failure handling as chat calls.
 
-safechain's embedding model (key ``"4"`` in cfr V1, text-embedding-3-large) has a synchronous
-``embed_documents``, as cfr V1 uses it, so each call runs on a worker thread. Failures are classified
+safechain's embedding model (key ``"4"``, text-embedding-3-large) has a synchronous
+``embed_documents``, so each call runs on a worker thread. Failures are classified
 by ``classify``: 429s pause every call through the rate gate, transient errors back off and retry,
 401s rebuild the model for a fresh token, and firewall blocks fail at once.
 
@@ -49,9 +49,9 @@ class EmbeddingSettings:
     model_key: str = "4"  # under `models:` in config_gpt.yml
     model_id: str = "text-embedding-3-large"
     dimensions: int = 3072
-    batch_size: int = 64  # as cfr V1
-    max_concurrency: int = 5  # as cfr V1
-    start_concurrency: int = 2  # ramps up to the cap (cfr LDR-0032)
+    batch_size: int = 64
+    max_concurrency: int = 5
+    start_concurrency: int = 2  # ramps up to the cap
     max_attempts: int = 5
     backoff_base_sec: float = 2.0
     backoff_max_sec: float = 30.0
@@ -72,7 +72,7 @@ class EmbeddingSettings:
         return from_variables(cls, EMBEDDING_VARIABLES, env)
 
 
-# The fields cfr_v2 exposed: AILN_EMBEDDING_ plus the field name in capitals.
+# The settings' variables: AILN_EMBEDDING_ plus the field name in capitals.
 EMBEDDING_VARIABLES: Mapping[str, str] = {
     f"AILN_EMBEDDING_{name.upper()}": name
     for name in (

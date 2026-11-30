@@ -1,4 +1,4 @@
-"""LightRAG's model function over AILN's gateway client (P2; ported from cfr_v2's lightrag_engine).
+"""LightRAG's model function over AILN's gateway client (P2).
 
 LightRAG calls ``llm_model_func(prompt, system_prompt=…, history_messages=…, **kwargs)`` with, at
 times, ``response_format={"type": "json_object"}`` (keyword extraction), ``stream=True`` (streamed

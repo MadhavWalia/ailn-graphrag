@@ -1,4 +1,4 @@
-"""Span attribute allowlist (P3, lld/modules/p3-telemetry; ported from cfr_v2, cfr LDR-0012).
+"""Span attribute allowlist (P3, lld/modules/p3-telemetry).
 
 Span attributes are passed as short names and exported as ``ailn.<name>``. Only the names below are
 exported; anything else is dropped with a one-time warning, so document text, chunks, prompts or

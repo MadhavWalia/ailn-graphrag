@@ -55,7 +55,7 @@ def test_inputs_or_messages_not_both():
 def test_requests_are_frozen_and_strict():
     with pytest.raises(ValidationError):
         _req().program_id = "x"
-    with pytest.raises(ValidationError, match="case_id"):  # cfr's case and task ids are gone (LDR-0027)
+    with pytest.raises(ValidationError, match="case_id"):  # case and task ids are gone (LDR-0027)
         ModelRequest(program_id="p", program_version="v", instructions="i", inputs={}, case_id="c")
 
 

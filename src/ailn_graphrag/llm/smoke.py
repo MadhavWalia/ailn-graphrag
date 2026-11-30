@@ -1,7 +1,6 @@
 """``ailn-graphrag gateway-check``: a few real model calls with synthetic text (P2).
 
-Ported from cfr_v2's ``llm/smoke.py`` (cfr LDR-0013), made async (AILN has no thread-hosted model
-loop) and generalised (LDR-0027). Run on the enterprise Mac with safechain and the ee-config file
+Async (AILN has no thread-hosted model loop) and generalised (LDR-0027). Run on the enterprise Mac with safechain and the ee-config file
 (``CONFIG_PATH``). Checks:
 
 1. the chat model for ``AILN_LLM_MODEL_KEY`` builds from ``CONFIG_PATH`` with safechain redaction

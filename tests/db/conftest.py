@@ -1,4 +1,4 @@
-"""Fixtures for tests that need the docker-compose Postgres (after cfr_v2's tests/db/conftest.py).
+"""Fixtures for tests that need the docker-compose Postgres.
 
 A template database is migrated once per session; each test gets a fresh clone
 (``CREATE DATABASE ... TEMPLATE``). Everything here is marked ``postgres`` and skipped when the

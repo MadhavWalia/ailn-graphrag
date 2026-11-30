@@ -114,7 +114,7 @@ def test_config_path_expands_user():
 # --- gateway client settings (P2) resolve through P1 too ---------------------------------------
 
 
-def test_llm_and_embedding_settings_default_as_in_cfr():
+def test_llm_and_embedding_settings_defaults():
     s = load_settings(env={}, toml_path=NO_TOML)
     assert (s.llm.model_key, s.llm.model_id, s.llm.temperature) == ("3", "gpt-5", 0.0)
     assert (s.embedding.model_key, s.embedding.model_id, s.embedding.dimensions) == (

@@ -1,4 +1,4 @@
-"""gateway-check's checks, against fake safechain models (no network). Ported from cfr_v2."""
+"""gateway-check's checks, against fake safechain models (no network)."""
 
 from __future__ import annotations
 

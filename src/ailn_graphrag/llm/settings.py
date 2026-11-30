@@ -1,4 +1,4 @@
-"""Gateway client settings, from ``AILN_LLM_*`` variables (ported from cfr_v2, cfr LDR-0013).
+"""Gateway client settings, from ``AILN_LLM_*`` variables.
 
 Which model a key names (deployment, API version, IDaaS scope) lives in the
 ``models:`` section of the ee-config file (``CONFIG_PATH``), read by safechain.
@@ -77,7 +77,7 @@ def from_variables[T](cls: type[T], variables: Mapping[str, str], values: Mappin
 
 @dataclass(frozen=True)
 class GatewaySettings:
-    # Key under `models:` in config_gpt.yml ("3" = gpt-5 in cfr V1) and the name reported in usage.
+    # Key under `models:` in config_gpt.yml ("3" = gpt-5) and the name reported in usage.
     model_key: str = "3"
     model_id: str = "gpt-5"
     # Room for gpt-5's reasoning plus Pass 1's output (largest trial case: ~10.6k of 16k, 2026-11-03).
@@ -86,7 +86,7 @@ class GatewaySettings:
 
     # Admission, shared by every case in the worker process. The gate starts at
     # start_concurrency calls at once and doubles per round of successes up to the cap; a 429
-    # halves it (cfr LDR-0032). Starting at the cap sent 32 calls at once and drew a burst of 429s.
+    # halves it. Starting at the cap sent 32 calls at once and drew a burst of 429s.
     max_concurrency: int = 32
     start_concurrency: int = 4
     # Optional steady pacing on top of the concurrency cap; None = no pacing.

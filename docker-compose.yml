@@ -3,9 +3,9 @@
 #   docker compose --profile observability up -d    also start the telemetry stack
 #   docker compose down -v                          stop and delete their data
 #
-# Host ports never clash with the cfr_complaints stack, so both run at once: Postgres on 5433 (cfr:
-# 5432) and the observability profile on cfr's ports plus 10000 (cfr: 3000, 3100, 3200, 4317, 4318,
-# 9090; its RustFS: 9000, 9001). Container ports are unchanged and private to each stack. Every host
+# Host ports never clash with a stack on the default ports, so both run at once: Postgres on 5433
+# (default 5432) and the observability profile on the default ports plus 10000 (3000, 3100, 3200,
+# 4317, 4318, 9090; RustFS 9000, 9001). Container ports are unchanged and private to each stack. Every host
 # port can be moved with its AILN_*_PORT variable.
 services:
   postgres:
@@ -26,7 +26,7 @@ services:
       timeout: 3s
       retries: 10
 
-  # -- Telemetry (profile "observability"), ported from cfr_complaints -----------------
+  # -- Telemetry (profile "observability") ---------------------------------------------
   # app -> OTel Collector -> Tempo (traces) + Loki (logs) + Prometheus (metrics) -> Grafana.
   # The app exports here when ee-logging is absent and AILN_OTLP_ENDPOINT=http://localhost:14318.
   # Grafana: http://localhost:13000

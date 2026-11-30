@@ -1,6 +1,6 @@
 """Appending to a store, resuming, pruning, deleting, and how LightRAG saves on Postgres.
 
-The cfr_complaints decisions these follow: LDR-0043 (append to a store: preview, gone documents
+The decisions these follow: LDR-0043 (append to a store: preview, gone documents
 deleted first, resume after a stop, remove a store), LDR-0030 (saves: a document LightRAG calls
 processed has its vectors stored). AILN's own: LDR-0035.
 """
@@ -96,7 +96,7 @@ async def test_prune_deletes_gone_documents_first_without_extraction_calls(regis
     by_outcome = {d.outcome: d for d in report.documents}
     assert set(by_outcome) == {"unchanged", "removed"}
     assert (by_outcome["removed"].doc_id, by_outcome["removed"].status) == (gone_id, "deleted")
-    # LightRAG rebuilt what b shared from its extraction cache: no extraction call (cfr LDR-0043 §2).
+    # LightRAG rebuilt what b shared from its extraction cache: no extraction call .
     assert _extract_calls(registry) == before
     opened = await registry.open(store)
     assert await opened.rag.doc_status.get_by_id(gone_id) is None
@@ -180,7 +180,7 @@ async def test_deleting_a_store_removes_everything_and_refuses_while_busy(regist
 
 
 async def test_postgres_keeps_no_store_files_and_processed_means_vectors_stored(registry, ingestor, store, tmp_path):
-    """cfr LDR-0030's problem was LightRAG's JSON files rewritten after every passage. On Postgres
+    """The old problem was LightRAG's JSON files rewritten after every passage. On Postgres
     nothing is written under the working dir, and a processed document's chunks have their vectors."""
     root = tmp_path / "docs"
     root.mkdir()
@@ -232,7 +232,7 @@ async def test_an_embedding_outage_fails_the_document_not_the_run(registry, stor
     assert {(d.status, d.error_class) for d in report.documents} == {("failed", "lightrag")}
     assert report.blocks == 0  # an outage is not a block
 
-    # The gateway is back: the same ingest resumes both (cfr LDR-0030 "run this again to resume").
+    # The gateway is back: the same ingest resumes both.
     registry.embedder = FakeEmbeddingClient(dimensions=registry.settings.embedding.dimensions)
     await registry.close()
     again = await Ingestor(registry, masker_factory=FakeMasker).ingest(

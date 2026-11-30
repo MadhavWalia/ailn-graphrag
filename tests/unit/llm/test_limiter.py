@@ -1,4 +1,4 @@
-"""The adaptive rate gate (cfr LDR-0032): a slow start instead of a burst, halving on a 429, no herd."""
+"""The adaptive rate gate: a slow start instead of a burst, halving on a 429, no herd."""
 
 from __future__ import annotations
 
@@ -158,7 +158,7 @@ def test_the_real_clients_build_their_gates_from_these_settings():
 
 async def test_lightrag_calls_through_the_bridge_wait_in_the_gate():
     """LightRAG gets llm_model_max_async = the cap, so its workers fire up to 32 calls at once; the
-    client's gate must still admit only the slow-start allowance (cfr LDR-0032, P2)."""
+    client's gate must still admit only the slow-start allowance (P2)."""
     from ailn_graphrag.bridge import GatewayLlm
     from tests.unit.llm.test_gateway import FAST, Script, _client
 

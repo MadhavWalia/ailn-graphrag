@@ -1,4 +1,4 @@
-"""P2 — model gateway client (lld/modules/p2-llm-gateway), ported from cfr_v2 (LDR-0003, LDR-0027)."""
+"""P2 — model gateway client (lld/modules/p2-llm-gateway; LDR-0003, LDR-0027)."""
 
 from __future__ import annotations
 

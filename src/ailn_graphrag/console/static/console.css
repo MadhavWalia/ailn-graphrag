@@ -1,5 +1,5 @@
-/* AILN GraphRAG console (LDR-0047): the Web Design System v7.23 tokens, carried over from the CFR
-   console (its LDR-0028 and DLS passes 0038-0041) at full DLS size. Two layers: the DLS primitives, and
+/* AILN GraphRAG console (LDR-0047): the Web Design System v7.23 tokens at full DLS
+   size. Two layers: the DLS primitives, and
    the semantic tokens components use, named as the DLS names them (surface, text, border, status,
    interactive, graphic). Dark mode redefines only the semantic layer, on the Deep Blue surfaces.
    The page is Base, cards and tables are Foreground, Bright Blue marks action and selection, and
@@ -1298,7 +1298,7 @@ a.cite:hover { background: var(--tertiary-bg-hover); text-decoration: none; }
 @media (max-width: 567px) { .embed-canvas { height: 17.5rem; } }
 
 /* ---- M4 step 6: Overview ---------------------------------------------------------------------- */
-/* Needs attention (from cfr's Home): one row per problem, its status tint, its action. */
+/* Needs attention: one row per problem, its status tint, its action. */
 .attention { margin-bottom: var(--s5); }
 .attention h2 { margin-bottom: var(--s3); font-size: 1.25rem; line-height: 1.75rem; font-weight: 500; }
 .attention ul { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); background: var(--surface-foreground); overflow: hidden; }

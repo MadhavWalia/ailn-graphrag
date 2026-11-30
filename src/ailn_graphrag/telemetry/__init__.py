@@ -1,7 +1,6 @@
 """Application telemetry facade over the ee-logging / OpenTelemetry stack.
 
-Ported from cfr_v2's telemetry package (LDR-0003). Call sites import names directly from
-``ailn_graphrag.telemetry``; the implementation is
+Call sites import names directly from ``ailn_graphrag.telemetry`` (LDR-0003); the implementation is
 split into focused submodules (``bootstrap``, ``logging``, ``http``, ``api``).
 """
 

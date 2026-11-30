@@ -1,4 +1,4 @@
-"""Keep document text out of LightRAG's logs (P2, P3; ported from cfr_v2's lightrag_engine).
+"""Keep document text out of LightRAG's logs (P2, P3).
 
 At INFO, LightRAG logs entity names, queries and chunk previews. Its logger is set to ERROR, and
 records it does emit keep their message only when they start with one of the prefixes known to

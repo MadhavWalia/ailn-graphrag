@@ -1,7 +1,7 @@
 """P6 — the Python API: ``GraphRAG`` (the process's stores) and ``Store`` (one of them).
 
 ``GraphRAG`` owns what one process needs: the database pool, the store registry, the ingestor and
-the gateway clients (one rate gate per process, cfr LDR-0032). ``Store`` binds ingest, documents,
+the gateway clients (one rate gate per process). ``Store`` binds ingest, documents,
 the graph and query to one store, so callers never pass the store's name again. Everything is
 async; ``ailn_graphrag.sync`` wraps it for notebooks and scripts (LDR-0039).
 

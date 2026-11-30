@@ -1,4 +1,4 @@
-"""Embeddings through the gateway (ported from cfr_v2): retries, blocks, and what reaches logs."""
+"""Embeddings through the gateway: retries, blocks, and what reaches logs."""
 
 from __future__ import annotations
 

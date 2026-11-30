@@ -1,7 +1,6 @@
 """P4 — schema migrations as numbered SQL files (lld/modules/p4-database, LDR-0023).
 
-Ported from cfr_v2's ``state/migrate.py`` onto asyncpg, scoped to the ``ailn`` schema, without Alembic
-and without cfr's Alembic-adoption branch. The files are ``migrations/NNNN_name.sql``, applied in
+On asyncpg, scoped to the ``ailn`` schema, without Alembic. The files are ``migrations/NNNN_name.sql``, applied in
 order; an applied file is frozen (fix forward with a new one). All pending files apply in one
 transaction under an advisory lock, so concurrent runs are safe and a failure changes nothing.
 LightRAG's own tables are not touched here: LightRAG creates and migrates them itself.
@@ -16,7 +15,7 @@ from importlib import resources
 import asyncpg
 
 SCHEMA = "ailn"
-# Arbitrary and fixed: serialises migration runs (cfr_v2 uses its own key).
+# Arbitrary and fixed: serialises migration runs.
 _LOCK_KEY = 4_247_811_003
 _FILE = re.compile(r"^(\d{4})_([a-z0-9_]+)\.sql$")
 

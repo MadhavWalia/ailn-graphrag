@@ -1,4 +1,4 @@
-"""Check results shared by ``ailn-graphrag doctor`` and ``gateway-check`` (ported from cfr_v2's smoke)."""
+"""Check results shared by ``ailn-graphrag doctor`` and ``gateway-check``."""
 
 from __future__ import annotations
 

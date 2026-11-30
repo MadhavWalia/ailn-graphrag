@@ -1,4 +1,4 @@
-"""Dev-only OTLP export when ee-logging is not installed (cfr LDR-0012, cfr OQ-25).
+"""Dev-only OTLP export when ee-logging is not installed.
 
 Sends traces, metrics and logs to a local OpenTelemetry Collector (the
 ``observability`` compose profile: Tempo, Prometheus, Loki, Grafana). Enterprise

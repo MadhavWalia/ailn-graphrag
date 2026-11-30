@@ -42,7 +42,7 @@ def isolate_env(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def no_network(request, monkeypatch):
-    """Block outbound connections in unit tests (as cfr_v2's conftest).
+    """Block outbound connections in unit tests.
 
     ``gateway`` tests are unrestricted; ``postgres`` tests may reach localhost only.
     """

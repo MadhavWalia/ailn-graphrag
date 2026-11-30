@@ -30,7 +30,7 @@ the real console, recorded.
 7. `python -m demo build`: the film is `demo/out/demo.mp4`.
 
 **The browser.** Where `playwright install chromium` can't download (the enterprise Mac), place
-Chrome for Testing by hand under Playwright's cache folder, as `cfr-v1/src/chc/scraping` does
+Chrome for Testing by hand under Playwright's cache folder
 (`~/Library/Caches/ms-playwright/chromium-<n>/chrome-mac-arm64/Google Chrome for Testing.app`):
 every command, the frame renderer and the browser tests find the newest one there when
 Playwright's own isn't installed (`demo/chrome.py`). Or set `AILN_CHROMIUM` to the executable's

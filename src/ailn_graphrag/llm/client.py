@@ -1,9 +1,8 @@
 """P2 model-client interface and error taxonomy (lld/modules/p2-llm-gateway).
 
 Code never talks to the gateway directly; it calls a ``ModelClient``. The gateway-backed client is
-in ``gateway.py``; tests use the fakes in ``fake.py``. Ported from cfr_v2's ``llm/client.py``
-(LDR-0003), without cfr's case and task ids, per-case budgets, run-retry statuses and ``redacted``
-flag, which have no meaning here (LDR-0027).
+in ``gateway.py``; tests use the fakes in ``fake.py`` (LDR-0003). There are no case or task ids,
+per-case budgets, run-retry statuses or ``redacted`` flag: they have no meaning here (LDR-0027).
 """
 
 from __future__ import annotations

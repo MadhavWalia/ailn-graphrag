@@ -1,4 +1,4 @@
-"""LightRAG's embedding function over AILN's embedding client (P2; ported from cfr_v2).
+"""LightRAG's embedding function over AILN's embedding client (P2).
 
 Declared asymmetric so LightRAG passes ``context="query"`` for query texts, and indexing is told
 apart from searching. While indexing, a blocked text gets the "unmatched" unit vector (never a
@@ -29,7 +29,7 @@ QUERY_PURPOSE = "lightrag.query"
 EMBEDDING_TOKEN_LIMIT = 8192  # text-embedding-3-large
 
 
-# Vectors known ahead, by text: a batch of queries (``retrieve_many``, cfr LDR-0044) or a store
+# Vectors known ahead, by text: a batch of queries (``retrieve_many``) or a store
 # being imported with its own vectors (LDR-0040). LightRAG's embedding calls look here first, so a
 # query batch costs one embedding call and an import none. Per task (context).
 KNOWN_VECTORS: ContextVar[Mapping[str, Any] | None] = ContextVar("ailn_known_vectors", default=None)
