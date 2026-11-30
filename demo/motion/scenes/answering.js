@@ -49,7 +49,7 @@ demo.scene({
     this.art = svg("svg", { width: 1920, height: 1080, viewBox: "0 0 1920 1080" });
     this.art.style.left = "0px";
     this.art.style.top = "0px";
-    stage.append(this.art);
+    stage.prepend(this.art); // under the chips and cards: keyword lines pass behind the words
     const CX = 600, CY = top + 420, RX = 240, RY = 150;
     const order = kit.ringOrder(names, used);
     const angle = new Map(order.map((n, i) => [n, -Math.PI / 2 + (i * 2 * Math.PI) / Math.max(1, order.length)]));
@@ -77,22 +77,47 @@ demo.scene({
         this.backdrop.append(c);
         return c;
       });
-    // A specific keyword points to a thing only when they share a word (LightRAG matches by
-    // meaning; the film shows only the matches a viewer can see for themselves).
-    const words = (s) => s.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2);
-    this.found = this.specific.chips.map((chip) => {
-      const k = chip.textContent;
-      const hit = order.find((n) => words(n).some((w) => words(k).includes(w)));
-      if (!hit) return null;
+    // As LightRAG searches: specific keywords find things, broad themes find links (both by
+    // meaning). A specific keyword points to the thing it shares the most words with, else to the
+    // next of the evidence's things in the order retrieval ranked them; each broad theme points to
+    // one of the links the evidence used, in order.
+    const stems = (s) => s.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2).map((w) => w.slice(0, 5));
+    const cx = (chip) => { const r = chip.getBoundingClientRect(); return r.left + r.width / 2; };
+    const byX = (xs, at) => [...xs].sort((u, v) => at(u) - at(v));
+    // Specific: a shared word first; the rest go to the evidence's top-ranked things not yet
+    // taken, paired left to right so no two lines cross.
+    const taken = new Set();
+    const pairs = new Map();
+    for (const chip of this.specific.chips) {
+      const k = stems(chip.textContent);
+      const best = names.map((n) => [n, stems(n).filter((w) => k.includes(w)).length]).filter(([n, c]) => c > 0 && !taken.has(n)).sort((x, y) => y[1] - x[1])[0];
+      if (best) { pairs.set(chip, best[0]); taken.add(best[0]); }
+    }
+    const loose = this.specific.chips.filter((c) => !pairs.has(c));
+    const spare = names.filter((n) => !taken.has(n)).slice(0, loose.length);
+    const sortedSpare = byX(spare, (n) => this.at.get(n)[0]);
+    byX(loose, cx).forEach((chip, k) => { if (sortedSpare[k]) pairs.set(chip, sortedSpare[k]); });
+    this.found = this.specific.chips.filter((c) => pairs.has(c)).map((chip) => {
+      const hit = pairs.get(chip);
       const line = svg("path", { class: "m-dash", d: "" });
       this.art.append(line);
-      return { chip, hit, line };
+      return { chip, target: () => this.at.get(hit), hit, line };
+    });
+    // Broad: the first links the evidence used, paired with the themes left to right.
+    const mid = (i) => { const [a, b] = used[i]; const p = this.at.get(a), q = this.at.get(b); return [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]; };
+    const links = byX(used.map((_, i) => i).slice(0, this.broad.chips.length), (i) => mid(i)[0]);
+    this.themes = byX(this.broad.chips, cx).map((chip, k) => {
+      const link = links.length ? links[k % links.length] : -1;
+      if (link < 0) return null;
+      const line = svg("path", { class: "m-dash", d: "" });
+      this.art.append(line);
+      return { chip, target: () => mid(link), link, line };
     }).filter(Boolean);
 
     // Beat 4: the passages those things came from, ranked; a line marks what fits.
     this.passages = Array.from({ length: 6 }, (_, i) => {
       const src = sources[i % Math.max(1, sources.length)];
-      const s = kit.lines(560, 1);
+      const s = kit.lines(520, 1);
       const label = el("span", "m-strip-label m-one-line", src ? kit.title(src.title) : "");
       s.prepend(label);
       s.style.left = "1224px";
@@ -106,9 +131,9 @@ demo.scene({
     this.budget = el("div", "m-budget");
     this.budget.style.left = "1200px";
     this.budget.style.top = `${cut}px`;
-    this.budget.style.width = "600px";
+    this.budget.style.width = "552px";
     this.fits = el("span", "m-row-label", "What fits");
-    this.fits.style.cssText += `left:1800px;top:${cut - 12}px;color:var(--text-brand)`;
+    this.fits.style.cssText += `left:1760px;top:${cut - 12}px;color:var(--text-brand)`;
     stage.append(this.budget, this.fits);
 
     // Beat 5: the answer and its sources.
@@ -145,19 +170,30 @@ demo.scene({
       g.setAttribute("class", "m-node m-tone-subtle"); // re-lit below: a frame never depends on the one before
       g.style.opacity = String(p(f, s(18.4) + i * s(0.1), s(0.5)) * (1 - p(f, fadeAt, s(0.6))));
     });
-    this.found.forEach(({ chip, hit, line }, i) => {
-      const at = s(20.4) + i * s(0.8);
+    // A dashed line grows from a chip to what it finds (drawn under the chips).
+    const reach = ({ chip, target, line }, at) => {
       const r = chip.getBoundingClientRect();
-      const [x2, y2] = this.at.get(hit);
-      const x1 = r.left + r.width / 2, y1 = r.bottom + 4;
+      const [x2, y2] = target();
+      const x1 = r.left + r.width / 2, y1 = r.top + r.height / 2;
       const t = p(f, at, s(0.8), "move");
       line.setAttribute("d", t > 0 ? `M${x1} ${y1} L${x1 + (x2 - x1) * t} ${y1 + (y2 - y1) * t}` : "");
-      line.style.opacity = String(1 - p(f, s(29), s(0.6)));
-      const node = this.nodes.find((nd) => nd.n === hit);
+      line.style.opacity = String(1 - p(f, s(29.4), s(0.6)));
+    };
+    this.found.forEach((x, i) => {
+      const at = s(19.6) + i * s(0.8);
+      reach(x, at);
+      const node = this.nodes.find((nd) => nd.n === x.hit);
       if (node && f >= at + s(0.8)) node.g.setAttribute("class", "m-node m-tone-brand");
     });
+    // Each broad theme reaches its link, which then draws; links no theme reached draw after.
+    const linkAt = this.links.map((_, i) => s(24.2) + (this.themes.length + i) * s(0.6));
+    this.themes.forEach((x, k) => {
+      const at = s(23.4) + k * s(0.9);
+      reach(x, at);
+      if (x.link >= 0 && k < this.links.length) linkAt[x.link] = Math.min(linkAt[x.link], at + s(0.6));
+    });
     this.links.forEach((path, i) => {
-      const at = s(25) + i * s(0.4);
+      const at = linkAt[i];
       kit.drawPath(path, p(f, at, s(0.7)));
       path.style.opacity = String(1 - p(f, fadeAt, s(0.6)));
       // A lit link lights its two things too.

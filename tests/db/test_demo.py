@@ -315,5 +315,5 @@ def test_every_motion_scene_passes_the_layout_check(renderer, tmp_path):
     s = story.load()
     data = explainer.sample()
     vals = film.values(s, None, data)
-    issues = check.check(renderer, s, lambda scene: film.scene_data(scene, vals, data), every=1.0, out=tmp_path)
+    issues = check.check(renderer, s, lambda scene: film.scene_data(scene, vals, data), every=0.5, out=tmp_path)
     assert check.problems(issues) == [], check.report(issues)

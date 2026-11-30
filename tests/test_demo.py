@@ -170,6 +170,21 @@ def test_the_capture_shapes_the_evidence_for_the_scenes():
     assert again["lightrag"] == got["lightrag"] and again["asked"]["sources"] == got["asked"]["sources"]
 
 
+def test_the_building_scene_picks_connected_things():
+    article = {
+        "things": [
+            {"name": n, "type": "", "degree": 1, "documents": d}
+            for n, d in [("Top", 1), ("Lonely", 1), ("Second", 1), ("Linked", 3), ("Far", 1)]
+        ],
+        "links": [["Top", "Linked"], ["Linked", "Second"], ["Far", "Lonely"]],
+    }
+    got = explainer.pick_things(article, n=3)
+    assert [e["name"] for e in got["entities"]] == ["Top", "Linked", "Second"]  # linked beats better ranked
+    assert {(r["a"], r["b"]) for r in got["relations"]} == {("Top", "Linked"), ("Linked", "Second")}
+    assert got["shared"] == {"name": "Linked", "documents": 2}
+    assert explainer.prepare({"article": article})["entities"][0]["name"] == "Top"
+
+
 def test_the_article_s_things_are_its_own():
     details = {"Email": {"degree": 5000}, "Credit Limit Reallocation": {"degree": 12}, "Never": {"degree": 3}}
     text = "email email credit limit reallocation credit limit reallocation".casefold()

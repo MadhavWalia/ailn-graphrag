@@ -51,14 +51,22 @@ def gather(cfg: Local, *, client: httpx.Client | None = None) -> dict[str, Any]:
         joined = "\n".join(texts).casefold()
         # The article's own things: those it mentions most, weighed against how common they are in
         # the whole store (a name on every page, like "Email", says little about this article).
-        names = rank_things(details, joined)[:MAX_ENTITIES]
-        chosen = set(names)
-        relations = []
-        for a, b in doc.get("relations") or []:
-            if a in chosen and b in chosen:
-                r = client.get(f"/stores/{s}/graph/relations", params={"src": a, "tgt": b})
-                label = (r.json().get("keywords") or "") if r.status_code == 200 else ""
-                relations.append({"a": a, "b": b, "label": label.split(",")[0].strip()})
+        ranked = rank_things(details, joined)[:ARTICLE_THINGS]
+        within = set(ranked)
+        # Kept whole, so the film can pick connected things at render time (pick_things).
+        article = {
+            "things": [
+                {
+                    "name": n,
+                    "type": details[n].get("entity_type") or "",
+                    "degree": int(details[n].get("degree") or 0),
+                    "documents": len(details[n].get("documents") or []),
+                }
+                for n in ranked
+            ],
+            "links": [[a, b] for a, b in doc.get("relations") or [] if a in within and b in within],
+        }
+        picked = pick_things(article)
         counts = _get(client, f"/stores/{s}/documents/counts")
         summary = _get(client, f"/stores/{s}/graph/summary")
         sub = _get(client, f"/stores/{s}/graph", label="*", depth=1, max_nodes=MAP_NODES)
@@ -84,13 +92,13 @@ def gather(cfg: Local, *, client: httpx.Client | None = None) -> dict[str, Any]:
         slim = slim_evidence(evidence, refs, cfg.article)
         return {
             "evidence": slim,
-            **film_data(slim, details_shared(details, names)),
+            "article": article,
+            **picked,
+            **film_data(slim, picked["shared"]),
             "title": doc["info"].get("title") or doc["info"]["name"],
             "source": doc["info"].get("source_id") or "",
             "chunks": texts,
             "more_chunks": max(0, int(doc["info"].get("chunks") or 0) - len(texts)),
-            "entities": [{"name": n, "type": details[n].get("entity_type") or ""} for n in names],
-            "relations": relations,
             "counts": {
                 "documents": int(counts.get("processed", 0)),
                 "entities": int(summary["entities"]),
@@ -106,6 +114,8 @@ def gather(cfg: Local, *, client: httpx.Client | None = None) -> dict[str, Any]:
 
 SEP = "<SEP>"  # how LightRAG joins the documents behind an entity or a relation
 MAP_THINGS = 10  # things on the film's maps: few enough to read every name
+ARTICLE_THINGS = 40  # article A's things kept by the capture, most telling first
+SCENE_THINGS = 8  # article A's things the building scene shows
 
 
 def _words(s: str) -> set[str]:
@@ -121,6 +131,41 @@ def rank_things(details: dict[str, Any], text: str) -> list[str]:
         return (-(mentions / common), n)
 
     return sorted(details, key=score)
+
+
+def pick_things(article: dict[str, Any], n: int = SCENE_THINGS) -> dict[str, Any]:
+    """Article A's things for the building scene: the most telling first, then always the best
+    ranked thing linked to those already picked (so the scene shows how they connect), else the
+    next best; the links among them; the one other articles also have most (it merges)."""
+    things = article.get("things") or []
+    links = [tuple(x) for x in article.get("links") or []]
+    linked = {t["name"]: set() for t in things}
+    for a, b in links:
+        if a in linked and b in linked:
+            linked[a].add(b)
+            linked[b].add(a)
+    chosen: list[str] = []
+    pool = [t["name"] for t in things]
+    while pool and len(chosen) < n:
+        near = next((x for x in pool if linked[x] & set(chosen)), None) if chosen else None
+        pick = near or pool[0]
+        chosen.append(pick)
+        pool.remove(pick)
+    keep = set(chosen)
+    seen: set[frozenset[str]] = set()
+    relations = []
+    for a, b in links:
+        if a in keep and b in keep and frozenset((a, b)) not in seen and a != b:
+            seen.add(frozenset((a, b)))
+            relations.append({"a": a, "b": b, "label": ""})
+    by = {t["name"]: t for t in things}
+    counted = [(by[x]["documents"], x) for x in chosen]
+    most, name = max(counted, default=(0, ""))
+    return {
+        "entities": [{"name": x, "type": by[x].get("type", "")} for x in chosen],
+        "relations": relations,
+        "shared": {"name": name, "documents": most - 1} if most > 1 else None,
+    }
 
 
 def details_shared(details: dict[str, Any], names: list[str]) -> dict[str, Any] | None:
@@ -218,6 +263,8 @@ def prepare(data: dict[str, Any], answer_file: Path | None = None) -> dict[str, 
     """The capture as the scenes draw it: the evidence's choices made again (when the capture kept
     the evidence), and the answer's opening read again from the captured answer."""
     out = dict(data)
+    if out.get("article"):
+        out |= pick_things(out["article"])
     if out.get("evidence"):
         chosen = film_data(out["evidence"], out.get("shared"))
         chosen.pop("answer")

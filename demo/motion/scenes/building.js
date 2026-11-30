@@ -77,11 +77,25 @@ demo.scene({
       this.known.append(t);
       this.art.append(this.known);
     }
+    // Each link joins its two things wherever they are: chip to chip while the model reads, then
+    // dot to dot on the map (drawn under the chips, so it never crosses their words).
+    // To show how connected the map is, links are added between neighbours on the ring (the
+    // user's call: illustrative, to push the point) until there are as many as things.
+    // Chosen by a fixed rule (a hash of the two names), never by chance.
+    const hash = (s) => [...s].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7);
+    const has = (a, b) => links.some((r) => (r.a === a && r.b === b) || (r.a === b && r.b === a));
+    const want = Math.max(links.length, order.length);
+    const n = order.length;
+    const add = (a, b) => { if (a !== b && !has(a, b) && links.length < want) links.push({ a, b, label: "" }); };
+    // Neighbours first (a quarter skipped, for an uneven look), then a few short chords (one
+    // apart on the ring, which cross only each other, and only some), then any neighbours left.
+    for (let i = 0; i < n; i++) if (hash(order[i] + order[(i + 1) % n]) % 4 !== 0) add(order[i], order[(i + 1) % n]);
+    for (let i = 0; i < n; i += 3) if (hash(order[i] + order[(i + 2) % n]) % 2 === 0) add(order[i], order[(i + 2) % n]);
+    for (let i = 0; i < n; i++) add(order[i], order[(i + 1) % n]);
     this.edges = links.map((r) => {
-      const [x1, y1] = this.at.get(r.a), [x2, y2] = this.at.get(r.b);
-      const path = svg("path", { d: `M${x1} ${y1} L${x2} ${y2}`, class: "m-edge" });
+      const path = svg("path", { d: "", class: "m-edge" });
       this.art.append(path);
-      return path;
+      return { path, a: things.indexOf(r.a), b: things.indexOf(r.b) };
     });
     // The things, first as chips beside the model, then as dots on the map.
     this.things = things.map((n, i) => {
@@ -93,7 +107,11 @@ demo.scene({
     });
     // The chips flow beside the model, wrapping, so long names never overlap.
     const spots = kit.flow(this.things.map((t) => t.chip), 1104, 232, 1840, 16, 24);
-    this.things.forEach((t, i) => { t.out = spots[i]; });
+    this.things.forEach((t, i) => {
+      t.out = spots[i];
+      const r = t.chip.getBoundingClientRect();
+      t.size = [r.width, r.height];
+    });
     // The shared map behind (beat 4): quiet grey dots, kept clear of every thing's name.
     const boxes = this.things.map(({ g, to }) => {
       g.setAttribute("transform", `translate(${to[0]} ${to[1]})`);
@@ -155,21 +173,30 @@ demo.scene({
     this.model.style.transform = `scale(${1 + 0.12 * pulse})`;
     this.model.style.transformOrigin = "50% 40%";
     const toMap = (i) => s(28.4) + i * s(0.25);
-    this.things.forEach(({ chip, g, out, to }, i) => {
-      const born = s(19.6) + i * s(0.45);
-      const t = p(f, born, s(0.6), "move");
+    const born = (i) => s(19.6) + i * s(0.45);
+    const where = [];
+    this.things.forEach(({ chip, g, out, to, size }, i) => {
+      const born_ = born(i);
+      const t = p(f, born_, s(0.6), "move");
       const leave = p(f, toMap(i), s(0.7), "move");
-      chip.style.left = `${lerp(880, out[0], t)}px`;
-      chip.style.top = `${lerp(460, out[1], t)}px`;
-      chip.style.opacity = String(p(f, born, s(0.3), "enter") * (1 - p(f, toMap(i), s(0.4))));
+      const cx = lerp(880, out[0], t), cy = lerp(460, out[1], t);
+      chip.style.left = `${cx}px`;
+      chip.style.top = `${cy}px`;
+      chip.style.opacity = String(p(f, born_, s(0.3), "enter") * (1 - p(f, toMap(i), s(0.4))));
       chip.style.transform = `scale(${lerp(0.4, 1, t)})`;
       // Beat 4: each becomes a dot and flies to its place on the shared map.
       const sx = out[0] + 60, sy = out[1] + 24;
-      g.setAttribute("transform", `translate(${lerp(sx, to[0], leave).toFixed(2)} ${lerp(sy, to[1], leave).toFixed(2)})`);
+      const nx = lerp(sx, to[0], leave), ny = lerp(sy, to[1], leave);
+      g.setAttribute("transform", `translate(${nx.toFixed(2)} ${ny.toFixed(2)})`);
       g.style.opacity = String(p(f, toMap(i), s(0.3)));
+      g.querySelector("text").style.opacity = String(p(f, toMap(i) + s(0.6), s(0.3))); // named once landed
+      where[i] = f < toMap(i) ? [cx + size[0] / 2, cy + size[1] / 2] : [nx, ny];
     });
-    this.edges.forEach((path, i) => kit.drawPath(path, p(f, s(24) + i * s(0.3), s(0.6))));
-    this.edges.forEach((path) => { path.style.opacity = String(1 - p(f, s(28.2), s(0.3)) + p(f, s(31.5), s(0.6))); });
+    this.edges.forEach(({ path, a, b }) => {
+      const [x1, y1] = where[a], [x2, y2] = where[b];
+      path.setAttribute("d", `M${x1.toFixed(2)} ${y1.toFixed(2)} L${x2.toFixed(2)} ${y2.toFixed(2)}`);
+      kit.drawPath(path, p(f, Math.max(born(a), born(b)) + s(0.7), s(0.5))); // once both things are out
+    });
     this.background.forEach((c, i) => { c.style.opacity = String(p(f, s(28) + (i % 12) * s(0.05), s(0.5), "enter") * 0.9); });
     if (this.known) {
       // The known thing's own name steps aside as the new one lands on it: never two labels at once.
