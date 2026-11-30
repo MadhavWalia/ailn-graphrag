@@ -13,7 +13,9 @@ body {
 }
 .m-stage { position: relative; width: 1920px; height: 1080px; overflow: hidden; }
 .m-stage > * { position: absolute; transform-origin: 0 0; will-change: transform, opacity; }
-.m-stage svg { overflow: visible; }  /* labels at a map's edge are never clipped */
+.m-stage svg { overflow: visible; }
+.m-stage p, .m-stage h1, .m-stage h2, .m-stage h3 { margin: 0; }  /* every position is set by the scene */
+.m-count { display: flex; align-items: baseline; gap: 24px; }  /* labels at a map's edge are never clipped */
 .m-row { display: flex; gap: 16px; align-items: center; }
 
 /* Type for a 1080p frame seen across a room: on the 8 px grid. */
@@ -88,3 +90,16 @@ body {
 .m-bubble-question { border: 2px solid var(--border-brand); color: var(--graphic-brand); }
 .m-bubble-answer { border: 1px solid var(--border-subtle); color: var(--graphic-brand-alt); }
 .m-bubble-text { margin: 0; font-size: 32px; line-height: 40px; color: var(--text-emphasis); }
+
+.m-mini {
+  padding: 12px; background: var(--surface-foreground); color: var(--graphic-minimal);
+  border: 1px solid var(--border-subtle); border-radius: 8px;
+}
+.m-mini .m-icon { margin-bottom: 8px; }
+.m-mini-line { height: 6px; margin-top: 6px; border-radius: 3px; background: var(--gray-300); }
+.m-mini.m-lit { border: 2px solid var(--border-brand); color: var(--graphic-brand); box-shadow: var(--shadow-popover); }
+.m-strip-lines { display: grid; gap: 4px; color: var(--graphic-minimal); }
+.m-strip-lines .m-card-line { margin-top: 8px; }
+.m-caption-title { font-size: 20px; line-height: 24px; font-weight: 500; color: var(--text-brand-alt); text-align: center; }
+.m-dash { stroke: var(--graphic-brand); stroke-width: 3; stroke-linecap: round; fill: none; stroke-dasharray: 2 10; }
+.m-big-number { font-size: 120px; line-height: 128px; font-weight: 300; color: var(--text-brand-alt); }

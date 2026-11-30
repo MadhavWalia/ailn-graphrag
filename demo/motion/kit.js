@@ -79,10 +79,11 @@
   }
 
   // A thing on a map: a dot and its name. Placed by the scene in SVG coordinates.
-  function node(name, { r = 12, tone = "brand" } = {}) {
+  function node(name, { r = 12, tone = "brand", label = "right" } = {}) {
     const g = svg("g", { class: `m-node m-tone-${tone}` });
     g.append(svg("circle", { r, cx: 0, cy: 0 }));
-    const t = svg("text", { x: r + 10, y: 8 });
+    // "right" for a sparse map; "below" (centred under the dot) where links run along a row.
+    const t = label === "below" ? svg("text", { x: 0, y: r + 30, "text-anchor": "middle" }) : svg("text", { x: r + 10, y: 8 });
     t.textContent = name;
     g.append(t);
     return g;
@@ -106,5 +107,40 @@
     return b;
   }
 
-  window.kit = { ICONS, icon, labelled, card, strip, chip, node, drawer, bubble };
+  // A small article on a wall of many: its icon and three grey lines, no title.
+  function mini(width = 136, height = 88) {
+    const m = el("div", "m-mini");
+    m.style.width = `${width}px`;
+    m.style.height = `${height}px`;
+    m.append(icon("article", 24));
+    for (const w of [100, 80, 60]) {
+      const line = el("div", "m-mini-line");
+      line.style.width = `${w}%`;
+      m.append(line);
+    }
+    return m;
+  }
+
+  // A passage whose words don't matter here: grey lines standing for its text.
+  function lines(width = 336, count = 2) {
+    const s = el("div", "m-strip m-strip-lines");
+    s.style.width = `${width}px`;
+    s.append(icon("passage", 24));
+    for (let i = 0; i < count; i++) {
+      const line = el("div", "m-card-line");
+      line.style.width = `${i === count - 1 ? 64 : 100}%`;
+      s.append(line);
+    }
+    return s;
+  }
+
+  // Set a path to show `t` (0..1) of its length drawn, by frame.
+  function drawPath(path, t) {
+    const len = path.getTotalLength();
+    const d = window.motion.draw(len, t);
+    path.setAttribute("stroke-dasharray", d.dasharray);
+    path.setAttribute("stroke-dashoffset", d.dashoffset);
+  }
+
+  window.kit = { ICONS, icon, labelled, card, strip, chip, node, drawer, bubble, mini, lines, drawPath };
 })();

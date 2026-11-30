@@ -257,3 +257,32 @@ def test_the_kit_draws_every_icon_to_the_dls_grid(chromium):
         assert i["x"] >= 3 and i["y"] >= 3 and i["x"] + i["w"] <= 45 and i["y"] + i["h"] <= 45, i
     assert page.errors == []
     page.close()
+
+
+THIN = {  # a capture with almost nothing in it: the scenes must still draw
+    "question": "Who decides?",
+    "counts": {},
+    "asked": {"sources": [{"title": "Only one", "article": True}], "entities": []},
+    "lightrag": {"nodes": [{"name": "Alone", "sources": [0], "hit": False}], "links": []},
+}
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize("scene", ["problem", "plain-search", "lightrag"])
+@pytest.mark.parametrize("data", ["sample", "thin"])
+def test_the_explanation_scenes_draw_every_beat(chromium, tmp_path, scene, data):
+    from demo import frames
+
+    payload = explainer.sample() if data == "sample" else THIN
+    page, n = frames.open_scene(chromium, scene, payload, (1920, 1080), font=None)
+    for f in (0, n // 3, (2 * n) // 3, n - 1):
+        page.evaluate("f => window.demo.render(f)", f)
+    assert page.errors == []
+    # Nothing drawn below the caption band's top (940 px) except what the build covers anyway.
+    lowest = page.evaluate(
+        """() => Math.max(...[...document.querySelectorAll('.m-stage > *')]
+             .filter((e) => getComputedStyle(e).visibility !== 'hidden' && parseFloat(getComputedStyle(e).opacity) > 0.01 && e.tagName !== 'svg')
+             .map((e) => e.getBoundingClientRect().bottom))"""
+    )
+    assert lowest <= 940, f"{scene}: something reaches {lowest} px, into the caption band"
+    page.close()

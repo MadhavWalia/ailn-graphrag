@@ -195,6 +195,30 @@ def sample() -> dict[str, Any]:
                 {"title": "Merchant response times", "article": False},
             ],
         },
+        # What links the sources (scenes 1 to 3; the capture fills it from the answer's evidence):
+        # each thing, the sources it comes from (indexes into asked.sources), and whether the
+        # question's keywords found it directly; the links between those things.
+        "lightrag": {
+            "nodes": [
+                {"name": "Chargeback", "sources": [0, 1], "hit": True},
+                {"name": "Merchant", "sources": [0, 2], "hit": True},
+                {"name": "Card Member", "sources": [0], "hit": False},
+                {"name": "Customer Help Center", "sources": [0], "hit": False},
+                {"name": "Dispute Team", "sources": [1], "hit": False},
+                {"name": "Evidence", "sources": [1], "hit": False},
+                {"name": "Response Time", "sources": [2], "hit": False},
+                {"name": "20 Days", "sources": [2], "hit": False},
+            ],
+            "links": [
+                ["Card Member", "Chargeback"],
+                ["Customer Help Center", "Chargeback"],
+                ["Chargeback", "Merchant"],
+                ["Chargeback", "Dispute Team"],
+                ["Dispute Team", "Evidence"],
+                ["Merchant", "Response Time"],
+                ["Response Time", "20 Days"],
+            ],
+        },
     }
 
 
