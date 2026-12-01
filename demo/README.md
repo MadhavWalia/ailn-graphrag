@@ -22,7 +22,7 @@ the real console, recorded.
 
 1. Start the server (`ailn-graphrag serve`) with the store loaded.
 2. `python -m demo scout --store chc --question "…" --write`, then check `demo/chc.local.yml`:
-   article A (one of the sources), the graph term, and, if you like, `title:` and `uses:`.
+   article A (one of the sources), the graph term, and, if you like, `title:`.
 3. `python -m demo capture`
 4. `python -m demo check`: it should say "0 problem(s)"; send `out/check/` if not.
 5. `python -m demo render` (about 10 minutes: every frame is drawn)
@@ -36,7 +36,7 @@ every command, the frame renderer and the browser tests find the newest one ther
 Playwright's own isn't installed (`demo/chrome.py`). Or set `AILN_CHROMIUM` to the executable's
 path. `AILN_CHROMIUM_HEADED=1` shows the window, if the Mac won't run it headless.
 
-The local file can also set `title:`, `tagline:`, `uses:`, `answer:` (the answer's words as the
+The local file can also set `title:`, `tagline:`, `answer:` (the answer's words as the
 answering scene shows them), `highlights:` (phrases of the question highlighted wherever the film
 shows it) and `title_background:` (a picture behind the title, e.g.
 `demo/local/title-background.png`; `demo/local/` is gitignored too). The film shows `question:` as

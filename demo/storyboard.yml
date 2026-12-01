@@ -7,7 +7,7 @@
 # `captions: false`: the scene draws its words itself (no caption bar). `continues: true`: the scene
 # starts on the last frame of the one before it, with no fade at that join.
 #
-# Placeholders, filled at build time: {title}, {tagline} and {uses} from the local file (chc.local.yml),
+# Placeholders, filled at build time: {title} and {tagline} from the local file (chc.local.yml),
 # {documents}, {entities} and {relations} from the capture. Nothing here is CHC content.
 #
 # `python -m demo plan` prints the scenes and the total length.
@@ -21,10 +21,6 @@ video:
 defaults:
   title: Go Beyond finding information, Connect the dots
   tagline: Load any set of documents as a store, stitch information across documents to deliver more complete, context aware answers
-  uses:
-    - Agents find the answer in seconds, and can show where it came from.
-    - Gaps and contradictions between articles come to light.
-    - The same map can serve other assistants later.
 
 scenes:
   - id: title
@@ -149,6 +145,3 @@ scenes:
       - id: recap
         caption: "Connects facts across every article. Builds one knowledge graph. Finds the full answer, not just closest passages."
         hold: 7
-      - id: uses
-        caption: "What it is for"
-        hold: 8

@@ -151,6 +151,10 @@ body {
 }
 .m-hl.on { color: var(--text-brand-alt); }
 
+/* The answering scene's pairs: a found thing keeps a soft ring; its pulse is an SVG halo. */
+.m-node.m-found circle { r: 17px; stroke: var(--bright-blue-200); stroke-width: 8; }
+.m-halo { fill: none; stroke: var(--graphic-brand); stroke-width: 3; }
+
 /* Connectors from the question to the articles that hold its answer: solid, right-angled. */
 .m-connector { stroke: var(--graphic-brand); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; fill: none; }
 .m-joint { fill: var(--graphic-brand); stroke: var(--surface-base); stroke-width: 3; }

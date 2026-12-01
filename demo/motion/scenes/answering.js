@@ -98,11 +98,15 @@ demo.scene({
     const spare = names.filter((n) => !taken.has(n)).slice(0, loose.length);
     const sortedSpare = byX(spare, (n) => this.at.get(n)[0]);
     byX(loose, cx).forEach((chip, k) => { if (sortedSpare[k]) pairs.set(chip, sortedSpare[k]); });
+    // No lines between them: a keyword and what it finds light up together, one pair at a time
+    // (a pulse round both), so nothing crosses the rows or the map.
     this.found = this.specific.chips.filter((c) => pairs.has(c)).map((chip) => {
       const hit = pairs.get(chip);
-      const line = svg("path", { class: "m-dash", d: "" });
-      this.art.append(line);
-      return { chip, target: () => this.at.get(hit), hit, line };
+      const [x, y] = this.at.get(hit);
+      const halo = svg("circle", { cx: x, cy: y, r: 13, class: "m-halo" });
+      const node = this.nodes.find((nd) => nd.n === hit);
+      this.art.insertBefore(halo, node?.g || null);
+      return { chip, hit, halo };
     });
     // Broad: the first links the evidence used, paired with the themes left to right.
     const mid = (i) => { const [a, b] = used[i]; const p = this.at.get(a), q = this.at.get(b); return [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]; };
@@ -110,9 +114,7 @@ demo.scene({
     this.themes = byX(this.broad.chips, cx).map((chip, k) => {
       const link = links.length ? links[k % links.length] : -1;
       if (link < 0) return null;
-      const line = svg("path", { class: "m-dash", d: "" });
-      this.art.append(line);
-      return { chip, target: () => mid(link), link, line };
+      return { chip, link };
     }).filter(Boolean);
 
     // Beat 4: the passages those things came from, ranked; a line marks what fits.
@@ -171,34 +173,40 @@ demo.scene({
       g.setAttribute("class", "m-node m-tone-subtle"); // re-lit below: a frame never depends on the one before
       g.style.opacity = String(p(f, s(18.4) + i * s(0.1), s(0.5)) * (1 - p(f, fadeAt, s(0.6))));
     });
-    // A dashed line grows from a chip to what it finds (drawn under the chips).
-    const reach = ({ chip, target, line }, at) => {
-      const r = chip.getBoundingClientRect();
-      const [x2, y2] = target();
-      const x1 = r.left + r.width / 2, y1 = r.top + r.height / 2;
-      const t = p(f, at, s(0.8), "move");
-      line.setAttribute("d", t > 0 ? `M${x1} ${y1} L${x1 + (x2 - x1) * t} ${y1 + (y2 - y1) * t}` : "");
-      line.style.opacity = String(1 - p(f, s(29.4), s(0.6)));
+    // A pulse: a ring that grows and fades round a chip, by frame (none outside it).
+    const PULSE = s(0.9);
+    const pulse = (chip, at) => {
+      const t = f < at ? -1 : (f - at) / PULSE;
+      chip.style.boxShadow = t >= 0 && t <= 1 ? `0 0 0 ${(3 + 12 * t).toFixed(2)}px rgb(0 111 207 / ${(0.4 * (1 - t)).toFixed(3)})` : "";
     };
+    // Each specific keyword and the thing it finds light up together, one pair at a time.
     this.found.forEach((x, i) => {
-      const at = s(19.6) + i * s(0.8);
-      reach(x, at);
+      const at = s(19.6) + i * s(1.0);
+      pulse(x.chip, at);
+      const t = f < at ? -1 : (f - at) / PULSE;
+      x.halo.setAttribute("r", t >= 0 && t <= 1 ? (13 + 26 * t).toFixed(2) : "13");
+      x.halo.style.opacity = String(t >= 0 && t <= 1 ? 0.45 * (1 - t) : 0);
       const node = this.nodes.find((nd) => nd.n === x.hit);
-      if (node && f >= at + s(0.8)) node.g.setAttribute("class", "m-node m-tone-brand");
+      if (node && f >= at) node.g.setAttribute("class", "m-node m-tone-brand m-found");
     });
-    // Each broad theme reaches its link, which then draws; links no theme reached draw after.
+    // Then each broad theme lights up as its link draws on the map; links no theme found draw after.
     const linkAt = this.links.map((_, i) => s(24.2) + (this.themes.length + i) * s(0.6));
+    const themes0 = Math.max(s(23.4), s(19.6) + this.found.length * s(1.0)); // after the last pair
     this.themes.forEach((x, k) => {
-      const at = s(23.4) + k * s(0.9);
-      reach(x, at);
-      if (x.link >= 0 && k < this.links.length) linkAt[x.link] = Math.min(linkAt[x.link], at + s(0.6));
+      const at = themes0 + k * s(1.0);
+      pulse(x.chip, at);
+      x.chip.className = `m-chip m-tone-${f >= at ? "brand" : "neutral"}`;
+      if (x.link >= 0 && k < this.links.length) linkAt[x.link] = Math.min(linkAt[x.link], at);
     });
     this.links.forEach((path, i) => {
       const at = linkAt[i];
       kit.drawPath(path, p(f, at, s(0.7)));
       path.style.opacity = String(1 - p(f, fadeAt, s(0.6)));
       // A lit link lights its two things too.
-      if (f >= at + s(0.7)) for (const n of this.linkEnds[i]) this.nodes.find((nd) => nd.n === n)?.g.setAttribute("class", "m-node m-tone-brand");
+      if (f >= at + s(0.7)) for (const n of this.linkEnds[i]) {
+        const g = this.nodes.find((nd) => nd.n === n)?.g;
+        if (g && !g.classList.contains("m-found")) g.setAttribute("class", "m-node m-tone-brand");
+      }
     });
     // Beat 4: passages arrive in rank order; the ones below the line don't fit and step back.
     this.passages.forEach((st, i) => {
