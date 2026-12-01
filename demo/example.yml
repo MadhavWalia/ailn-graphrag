@@ -21,6 +21,9 @@ merge:
   names: [CHC, Customer Help Center]
   keep: Customer Help Center
 
+# Optional: phrases of the question to highlight wherever the film shows it (case doesn't matter).
+# highlights: [dispute a charge, who handles it]
+
 # Optional: override the storyboard's title line and closing uses.
 # title: Answers from our help articles, with their sources
 # uses:

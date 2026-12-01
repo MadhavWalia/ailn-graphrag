@@ -49,6 +49,7 @@ class Scene:
     kind: str
     steps: tuple[Step, ...]
     captions: bool = True  # False: the scene draws its words itself (title, recap); no caption bar
+    continues: bool = False  # starts on the last frame of the scene before it: no fade at that join
 
     @property
     def seconds(self) -> float:
@@ -133,7 +134,10 @@ def load(path: Path = STORYBOARD) -> Story:
             steps.append(step)
         if not steps:
             raise StoryError(f"{where}: a scene needs at least one step")
-        scenes.append(Scene(sid, kind, tuple(steps), bool(s.get("captions", True))))
+        continues = bool(s.get("continues", False))
+        if continues and (not scenes or kind != "motion" or scenes[-1].kind != "motion"):
+            raise StoryError(f"{where}: only a motion scene after a motion scene can continue it")
+        scenes.append(Scene(sid, kind, tuple(steps), bool(s.get("captions", True)), continues))
     if not scenes:
         raise StoryError("the storyboard has no scenes")
     return Story(

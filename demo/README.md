@@ -37,8 +37,10 @@ Playwright's own isn't installed (`demo/chrome.py`). Or set `AILN_CHROMIUM` to t
 path. `AILN_CHROMIUM_HEADED=1` shows the window, if the Mac won't run it headless.
 
 The local file can also set `title:`, `tagline:`, `uses:`, `answer:` (the answer's words as the
-answering scene shows them) and `title_background:` (a picture behind the title, e.g.
-`demo/local/title-background.png`; `demo/local/` is gitignored too).
+answering scene shows them), `highlights:` (phrases of the question highlighted wherever the film
+shows it) and `title_background:` (a picture behind the title, e.g.
+`demo/local/title-background.png`; `demo/local/` is gitignored too). The film shows `question:` as
+the local file words it, so rewording it needs no new capture (`render` and `record` again).
 
 `chc.local.yml` and `out/` are gitignored: they hold the store's content. `example.yml` shows
 the local file's shape. `build` uses the ffmpeg on the `PATH` if there is one, else the one

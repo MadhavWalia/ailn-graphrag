@@ -16,8 +16,9 @@ from demo.story import HERE, StoryError
 
 LOCAL = HERE / "chc.local.yml"
 # What the local file may set beyond the recording's specifics: the title's words and picture,
-# the closing uses, and the answer's words as the answering scene shows them.
-OVERRIDES = ("title", "tagline", "uses", "answer", "title_background")
+# the closing uses, the answer's words as the answering scene shows them, and the question's
+# phrases to highlight wherever the film shows the question.
+OVERRIDES = ("title", "tagline", "uses", "answer", "title_background", "highlights")
 
 
 @dataclass(frozen=True)
@@ -30,7 +31,9 @@ class Local:
     graph_open: str
     merge_names: tuple[str, ...]
     merge_keep: str
-    overrides: dict[str, Any] = field(default_factory=dict)  # title, tagline, uses, answer, title_background
+    overrides: dict[str, Any] = field(
+        default_factory=dict
+    )  # title, tagline, uses, answer, title_background, highlights
 
     @property
     def api(self) -> str:
@@ -66,5 +69,13 @@ def load(path: Path = LOCAL) -> Local:
         graph_open=_text(raw, "graph", "open"),
         merge_names=names_t,
         merge_keep=keep,
-        overrides={k: raw[k] for k in OVERRIDES if k in raw},
+        overrides=_overrides(raw, path),
     )
+
+
+def _overrides(raw: dict[str, Any], path: Path) -> dict[str, Any]:
+    out = {k: raw[k] for k in OVERRIDES if k in raw}
+    marks = out.get("highlights")
+    if marks is not None and (not isinstance(marks, list) or not all(isinstance(m, str) and m.strip() for m in marks)):
+        raise StoryError(f"{path.name}: highlights must be a list of phrases from the question")
+    return out

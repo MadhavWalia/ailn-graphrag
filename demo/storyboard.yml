@@ -4,7 +4,8 @@
 # and holds exactly `hold` seconds, which the scene's animation is timed to, so a caption must be
 # readable within its beat (2.5 words a second). console scenes are the real console, recorded:
 # a step holds for `hold` or its caption's reading time, after its clicks and typing.
-# `captions: false`: the scene draws its words itself (no caption bar).
+# `captions: false`: the scene draws its words itself (no caption bar). `continues: true`: the scene
+# starts on the last frame of the one before it, with no fade at that join.
 #
 # Placeholders, filled at build time: {title}, {tagline} and {uses} from the local file (chc.local.yml),
 # {documents}, {entities} and {relations} from the capture. Nothing here is CHC content.
@@ -18,8 +19,8 @@ video:
   fps: 30
 
 defaults:
-  title: Ask your documents. Get answers you can check.
-  tagline: Load any set of documents as a store, ask in plain English, and every answer shows where it came from.
+  title: Go Beyond finding information, Connect the dots
+  tagline: Load any set of documents as a store, stitch information across documents to deliver more complete, context aware answers
   uses:
     - Agents find the answer in seconds, and can show where it came from.
     - Gaps and contradictions between articles come to light.
@@ -52,9 +53,10 @@ scenes:
 
   - id: plain-search
     kind: motion
+    continues: true # starts on the problem scene's last frame: its three articles carry over
     steps:
       - id: passages
-        caption: "Plain AI search cuts every article into passages…"
+        caption: "Traditional RAG sections every article into passages…"
         hold: 8
       - id: wording
         caption: "…and puts passages that use similar words close together."
@@ -145,7 +147,7 @@ scenes:
     captions: false
     steps:
       - id: recap
-        caption: "Reads every article. Builds one map of what they say. Answers with its sources."
+        caption: "Connects facts across every article. Builds one knowledge graph. Finds the full answer, not just closest passages."
         hold: 7
       - id: uses
         caption: "What it is for"

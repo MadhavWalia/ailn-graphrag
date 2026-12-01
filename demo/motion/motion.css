@@ -142,3 +142,46 @@ body {
 
 .m-one-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .m-chip-cap { max-width: 640px; overflow: hidden; text-overflow: ellipsis; display: inline-block; line-height: 44px; }
+
+/* The question's key phrases: a highlighter's sweep (background-size, set by frame). Same weight
+   and no padding, so the text wraps exactly as it would unmarked. */
+.m-hl {
+  color: inherit; border-radius: 4px; -webkit-box-decoration-break: clone; box-decoration-break: clone;
+  background: linear-gradient(var(--bright-blue-tint-t16), var(--bright-blue-tint-t16)) no-repeat 0 0 / 0% 100%;
+}
+.m-hl.on { color: var(--text-brand-alt); }
+
+/* Connectors from the question to the articles that hold its answer: solid, right-angled. */
+.m-connector { stroke: var(--graphic-brand); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; fill: none; }
+.m-joint { fill: var(--graphic-brand); stroke: var(--surface-base); stroke-width: 3; }
+
+/* Each article's passages in its own muted colour (DLS ramps, light steps), so they stay told apart
+   once they are dots: Article 1 blue, Article 2 deep blue, Article 3 sand. */
+.m-art-1 { --art-bg: var(--bright-blue-tint-t12); --art-line: var(--bright-blue-200); --art-ink: var(--bright-blue-shade-s92); }
+.m-art-2 { --art-bg: color-mix(in srgb, var(--deep-blue-400) 12%, white); --art-line: color-mix(in srgb, var(--deep-blue-400) 40%, white); --art-ink: var(--deep-blue-400); }
+.m-art-3 { --art-bg: var(--orange-100); --art-line: color-mix(in srgb, var(--orange-400) 55%, white); --art-ink: var(--orange-700); }
+.m-art-label { font-size: 24px; line-height: 32px; font-weight: 600; color: var(--art-ink); white-space: nowrap; }
+.m-passage {
+  display: flex; align-items: center; gap: 20px; height: 96px; padding: 0 24px;
+  background: var(--art-bg); border: 1px solid var(--art-line); border-radius: 8px;
+}
+.m-passage-tag {
+  flex: 0 0 auto; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%;
+  background: var(--surface-foreground); border: 2px solid var(--art-line);
+  font-size: 20px; font-weight: 600; color: var(--art-ink);
+}
+.m-passage-lines { flex: 1 1 auto; display: grid; gap: 12px; }
+.m-passage-lines span { display: block; height: 8px; border-radius: 4px; background: var(--art-line); }
+.m-passage-lines span:last-child { width: 64%; }
+.m-pdot circle { fill: var(--art-bg); stroke: var(--art-ink); stroke-width: 2; }
+.m-pdot text { font-size: 18px; font-weight: 600; fill: var(--art-ink); text-anchor: middle; dominant-baseline: central; }
+.m-pdot.fetched circle { fill: var(--graphic-brand); stroke: var(--graphic-brand); }
+.m-pdot.fetched text { fill: var(--white); }
+
+/* What plain search missed: a red dashed ring, a faint red fill, and a "Missed" tag on the ring. */
+.m-missed-ring { fill: var(--status-critical-subtle); fill-opacity: .6; stroke: var(--status-critical); stroke-width: 3; stroke-dasharray: 10 10; }
+.m-missed-tag {
+  display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: 20px;
+  background: var(--status-critical); color: var(--white); font-size: 20px; font-weight: 600; white-space: nowrap;
+}
+.m-cluster-title { font-size: 24px; line-height: 32px; color: var(--text-regular); text-align: center; }

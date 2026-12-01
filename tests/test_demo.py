@@ -252,3 +252,64 @@ def test_a_browser_placed_by_hand_is_found(tmp_path, monkeypatch):
     monkeypatch.setenv("PLAYWRIGHT_BROWSERS_PATH", str(tmp_path / "empty"))
     with pytest.raises(story.StoryError, match="no Chromium"):
         chrome.launch(Fake())
+
+
+def test_a_scene_continues_only_a_motion_scene(tmp_path):
+    step = {"id": "s", "caption": "x", "hold": 4}
+    path = tmp_path / "s.yml"
+    path.write_text(yaml.safe_dump({"scenes": [{"id": "a", "kind": "motion", "continues": True, "steps": [step]}]}))
+    with pytest.raises(story.StoryError, match="can continue it"):
+        story.load(path)
+    path.write_text(
+        yaml.safe_dump(
+            {
+                "scenes": [
+                    {"id": "a", "kind": "motion", "steps": [step]},
+                    {"id": "b", "kind": "motion", "continues": True, "steps": [step]},
+                ]
+            }
+        )
+    )
+    assert story.load(path).scene("b").continues
+    assert story.load().scene("plain-search").continues  # it starts on the problem scene's last frame
+
+
+def test_the_local_file_words_the_question_and_its_highlights(tmp_path):
+    from demo import film
+
+    raw = yaml.safe_load((story.HERE / "example.yml").read_text()) | {
+        "question": "Is a reworded question shown as worded?",
+        "highlights": ["reworded question"],
+    }
+    path = tmp_path / "x.local.yml"
+    path.write_text(yaml.safe_dump(raw))
+    cfg = local.load(path)
+    s = story.load()
+    vals = film.values(s, cfg, explainer.sample())
+    assert vals["highlights"] == ["reworded question"]
+    data = film.scene_data(s.scene("problem"), vals, explainer.sample())
+    assert data["question"] == "Is a reworded question shown as worded?"  # not the capture's wording
+    assert data["film"]["highlights"] == ["reworded question"]
+    path.write_text(yaml.safe_dump(raw | {"highlights": "reworded question"}))
+    with pytest.raises(story.StoryError, match="highlights must be a list"):
+        local.load(path)
+
+
+def test_no_fade_where_a_scene_continues_the_one_before(tmp_path, monkeypatch):
+    import json
+
+    from demo import film
+
+    s = story.load()
+    clips = tmp_path / "clips"
+    clips.mkdir()
+    for sid in ("problem", "plain-search"):
+        steps = [{"id": x.id, "start": a, "end": b} for x, a, b in s.scene(sid).starts()]
+        (clips / f"{sid}.json").write_text(json.dumps({"video": "v.mp4", "steps": steps}))
+    caps = {f"{sid}/{x.id}": tmp_path / "c.png" for sid in ("problem", "plain-search") for x in s.scene(sid).steps}
+    runs = []
+    monkeypatch.setattr(film, "_run", lambda args: runs.append(" ".join(args)) or "")
+    film.segment(s, s.scene("problem"), caps, clips, tmp_path, 1, fade_out=False)
+    film.segment(s, s.scene("plain-search"), caps, clips, tmp_path, 2)
+    assert "fade=t=in" in runs[0] and "fade=t=out" not in runs[0]
+    assert "fade=t=in" not in runs[1] and "fade=t=out" in runs[1]

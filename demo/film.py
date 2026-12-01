@@ -46,6 +46,8 @@ def values(story: Story, cfg: Local | None, data: dict[str, Any]) -> dict[str, A
         "tagline": over.get("tagline") or story.defaults.get("tagline", ""),
         "uses": "; ".join(uses),
         "answer": over.get("answer") or "",
+        "question": cfg.question if cfg else "",  # as the local file words it now (no capture again)
+        "highlights": [str(m).strip() for m in over.get("highlights") or []],
         "uses_list": list(uses),
         "documents": f"{int(counts.get('documents', 0)):,}",
         "entities": f"{int(counts.get('entities', 0)):,}",
@@ -54,7 +56,9 @@ def values(story: Story, cfg: Local | None, data: dict[str, Any]) -> dict[str, A
 
 
 def fill(caption: str, vals: dict[str, Any]) -> str:
-    return caption.format(**{k: v for k, v in vals.items() if k not in ("uses_list", "answer")})
+    return caption.format(
+        **{k: v for k, v in vals.items() if k not in ("uses_list", "answer", "question", "highlights")}
+    )
 
 
 def caption_html(text: str, size: tuple[int, int]) -> str:
@@ -105,6 +109,7 @@ def scene_data(
         "captions": {s.id: fill(s.caption, vals) for s in scene.steps},
         "tagline": vals.get("tagline", ""),
         "uses": vals["uses_list"],
+        "highlights": vals.get("highlights", []),
     }
     if background is not None and scene.id == "title":
         if not background.is_file():
@@ -118,6 +123,8 @@ def scene_data(
     data = explainer.prepare(data, console.ANSWER if data is not None and data.get("chunks") else None)
     if vals.get("answer"):
         data = {**data, "answer": vals["answer"]}
+    if vals.get("question"):  # the question reworded in the local file: shown as worded there
+        data = {**data, "question": vals["question"]}
     return {**data, "film": film}
 
 
@@ -207,9 +214,19 @@ def _timeline(scene_id: str, clips: Path) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def segment(story: Story, scene: Scene, caption_files: dict[str, Path], clips: Path, out: Path, index: int) -> Path:
+def segment(
+    story: Story,
+    scene: Scene,
+    caption_files: dict[str, Path],
+    clips: Path,
+    out: Path,
+    index: int,
+    *,
+    fade_out: bool = True,
+) -> Path:
     """One scene: its clip from LEAD before its first step to its last step's end, at a constant frame
-    rate, on the full frame (captioned scenes sit above the bar), with fades in and out."""
+    rate, on the full frame (captioned scenes sit above the bar), with fades in and out. A scene that
+    ``continues`` the one before it starts on that scene's last frame: neither fades at that join."""
     tl = _timeline(scene.id, clips)
     steps = tl["steps"]
     # From the first loaded frame (a console clip opens on a blank page until its first page loads).
@@ -232,10 +249,10 @@ def segment(story: Story, scene: Scene, caption_files: dict[str, Path], clips: P
                 f"[{last}][{i + 1}:v]overlay=0:{h - story.caption_bar}:enable='between(t,{a:.3f},{b:.3f})'[v{i + 1}]"
             )
             last = f"v{i + 1}"
-    filters.append(
-        f"[{last}]fade=t=in:st=0:d={FADE}:color=0xF4F4F4,"
-        f"fade=t=out:st={max(0.0, length - FADE):.3f}:d={FADE}:color=0xF4F4F4,format=yuv420p[out]"
-    )
+    fades = [] if scene.continues else [f"fade=t=in:st=0:d={FADE}:color=0xF4F4F4"]
+    if fade_out:
+        fades.append(f"fade=t=out:st={max(0.0, length - FADE):.3f}:d={FADE}:color=0xF4F4F4")
+    filters.append(f"[{last}]{','.join([*fades, 'format=yuv420p'])}[out]")
     out.mkdir(parents=True, exist_ok=True)
     path = out / f"{index:02d}-{scene.id}.mp4"
     _run(
@@ -248,7 +265,14 @@ def segment(story: Story, scene: Scene, caption_files: dict[str, Path], clips: P
 
 def build(story: Story, caption_files: dict[str, Path], clips: Path = CLIPS, out: Path = FILM) -> Path:
     """Every scene as a segment, then the segments joined (same codec, so no re-encode)."""
-    parts = [segment(story, s, caption_files, clips, out.parent / "segments", i) for i, s in enumerate(story.scenes)]
+    scenes = story.scenes
+    parts = [
+        segment(
+            story, s, caption_files, clips, out.parent / "segments", i,
+            fade_out=not (i + 1 < len(scenes) and scenes[i + 1].continues),
+        )
+        for i, s in enumerate(scenes)
+    ]  # fmt: skip
     listing = out.parent / "segments" / "list.txt"
     listing.write_text("".join(f"file '{p.resolve()}'\n" for p in parts), encoding="utf-8")
     _run([ffmpeg(), "-y", "-hide_banner", "-f", "concat", "-safe", "0", "-i", str(listing), "-c", "copy",

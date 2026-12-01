@@ -293,6 +293,27 @@ def test_a_frame_never_depends_on_the_frames_before_it(renderer, scene):
 
 
 @pytest.mark.browser
+def test_plain_search_starts_on_the_problem_scene_s_last_frame(renderer):
+    """The two scenes are joined without a fade, so the second's first frame is the first's last."""
+    from demo import film, frames
+
+    s = story.load()
+    data = explainer.sample() | {"question": "How long does a Merchant have to answer a dispute?"}
+    vals = film.values(s, None, data) | {"highlights": ["a Merchant", "answer a dispute"]}
+    problem, n = frames.open_scene(
+        renderer, "problem", film.scene_data(s.scene("problem"), vals, data), s.size, font=None
+    )
+    assert problem.evaluate("document.querySelectorAll('.m-bubble-question mark.m-hl').length") == 2
+    last = frames.frame_png(problem, n - 1)
+    problem.close()
+    plain, _ = frames.open_scene(
+        renderer, "plain-search", film.scene_data(s.scene("plain-search"), vals, data), s.size, font=None
+    )
+    assert frames.frame_png(plain, 0) == last
+    plain.close()
+
+
+@pytest.mark.browser
 def test_every_motion_scene_lasts_exactly_its_beats(renderer):
     """The storyboard's beats and each scene's animation agree, frame for frame."""
     from demo import film, frames

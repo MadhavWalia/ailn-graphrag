@@ -11,7 +11,8 @@ demo.scene({
     const used = (data.used_links || []).filter(([a, b]) => names.includes(a) && names.includes(b));
     const sources = (data.asked?.sources || []).slice(0, 4);
 
-    this.question = kit.bubble(data.question || "", "question");
+    this.question = kit.bubble(data.question || "", "question", data.film?.highlights);
+    kit.sweep(this.question, 1, 0, 1, 0); // its key phrases highlighted, as when it was asked
     this.question.style.left = "480px";
     this.question.style.top = "40px";
     this.question.style.width = "960px";

@@ -116,8 +116,18 @@ demo.scene({
       const steps = [...this.at.values()].filter(({ n }) => n.sources.includes(i)).map(({ n }) => this.reached.get(n.name)).filter((v) => v !== undefined);
       return steps.length ? Math.min(...steps) : null;
     });
+    // The walk's last stretch: a green line from the first thing reached in each article down into
+    // it, so the light visibly flows through to every source.
+    this.flows = this.cards.map((_, i) => {
+      if (this.cardStep[i] === null) return null;
+      const v = [...this.at.values()].find(({ n }) => n.sources.includes(i) && this.reached.get(n.name) === this.cardStep[i]);
+      const path = svg("path", { d: `M${v.x} ${v.y} L${CX[i]} ${CARD_Y}`, class: "m-edge m-tone-found" });
+      this.art.insertBefore(path, this.dots[0]?.g || null);
+      return { path, step: this.cardStep[i] };
+    });
 
-    this.question = kit.bubble(data.question || "", "question");
+    this.question = kit.bubble(data.question || "", "question", data.film?.highlights);
+    kit.sweep(this.question, 1, 0, 1, 0); // its key phrases highlighted, as when it was asked
     this.question.style.left = "480px";
     this.question.style.top = "48px";
     this.question.style.width = "960px";
@@ -153,6 +163,11 @@ demo.scene({
       path.setAttribute("class", `m-edge${step !== undefined && f >= WALK0 + (step - 1) * STEP ? " m-tone-found" : ""}`);
     });
     demo.place(this.question, appear(f, s(9.2), s(0.7)));
+    this.flows.forEach((flow) => {
+      if (!flow) return;
+      const start = flow.step === 0 ? s(10.9) : WALK0 + (flow.step - 1) * STEP + s(0.4);
+      kit.drawPath(flow.path, p(f, start, s(0.5), "move"));
+    });
     // Beat 3: each article turns green with a tick when the walk reaches one of its things.
     this.cards.forEach(({ c, tick }, i) => {
       const step = this.cardStep[i];

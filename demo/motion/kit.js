@@ -109,10 +109,53 @@
   }
 
   // A speech bubble: the question (Brand border) or the answer (white, with its sources below).
-  function bubble(text, kind = "question") {
+  // `marks`: phrases of the text to highlight (any case); `b.marks` holds them, for sweep().
+  function bubble(text, kind = "question", marks = []) {
     const b = el("div", `m-bubble m-bubble-${kind}`);
-    b.append(icon(kind, 32), el("p", "m-bubble-text", text));
+    const p = el("p", "m-bubble-text");
+    b.marks = highlight(p, String(text || ""), marks);
+    b.append(icon(kind, 32), p);
     return b;
+  }
+
+  // Fill `p` with `text`, each phrase found (first match, any case, in text order) in a mark.
+  function highlight(p, text, phrases) {
+    const low = text.toLowerCase(), found = [];
+    for (const phrase of phrases || []) {
+      const at = low.indexOf(String(phrase).toLowerCase().trim());
+      if (at >= 0) found.push([at, at + String(phrase).trim().length]);
+    }
+    found.sort((a, b) => a[0] - b[0]);
+    const marks = [];
+    let i = 0;
+    for (const [a, b] of found) {
+      if (a < i) continue; // overlapping phrases: the first wins
+      if (a > i) p.append(document.createTextNode(text.slice(i, a)));
+      const m = el("mark", "m-hl", text.slice(a, b));
+      p.append(m);
+      marks.push(m);
+      i = b;
+    }
+    if (i < text.length) p.append(document.createTextNode(text.slice(i)));
+    return marks;
+  }
+
+  // A highlighter's sweep over a bubble's marks, one after another from `start` (frames).
+  function sweep(b, f, start, each = window.motion.s(0.6), gap = window.motion.s(0.35)) {
+    (b.marks || []).forEach((m, i) => {
+      const t = window.motion.p(f, start + i * gap, each, "move");
+      m.style.backgroundSize = `${(t * 100).toFixed(2)}% 100%`;
+      m.classList.toggle("on", t > 0.5);
+    });
+  }
+
+  // A connector from (x0, y0) down to `bus`, across to x1, and down to (x1, y1): right angles with
+  // rounded corners, so lines from one box to several never cross or wander.
+  function elbow(x0, y0, bus, x1, y1, r = 16) {
+    if (Math.abs(x1 - x0) < 1) return `M${x0} ${y0} V${y1}`;
+    const dir = Math.sign(x1 - x0);
+    const rr = Math.max(0, Math.min(r, Math.abs(x1 - x0) / 2, bus - y0, y1 - bus));
+    return `M${x0} ${y0} V${bus - rr} Q${x0} ${bus} ${x0 + dir * rr} ${bus} H${x1 - dir * rr} Q${x1} ${bus} ${x1} ${bus + rr} V${y1}`;
   }
 
   // A small article on a wall of many: its icon and three grey lines, no title.
@@ -251,5 +294,107 @@
     });
   }
 
-  window.kit = { plain, title, short, clearOf, flow, ringOrder, outward, ICONS, icon, labelled, card, strip, chip, node, drawer, bubble, mini, lines, drawPath, tracker, scatter };
+  // The problem scene's picture (scene 1), shared with the scene after it, which starts on its last
+  // frame: a wall of articles, the question (its phrases highlighted), and the three articles that
+  // hold the answer, each joined to the question by a connector. setup/render are called with the
+  // scene (or a part of it) as `this`.
+  const wall = {
+    W: 136, H: 88, SPOTS: [11, 26, 48], // far apart, and no title runs into another lit article
+    setup(stage, data) {
+      const { svg } = window.demo;
+      const COLS = 10, ROWS = 5, W = wall.W, H = wall.H, GAP = 24;
+      const x0 = (1920 - (COLS * W + (COLS - 1) * GAP)) / 2, y0 = 264;
+      this.cards = [];
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          const m = mini(W, H);
+          m.style.left = `${x0 + c * (W + GAP)}px`;
+          m.style.top = `${y0 + r * (H + GAP)}px`;
+          stage.append(m);
+          // Fill in from the middle outwards, so the wall grows rather than types.
+          const d = Math.hypot(c - (COLS - 1) / 2, (r - (ROWS - 1) / 2) * 1.6);
+          this.cards.push({ m, x: x0 + c * (W + GAP), y: y0 + r * (H + GAP), delay: d });
+        }
+      }
+      // The three articles that hold the answer: far apart on the wall.
+      const sources = (data.asked?.sources || []).slice(0, 3);
+      this.lit = sources.map((s, i) => {
+        const card = this.cards[wall.SPOTS[i]];
+        const name = el("p", "m-caption-title", title(s.title));
+        name.style.width = "200px";
+        name.style.left = `${card.x + W / 2 - 100}px`;
+        name.style.top = `${card.y + H + 8}px`;
+        stage.append(name);
+        return { card, title: name, source: s };
+      });
+
+      const count = Number(String(data.counts?.documents ?? 0).replace(/,/g, "")) || 0;
+      this.total = count;
+      this.head = el("div", "m-count");
+      this.number = el("span", "m-big-number", "0");
+      this.label = el("span", "m-heading", "help articles");
+      this.head.append(this.number, this.label);
+      this.head.style.left = `${x0}px`;
+      this.head.style.top = "88px";
+      stage.append(this.head);
+
+      this.question = bubble(data.question || "", "question", data.film?.highlights);
+      this.question.style.left = "480px";
+      this.question.style.top = "56px";
+      this.question.style.width = "960px";
+      this.question.style.maxWidth = "960px";
+      stage.append(this.question);
+
+      // Connectors: down from the middle of the question's bottom edge (as it really wraps), along
+      // a line in the gap above the wall, and down to the top of each article as it is lit.
+      const q = this.question.getBoundingClientRect();
+      const from = [q.left + q.width / 2, q.bottom];
+      const bus = Math.max(q.bottom + 18, q.bottom + (y0 - q.bottom) / 2);
+      this.art = svg("svg", { width: 1920, height: 1080, viewBox: "0 0 1920 1080" });
+      this.art.style.left = "0px";
+      this.art.style.top = "0px";
+      stage.append(this.art);
+      this.start = svg("circle", { cx: from[0], cy: from[1], r: 6, class: "m-joint" });
+      this.art.append(this.start);
+      this.lines = this.lit.map(({ card }) => {
+        const to = [card.x + W / 2, card.y - H * 0.06 - 2]; // the lit article's top edge (it grows 12 %)
+        const path = svg("path", { class: "m-connector", d: elbow(from[0], from[1], bus, to[0], to[1]) });
+        const end = svg("circle", { cx: to[0], cy: to[1], r: 6, class: "m-joint" });
+        this.art.append(path, end);
+        return { path, end };
+      });
+    },
+    render(f) {
+      const { s, appear, p, tween } = window.motion;
+      const place = window.demo.place;
+      // Beat 1: the wall fills in; the number counts up to the real total.
+      this.cards.forEach(({ m, delay }) => place(m, appear(f, s(0.3) + Math.round(delay * s(0.12)), s(0.5))));
+      const counted = Math.round(this.total * p(f, s(0.6), s(2.4), "enter"));
+      this.number.textContent = counted.toLocaleString("en-US");
+      place(this.head, appear(f, s(0.4), s(0.6), s(5.6)));
+
+      // Beat 2: the question arrives, and its key phrases are highlighted; the wall steps back.
+      place(this.question, appear(f, s(6.2), s(0.7)));
+      sweep(this.question, f, s(7.4));
+      const dim = tween(f, s(6.4), s(0.8), 1, 0.35);
+      this.cards.forEach(({ m }) => { m.style.opacity = String(Math.min(parseFloat(m.style.opacity), dim)); });
+
+      // Beat 3: three articles light up, far apart; a connector reaches each from the question.
+      this.start.style.opacity = String(p(f, s(12.2), s(0.3), "enter"));
+      this.lit.forEach(({ card, title: name }, i) => {
+        const start = s(12.2) + i * s(0.5);
+        const on = p(f, start, s(0.6), "enter");
+        card.m.classList.toggle("m-lit", f >= start);
+        card.m.style.opacity = String(Math.max(parseFloat(card.m.style.opacity), on));
+        card.m.style.transform = `scale(${1 + 0.12 * on})`;
+        card.m.style.transformOrigin = "50% 50%";
+        place(name, appear(f, start + s(0.3), s(0.5)));
+        const line = this.lines[i];
+        drawPath(line.path, p(f, start + s(0.1), s(1.0), "move"));
+        line.end.style.opacity = String(p(f, start + s(1.0), s(0.2), "enter"));
+      });
+    },
+  };
+
+  window.kit = { plain, title, short, clearOf, flow, ringOrder, outward, ICONS, icon, labelled, card, strip, chip, node, drawer, bubble, highlight, sweep, elbow, wall, mini, lines, drawPath, tracker, scatter };
 })();
